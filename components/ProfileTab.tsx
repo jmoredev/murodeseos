@@ -97,6 +97,12 @@ export function ProfileTab({ userId }: ProfileTabProps) {
     const montado = useRef(true);
     /** `true` cuando la primera lectura ha terminado: el foco vuelve a leer, pero no en el montaje. */
     const yaCargo = useRef(false);
+    /**
+     * El número de la última lectura pedida. Las relecturas del foco pueden solaparse (volver de un
+     * apartado y volver a entrar) y llegar en cualquier orden: sólo la última puede escribir estado,
+     * o una respuesta vieja pisaría lo recién guardado.
+     */
+    const lectura = useRef(0);
 
     /**
      * Lee la fila propia y el correo de la sesión. `silencioso` es el refresco al recuperar el foco:
@@ -104,6 +110,8 @@ export function ProfileTab({ userId }: ProfileTabProps) {
      */
     const cargarPerfil = useCallback(
         async (silencioso: boolean) => {
+            const numero = ++lectura.current;
+
             try {
                 const [profileResult, authResult] = await Promise.all([
                     supabase
@@ -116,23 +124,28 @@ export function ProfileTab({ userId }: ProfileTabProps) {
                     supabase.auth.getUser(),
                 ]);
 
-                if (!montado.current) return;
+                if (!montado.current || lectura.current !== numero) return;
+
+                // El correo es el de la cuenta, no un campo del perfil: por eso se pide a la sesión.
+                // Se guarda **antes** de mirar el error de la fila: aunque el perfil no llegue, la
+                // confirmación de cerrar sesión tiene que decir con qué correo se vuelve a entrar y
+                // «Cambiar contraseña» tiene que poder mandar el enlace.
+                const correo = authResult?.data?.user?.email ?? '';
+                if (correo) setEmail(correo);
 
                 if (profileResult.error) throw profileResult.error;
 
                 if (profileResult.data) setProfile(profileResult.data as ProfileData);
 
-                // El correo es el de la cuenta, no un campo del perfil: por eso se pide a la sesión.
-                setEmail(authResult?.data?.user?.email ?? '');
                 setLoadError('');
             } catch (err) {
-                if (!montado.current) return;
+                if (!montado.current || lectura.current !== numero) return;
 
                 console.error('Error fetching profile:', err);
                 if (!silencioso) setLoadError(SAVE_COPY.loadFailed);
             } finally {
                 yaCargo.current = true;
-                if (montado.current && !silencioso) setLoading(false);
+                if (montado.current && lectura.current === numero && !silencioso) setLoading(false);
             }
         },
         [userId],
@@ -146,6 +159,8 @@ export function ProfileTab({ userId }: ProfileTabProps) {
 
         return () => {
             montado.current = false;
+            // La lectura en vuelo deja de poder escribir estado al desmontar.
+            lectura.current += 1;
         };
     }, [cargarPerfil, userId]);
 

@@ -78,6 +78,10 @@ const bd = {
     errorEscritura: null as { message: string } | null,
     /** `true` deja la lectura colgada para poder mirar el estado de carga. */
     colgada: false,
+    /** `true` deja cada lectura esperando a que el test la resuelva, para forzar su orden. */
+    diferida: false,
+    /** Resoluciones pendientes de las lecturas diferidas, en el orden en que se pidieron. */
+    pendientes: [] as ((data: Record<string, unknown> | null) => void)[],
     escrituras: [] as Record<string, unknown>[],
     filtros: [] as [string, unknown][],
 };
@@ -90,6 +94,14 @@ function doblarBase() {
                     bd.filtros.push([columna, valor]);
 
                     if (bd.colgada) return new Promise(() => {});
+
+                    if (bd.diferida) {
+                        return new Promise((resolver) => {
+                            bd.pendientes.push((data) =>
+                                resolver({ data, error: bd.errorLectura }),
+                            );
+                        });
+                    }
 
                     return Promise.resolve({ data: bd.fila, error: bd.errorLectura });
                 },
@@ -144,6 +156,8 @@ beforeEach(() => {
     bd.errorLectura = null;
     bd.errorEscritura = null;
     bd.colgada = false;
+    bd.diferida = false;
+    bd.pendientes.length = 0;
     bd.escrituras.length = 0;
     bd.filtros.length = 0;
     cerrarSesion.mockResolvedValue(undefined);
@@ -251,12 +265,42 @@ describe('ProfileTab · el dibujo se guarda al elegirlo', () => {
         expect(
             await screen.findByText('No hemos podido guardar tu dibujo. Inténtalo otra vez.'),
         ).toBeInTheDocument();
-        // La tarjeta no puede quedarse con lo que la base rechazó.
-        expect(screen.getAllByText('🌻').length).toBeGreaterThan(0);
+
+        // La comprobación se hace en la tarjeta del índice, no en la hoja: la hoja pinta siempre el
+        // Girasol como una de sus opciones, así que mirar dentro de ella no diría nada del dibujo
+        // guardado.
+        await user.click(screen.getByRole('button', { name: 'Listo, ya está elegido' }));
+
+        const dibujo = screen.getByTestId('profile-avatar-button');
+        expect(dibujo).toHaveTextContent('🌻');
+        expect(dibujo).not.toHaveTextContent('🎸');
     });
 });
 
 describe('ProfileTab · cerrar sesión', () => {
+    it('el correo de la cuenta se guarda aunque falle la lectura del perfil', async () => {
+        // La fila puede no llegar; el correo sale de la sesión y sin él la confirmación de cerrar
+        // sesión no podría decir con qué correo se vuelve a entrar ni mandar el enlace.
+        bd.errorLectura = { message: 'sin permisos' };
+        const user = userEvent.setup();
+        render(<ProfileTab userId="user-1" />);
+
+        await user.click(await screen.findByTestId('sign-out-button'));
+
+        expect(
+            within(screen.getByRole('dialog')).getByText(
+                `Tendrás que volver a entrar con tu correo ${EMAIL} y tu contraseña.`,
+            ),
+        ).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: 'Seguir dentro' }));
+        await user.click(screen.getByTestId('profile-row-password'));
+
+        expect(supabase.auth.resetPasswordForEmail).toHaveBeenCalledWith(EMAIL, {
+            redirectTo: 'https://jmoredev.github.io/murodeseos/reset-password',
+        });
+    });
+
     it('pide confirmación con el correo real antes de salir, y «Seguir dentro» no sale', async () => {
         const user = userEvent.setup();
         render(<ProfileTab userId="user-1" />);
@@ -365,6 +409,41 @@ describe('ProfileTab · el índice se refresca al volver de un apartado', () => 
         expect(
             await screen.findByText('Marta · 14 de marzo · santo 13 dic'),
         ).toBeInTheDocument();
+    });
+
+    it('con dos relecturas a la vez, sólo la última puede dejar su resultado', async () => {
+        render(<ProfileTab userId="user-1" />);
+
+        expect(await screen.findByText('Lucía · 14 de marzo · santo 13 dic')).toBeInTheDocument();
+
+        // Dos relecturas al recuperar el foco (volver de un apartado y volver a entrar) cuyos
+        // resultados pueden llegar en cualquier orden: la primera se queda pendiente y contesta
+        // la segunda con lo recién guardado.
+        bd.diferida = true;
+        const enfocar = focusCallbacks.at(-1);
+
+        await act(async () => {
+            enfocar?.();
+            enfocar?.();
+        });
+
+        expect(bd.pendientes).toHaveLength(2);
+
+        await act(async () => {
+            bd.pendientes[1]({ ...PERFIL_GUARDADO, display_name: 'Marta' });
+        });
+
+        expect(
+            await screen.findByText('Marta · 14 de marzo · santo 13 dic'),
+        ).toBeInTheDocument();
+
+        // La respuesta vieja llega la última y no puede pisar lo que ya se leyó.
+        await act(async () => {
+            bd.pendientes[0]({ ...PERFIL_GUARDADO, display_name: 'Lucía' });
+        });
+
+        expect(screen.getByText('Marta · 14 de marzo · santo 13 dic')).toBeInTheDocument();
+        expect(screen.queryByText('Lucía · 14 de marzo · santo 13 dic')).toBeNull();
     });
 });
 

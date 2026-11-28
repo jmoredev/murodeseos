@@ -8,10 +8,15 @@ import { SAVE_COPY } from '@/lib/profile/copy';
  * La barra de guardado de un apartado (10 · P1/P2 · `.pr-save`): el mensaje que dice qué se guarda
  * —o qué ha pasado— y el botón, fijos sobre el final del contenido.
  *
- * Los cuatro estados son los del artboard y cambian el texto, nunca la forma:
+ * Los estados cambian el texto, nunca la forma: los del artboard —en reposo, nombre inválido, sin
+ * conexión y guardado— más dos que el artboard no dibuja y que sí pueden pasar (fecha a medias y
+ * fila sin leer), con la misma forma y la misma clase de aviso:
  *
  * - **en reposo**: «Se guarda solo este apartado.»;
  * - **nombre inválido**: «Corrige tu nombre para poder guardar.» y el botón deshabilitado;
+ * - **fecha a medias**: «Completa la fecha para poder guardar.» y el botón deshabilitado;
+ * - **sin cargar**: «Reintenta la carga para poder guardar.» y el botón deshabilitado, porque sin la
+ *   fila leída no hay nada con lo que comparar lo escrito;
  * - **sin conexión**: «Sin conexión. Puedes reintentarlo sin volver a escribirlo.» y «Reintentar»;
  * - **guardado**: «La fila del índice ya lo dice.».
  *
@@ -19,7 +24,12 @@ import { SAVE_COPY } from '@/lib/profile/copy';
  * app (relleno plano `--primary`, 44 px) para que un apartado no invente su propio botón.
  */
 
-export type SaveBarState = 'idle' | 'saved' | 'name-error' | 'offline';
+export type SaveBarState = 'idle' | 'saved' | 'name-error' | 'date-error' | 'load-error' | 'offline';
+
+/** Estados en los que el formulario todavía no se puede guardar. */
+function bloqueado(state: SaveBarState): boolean {
+    return state === 'name-error' || state === 'date-error' || state === 'load-error';
+}
 
 export interface ProfileSaveBarProps {
     state: SaveBarState;
@@ -29,17 +39,21 @@ export interface ProfileSaveBarProps {
 }
 
 export function ProfileSaveBar({ state, saving, onPress, testID }: ProfileSaveBarProps) {
-    const esFallo = state === 'name-error' || state === 'offline';
+    const esFallo = bloqueado(state) || state === 'offline';
     const mensaje =
         state === 'saved'
             ? SAVE_COPY.saved
             : state === 'name-error'
               ? SAVE_COPY.nameFix
-              : state === 'offline'
-                ? SAVE_COPY.offline
-                : SAVE_COPY.idle;
+              : state === 'date-error'
+                ? SAVE_COPY.dateFix
+                : state === 'load-error'
+                  ? SAVE_COPY.loadFix
+                  : state === 'offline'
+                    ? SAVE_COPY.offline
+                    : SAVE_COPY.idle;
     const etiqueta = state === 'offline' ? SAVE_COPY.retry : SAVE_COPY.save;
-    const deshabilitado = saving || state === 'name-error';
+    const deshabilitado = saving || bloqueado(state);
 
     return (
         <View className="absolute inset-x-0 bottom-0 z-10 border-t border-border bg-surface px-4 pb-6 pt-2.5 shadow-sh-bar">
@@ -83,7 +97,7 @@ export function ProfilePanelSaveButton({
     testID,
 }: ProfileSaveBarProps) {
     const etiqueta = state === 'offline' ? SAVE_COPY.retry : SAVE_COPY.save;
-    const deshabilitado = saving || state === 'name-error';
+    const deshabilitado = saving || bloqueado(state);
 
     return (
         <Pressable

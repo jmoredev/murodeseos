@@ -26,6 +26,14 @@ export const SAVE_COPY = {
     nameInvalid: 'Escribe al menos 3 letras: es el nombre que verán tus grupos.',
     /** Barra de guardado mientras el nombre no vale. */
     nameFix: 'Corrige tu nombre para poder guardar.',
+    /** Error en línea del cumpleaños a medias. */
+    birthIncomplete: 'Completa el día, el mes y el año, o déjalo vacío.',
+    /** Error en línea del santo a medias (sólo día y mes, S10). */
+    santoIncomplete: 'Completa el día y el mes, o déjalo vacío.',
+    /** Barra de guardado mientras una fecha está a medias: una fecha parcial no se guarda. */
+    dateFix: 'Completa la fecha para poder guardar.',
+    /** Barra de guardado cuando la fila no se ha podido leer: sin ella no hay nada que comparar. */
+    loadFix: 'Reintenta la carga para poder guardar.',
     /** Fallo al leer la fila; misma frase que el índice para no hablar de dos maneras. */
     loadFailed: 'No hemos podido cargar tu perfil. Inténtalo otra vez.',
     /** El dibujo se guarda al elegirlo; si no llega, el brindis lo dice sin dejarlo cambiado. */

@@ -226,6 +226,89 @@ describe('Tus datos y fechas · la pantalla (P1)', () => {
         expect(screen.getByTestId('profile-datos-loading')).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('Cargando tus datos');
     });
+
+    it('si la carga falla no deja guardar ni dice que se ha guardado, y «Reintentar» vuelve a leer', async () => {
+        bd.errorLectura = { message: 'sin permisos' };
+        const user = userEvent.setup();
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        expect(await screen.findByTestId('profile-load-banner')).toHaveTextContent(
+            'No hemos podido cargar tu perfil. Inténtalo otra vez.',
+        );
+        // Sin fila leída no hay formulario que guardar ni verde que anunciar.
+        expect(screen.queryByTestId('profile-name-input')).toBeNull();
+        expect(screen.getByTestId('profile-datos-save-msg')).toHaveTextContent(
+            'Reintenta la carga para poder guardar.',
+        );
+        expect(screen.getByTestId('profile-datos-save')).toBeDisabled();
+        expect(bd.escrituras).toEqual([]);
+        expect(screen.queryByText('Cambios guardados')).toBeNull();
+
+        // «Reintentar» vuelve a leer la fila propia; sólo entonces se puede guardar.
+        bd.errorLectura = null;
+        await user.click(screen.getByTestId('profile-load-retry'));
+
+        expect(await screen.findByTestId('profile-name-input')).toHaveValue('Lucía');
+        expect(screen.queryByTestId('profile-load-banner')).toBeNull();
+        expect(screen.getByTestId('profile-datos-save')).toBeEnabled();
+    });
+
+    it('un cumpleaños a medias no deja guardar y lo dice junto a la fecha y en la barra', async () => {
+        bd.fila = { ...PERFIL, birth_date: null, name_day: null };
+        const user = userEvent.setup();
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        await screen.findByTestId('profile-birth-day');
+        await elegir(user, 'profile-birth-day', '14');
+        await elegir(user, 'profile-birth-month', '3');
+
+        expect(screen.getByTestId('profile-birth-error')).toHaveTextContent(
+            'Completa el día, el mes y el año, o déjalo vacío.',
+        );
+        expect(screen.getByTestId('profile-datos-save-msg')).toHaveTextContent(
+            'Completa la fecha para poder guardar.',
+        );
+        expect(screen.getByTestId('profile-datos-save')).toBeDisabled();
+        expect(bd.escrituras).toEqual([]);
+
+        // Al completar el año, la fecha entera ya se guarda.
+        await elegir(user, 'profile-birth-year', '1990');
+
+        expect(screen.queryByTestId('profile-birth-error')).toBeNull();
+        await user.click(screen.getByTestId('profile-datos-save'));
+
+        await waitFor(() => expect(bd.escrituras).toEqual([{ birth_date: '1990-03-14' }]));
+    });
+
+    it('un santo a medias tampoco deja guardar y lo dice junto a la fecha', async () => {
+        bd.fila = { ...PERFIL, name_day: null };
+        const user = userEvent.setup();
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        await screen.findByTestId('profile-santo-day');
+        await elegir(user, 'profile-santo-day', '13');
+
+        expect(screen.getByTestId('profile-santo-error')).toHaveTextContent(
+            'Completa el día y el mes, o déjalo vacío.',
+        );
+        expect(screen.getByTestId('profile-datos-save')).toBeDisabled();
+        expect(bd.escrituras).toEqual([]);
+    });
+
+    it('vaciar la fecha entera se permite y escribe null porque estaba puesta', async () => {
+        const user = userEvent.setup();
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        await screen.findByTestId('profile-birth-day');
+        await elegir(user, 'profile-birth-day', 'none');
+        await elegir(user, 'profile-birth-month', 'none');
+        await elegir(user, 'profile-birth-year', 'none');
+
+        expect(screen.queryByTestId('profile-birth-error')).toBeNull();
+        await user.click(screen.getByTestId('profile-datos-save'));
+
+        await waitFor(() => expect(bd.escrituras).toEqual([{ birth_date: null }]));
+    });
 });
 
 describe('Tallas y gustos · la pantalla (P2)', () => {
@@ -314,5 +397,29 @@ describe('Tallas y gustos · la pantalla (P2)', () => {
 
         expect(screen.getByTestId('profile-tallas-loading')).toBeInTheDocument();
         expect(screen.getByRole('status')).toHaveTextContent('Cargando tus tallas');
+    });
+
+    it('si la carga falla no deja guardar ni dice que se ha guardado, y «Reintentar» vuelve a leer', async () => {
+        bd.errorLectura = { message: 'sin permisos' };
+        const user = userEvent.setup();
+        render(<ProfileTallasSection userId="user-1" onBack={vi.fn()} />);
+
+        expect(await screen.findByTestId('profile-load-banner')).toHaveTextContent(
+            'No hemos podido cargar tu perfil. Inténtalo otra vez.',
+        );
+        expect(screen.queryByTestId('profile-shirt-select')).toBeNull();
+        expect(screen.getByTestId('profile-tallas-save-msg')).toHaveTextContent(
+            'Reintenta la carga para poder guardar.',
+        );
+        expect(screen.getByTestId('profile-tallas-save')).toBeDisabled();
+        expect(bd.escrituras).toEqual([]);
+        expect(screen.queryByText('Cambios guardados')).toBeNull();
+
+        bd.errorLectura = null;
+        await user.click(screen.getByTestId('profile-load-retry'));
+
+        expect(await screen.findByTestId('profile-shirt-select')).toHaveTextContent('L');
+        expect(screen.queryByTestId('profile-load-banner')).toBeNull();
+        expect(screen.getByTestId('profile-tallas-save')).toBeEnabled();
     });
 });

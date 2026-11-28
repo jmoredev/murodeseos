@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { AuthAlert } from '@/components/auth/AuthAlert';
 import { FIELD_BASE, FIELD_IDLE, LABEL, PLACEHOLDER_INK } from '@/components/auth/styles';
@@ -20,7 +20,7 @@ import {
     toSizeChoice,
     type SizeChoice,
 } from '@/lib/profile/sizes';
-import { ProfileSectionPanel, ProfileSectionScreen } from './ProfileSectionFrame';
+import { ProfileSectionPanel, ProfileSectionScreen, ProfileLoadError } from './ProfileSectionFrame';
 import { ProfileSectionSkeleton } from './ProfileSectionSkeleton';
 import { ProfileSelect, type ProfileSelectOption } from './ProfileSelect';
 import { useProfileSectionSave } from './useProfileSectionSave';
@@ -41,6 +41,9 @@ import type { SaveBarState } from './ProfileSaveBar';
  * - **El color favorito lleva su muestra** y las marcas se escriben como se quiera.
  * - La pista dice cómo funciona y la nota recuerda que estas tallas también se piden al añadir un
  *   deseo de ropa o calzado.
+ * - **Sin la fila leída no se guarda**: si la carga falla, la pantalla enseña el aviso con su
+ *   «Reintentar» y no pinta el formulario, porque sin la fila con la que comparar el guardado no
+ *   escribiría nada y anunciar «Cambios guardados» sería mentira.
  *
  * Se pinta igual en la pantalla con URL y en el panel de escritorio (`ProfileSectionScreen` /
  * `ProfileSectionPanel`): el formulario es uno solo.
@@ -160,33 +163,45 @@ export function ProfileTallasSection({
 
     const { saving, saveError, saved, save, touch } = useProfileSectionSave(userId, onSaved);
 
+    /** Si se reintenta la carga, sólo la última lectura puede dejar su resultado. */
+    const carga = useRef(0);
+
+    const cargar = useCallback(async () => {
+        const numero = ++carga.current;
+
+        try {
+            const fila = await loadProfileColumns(userId, COLUMNAS);
+
+            if (carga.current !== numero) return;
+
+            setOriginal(fila);
+            setForm(formularioDeFila(fila));
+            setLoadError('');
+        } catch (err) {
+            if (carga.current !== numero) return;
+
+            console.error('Error cargando tus tallas:', err);
+            setLoadError(SAVE_COPY.loadFailed);
+        } finally {
+            if (carga.current === numero) setLoading(false);
+        }
+    }, [userId]);
+
     useEffect(() => {
-        let cancelled = false;
-
-        const cargar = async () => {
-            try {
-                const fila = await loadProfileColumns(userId, COLUMNAS);
-
-                if (cancelled) return;
-
-                setOriginal(fila);
-                setForm(formularioDeFila(fila));
-            } catch (err) {
-                if (cancelled) return;
-
-                console.error('Error cargando tus tallas:', err);
-                setLoadError(SAVE_COPY.loadFailed);
-            } finally {
-                if (!cancelled) setLoading(false);
-            }
-        };
-
         void cargar();
 
+        // Al desmontar, la lectura en vuelo deja de poder escribir estado.
         return () => {
-            cancelled = true;
+            carga.current += 1;
         };
-    }, [userId]);
+    }, [cargar]);
+
+    /** «Reintentar» del aviso de carga: vuelve a enseñar el esqueleto y a leer la fila propia. */
+    const reintentarCarga = useCallback(() => {
+        setLoading(true);
+        setLoadError('');
+        void cargar();
+    }, [cargar]);
 
     const cambiarTalla = useCallback(
         (clave: 'shirt' | 'pants' | 'shoe', valor: SizeChoice) => {
@@ -205,7 +220,10 @@ export function ProfileTallasSection({
     );
 
     const guardar = useCallback(async () => {
-        const patch = changedProfileColumns(original ?? {}, {
+        // Sin la fila leída no hay nada con lo que comparar: guardar aquí fingiría un guardado.
+        if (!original) return;
+
+        const patch = changedProfileColumns(original, {
             shirt_size: sizeValue(form.shirt.choice, form.shirt.other),
             pants_size: sizeValue(form.pants.choice, form.pants.other),
             shoe_size: sizeValue(form.shoe.choice, form.shoe.other),
@@ -226,7 +244,13 @@ export function ProfileTallasSection({
         );
     }
 
-    const saveState: SaveBarState = saveError === 'offline' ? 'offline' : saved ? 'saved' : 'idle';
+    const saveState: SaveBarState = !original
+        ? 'load-error'
+        : saveError === 'offline'
+          ? 'offline'
+          : saved
+            ? 'saved'
+            : 'idle';
 
     const banner = (
         <>
@@ -245,9 +269,7 @@ export function ProfileTallasSection({
                     testID="profile-saved-banner"
                 />
             ) : null}
-            {loadError ? (
-                <AuthAlert variant="error" title={loadError} testID="profile-load-banner" />
-            ) : null}
+            {loadError && !original ? <ProfileLoadError onRetry={reintentarCarga} /> : null}
         </>
     );
 
@@ -365,7 +387,7 @@ export function ProfileTallasSection({
                     }}
                     testID="profile-tallas-panel"
                 >
-                    {campos}
+                    {original ? campos : null}
                 </ProfileSectionPanel>
             ) : (
                 <ProfileSectionScreen
@@ -379,7 +401,7 @@ export function ProfileTallasSection({
                     banner={banner}
                     testID="profile-tallas"
                 >
-                    {campos}
+                    {original ? campos : null}
                 </ProfileSectionScreen>
             )}
         </>

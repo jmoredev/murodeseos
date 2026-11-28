@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { AuthAlert } from '@/components/auth/AuthAlert';
@@ -29,7 +29,11 @@ import {
 } from '@/lib/profile/section-save';
 import { AvatarSheet } from './AvatarSheet';
 import { ProfileAvatarButton } from './ProfileAvatarButton';
-import { ProfileSectionPanel, ProfileSectionScreen } from './ProfileSectionFrame';
+import {
+    ProfileLoadError,
+    ProfileSectionPanel,
+    ProfileSectionScreen,
+} from './ProfileSectionFrame';
 import { ProfileSectionSkeleton } from './ProfileSectionSkeleton';
 import { ProfileSelect, type ProfileSelectOption } from './ProfileSelect';
 import { useProfileSectionSave } from './useProfileSectionSave';
@@ -48,6 +52,11 @@ import type { SaveBarState } from './ProfileSaveBar';
  *   mostrarlos (`lib/profile/dates.ts`).
  * - **No hay sugerencia de santo por el nombre** (S10), aunque el artboard la dibuje.
  * - **El nombre de menos de 3 letras no deja guardar** y lo dice junto al campo y en la barra.
+ * - **Una fecha a medias no deja guardar**: con el día sin el mes (o el cumpleaños sin año) el
+ *   guardado no escribiría lo que se ve, así que se avisa junto a la fecha y en la barra. Vaciar
+ *   una fecha entera sí se puede: eso es «sin fecha», no una fecha incompleta.
+ * - **Sin la fila leída no se guarda**: si la carga falla, la pantalla enseña el aviso con su
+ *   «Reintentar» y no pinta el formulario, porque guardar a ciegas sólo podría fingir que guardó.
  * - **El dibujo se guarda al elegirlo** (nota 5): es la misma hoja y el mismo guardado del índice.
  * - El fallo de guardado conserva lo escrito; sin conexión la barra ofrece «Reintentar».
  *
@@ -174,36 +183,62 @@ export function ProfileDatosSection({
 
     const { saving, saveError, saved, save, touch } = useProfileSectionSave(userId, onSaved);
 
+    /**
+     * Cada lectura lleva su número: si se reintenta la carga mientras la anterior sigue en vuelo,
+     * sólo la última puede dejar su resultado (y su `loading`), como en el refrésculo del índice.
+     */
+    const carga = useRef(0);
+
+    const cargar = useCallback(async () => {
+        const numero = ++carga.current;
+
+        try {
+            const fila = await loadProfileColumns(userId, COLUMNAS);
+
+            if (carga.current !== numero) return;
+
+            setOriginal(fila);
+            setForm(formularioDeFila(fila));
+            setLoadError('');
+        } catch (err) {
+            if (carga.current !== numero) return;
+
+            console.error('Error cargando tus datos:', err);
+            setLoadError(SAVE_COPY.loadFailed);
+        } finally {
+            if (carga.current === numero) setLoading(false);
+        }
+    }, [userId]);
+
     useEffect(() => {
-        let cancelled = false;
-
-        const cargar = async () => {
-            try {
-                const fila = await loadProfileColumns(userId, COLUMNAS);
-
-                if (cancelled) return;
-
-                setOriginal(fila);
-                setForm(formularioDeFila(fila));
-            } catch (err) {
-                if (cancelled) return;
-
-                console.error('Error cargando tus datos:', err);
-                setLoadError(SAVE_COPY.loadFailed);
-            } finally {
-                if (!cancelled) setLoading(false);
-            }
-        };
-
         void cargar();
 
+        // Al desmontar, la lectura en vuelo deja de poder escribir estado.
         return () => {
-            cancelled = true;
+            carga.current += 1;
         };
-    }, [userId]);
+    }, [cargar]);
+
+    /** «Reintentar» del aviso de carga: vuelve a enseñar el esqueleto y a leer la fila propia. */
+    const reintentarCarga = useCallback(() => {
+        setLoading(true);
+        setLoadError('');
+        void cargar();
+    }, [cargar]);
 
     const nombre = form.displayName.trim();
     const nombreInvalido = nombre.length < MIN_NAME_LENGTH;
+
+    /**
+     * Una fecha **a medias** —alguna pieza elegida y otra no— no se puede guardar: el guardado
+     * escribiría `null` y borraría lo que el usuario no quería borrar. Vacía del todo sí vale.
+     */
+    const cumpleVacio = !form.birth.day && !form.birth.month && !form.birth.year;
+    const cumpleAMedias =
+        !cumpleVacio && !(form.birth.day && form.birth.month && form.birth.year);
+    const santoVacio = !form.santo.day && !form.santo.month;
+    const santoAMedias = !santoVacio && !(form.santo.day && form.santo.month);
+    const fechaAMedias = cumpleAMedias || santoAMedias;
 
     const anioGuardado = form.birth.year;
     const anios: ProfileSelectOption[] = useMemo(() => {
@@ -319,9 +354,10 @@ export function ProfileDatosSection({
     );
 
     const guardar = useCallback(async () => {
-        if (nombreInvalido) return;
+        // Sin la fila leída no hay nada con lo que comparar: guardar aquí fingiría un guardado.
+        if (!original || nombreInvalido || fechaAMedias) return;
 
-        const patch = changedProfileColumns(original ?? {}, {
+        const patch = changedProfileColumns(original, {
             display_name: form.displayName,
             birth_date: fechaDeCumpleanos(form.birth),
             name_day: fechaDeSanto(form.santo),
@@ -332,7 +368,7 @@ export function ProfileDatosSection({
         if (guardado) {
             setOriginal((actual) => ({ ...(actual ?? {}), ...patch }));
         }
-    }, [form.birth, form.displayName, form.santo, nombreInvalido, original, save]);
+    }, [fechaAMedias, form.birth, form.displayName, form.santo, nombreInvalido, original, save]);
 
     if (loading) {
         return (
@@ -340,13 +376,17 @@ export function ProfileDatosSection({
         );
     }
 
-    const saveState: SaveBarState = nombreInvalido
-        ? 'name-error'
-        : saveError === 'offline'
-          ? 'offline'
-          : saved
-            ? 'saved'
-            : 'idle';
+    const saveState: SaveBarState = !original
+        ? 'load-error'
+        : nombreInvalido
+          ? 'name-error'
+          : fechaAMedias
+            ? 'date-error'
+            : saveError === 'offline'
+              ? 'offline'
+              : saved
+                ? 'saved'
+                : 'idle';
 
     const banner = (
         <>
@@ -365,9 +405,7 @@ export function ProfileDatosSection({
                     testID="profile-saved-banner"
                 />
             ) : null}
-            {loadError ? (
-                <AuthAlert variant="error" title={loadError} testID="profile-load-banner" />
-            ) : null}
+            {loadError && !original ? <ProfileLoadError onRetry={reintentarCarga} /> : null}
         </>
     );
 
@@ -474,6 +512,17 @@ export function ProfileDatosSection({
                         </View>
                     </View>
 
+                    {cumpleAMedias ? (
+                        <Text
+                            nativeID="profile-birth-error"
+                            testID="profile-birth-error"
+                            role="alert"
+                            className="mt-1.5 text-[16px] font-sans-bold leading-[1.35] text-danger-dark"
+                        >
+                            {SAVE_COPY.birthIncomplete}
+                        </Text>
+                    ) : null}
+
                     <Text className="mb-2 mt-3.5 text-[18px] font-sans-bold leading-[1.25] text-ink">
                         Tu santo{' '}
                         <Text className="text-[16px] font-sans text-ink-2">(opcional)</Text>
@@ -498,6 +547,17 @@ export function ProfileDatosSection({
                             />
                         </View>
                     </View>
+
+                    {santoAMedias ? (
+                        <Text
+                            nativeID="profile-santo-error"
+                            testID="profile-santo-error"
+                            role="alert"
+                            className="mt-1.5 text-[16px] font-sans-bold leading-[1.35] text-danger-dark"
+                        >
+                            {SAVE_COPY.santoIncomplete}
+                        </Text>
+                    ) : null}
                 </View>
             </View>
         </>
@@ -523,7 +583,7 @@ export function ProfileDatosSection({
                     }}
                     testID="profile-datos-panel"
                 >
-                    {campos}
+                    {original ? campos : null}
                 </ProfileSectionPanel>
             ) : (
                 <ProfileSectionScreen
@@ -537,7 +597,7 @@ export function ProfileDatosSection({
                     banner={banner}
                     testID="profile-datos"
                 >
-                    {campos}
+                    {original ? campos : null}
                 </ProfileSectionScreen>
             )}
 

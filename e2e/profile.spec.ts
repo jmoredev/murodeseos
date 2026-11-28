@@ -100,10 +100,21 @@ test.describe('Funcionalidad de Perfil', () => {
         await expect(page.getByText('Elige tu dibujo')).toBeVisible();
         await expect(page.getByText('Es el dibujo que ven tus grupos. Se guarda al elegir.')).toBeVisible();
 
+        // Se espera la escritura del dibujo (`PATCH` a la fila propia) antes de recargar.
+        const escrituraEsperada = page.waitForResponse(
+            (respuesta) =>
+                respuesta.url().includes('/rest/v1/profiles') &&
+                respuesta.request().method() === 'PATCH',
+        );
+
         await page.getByRole('radio', { name: /Guitarra/ }).click();
 
-        // La marca de elegido es la respuesta: el elegido queda marcado.
+        // La marca de elegido es la respuesta: el elegido queda marcado. Pero es una marca
+        // optimista, así que hay que esperar a que la escritura termine antes de recargar; si no,
+        // la recarga puede leer la fila anterior y el spec se vuelve intermitente.
         await expect(page.getByRole('radio', { name: /Guitarra/ })).toHaveAttribute('aria-checked', 'true');
+        const guardado = await escrituraEsperada;
+        expect(guardado.ok()).toBe(true);
 
         await page.getByRole('button', { name: 'Listo, ya está elegido' }).click();
         await expect(page.getByText('Elige tu dibujo')).not.toBeVisible();

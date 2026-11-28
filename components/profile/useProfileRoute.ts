@@ -7,9 +7,12 @@ import { supabase } from '@/lib/supabase';
  * (`/profile/datos`, `/profile/tallas`): la sesión de la que sale la fila propia y la vuelta al
  * índice por «‹ Perfil».
  *
- * La vuelta usa el historial cuando lo hay (el caso normal: se llega desde el índice) y, si no
- * —un enlace directo o una recarga en la pantalla—, vuelve al índice de siempre (`/?tab=profile`,
- * que S7 mantiene vivo). Así el botón nunca deja al usuario en un sitio raro.
+ * La vuelta va **siempre al índice del perfil** (`/?tab=profile`, que S7 mantiene vivo) y no a «la
+ * página anterior»: en un enlace directo o tras recargar, el historial puede tener detrás cualquier
+ * otra pantalla, y un `back()` dejaría al usuario donde no estaba. Por eso se usa `dismissTo`, que
+ * descarta pantallas hasta el índice y, cuando el índice no está en el historial, lo pone en su
+ * lugar: si se llegó desde el índice (el caso normal) se vuelve a él sin apilar una copia, y si no,
+ * se aterriza en él igualmente.
  */
 export function useProfileRoute() {
     const router = useRouter();
@@ -51,8 +54,7 @@ export function useProfileRoute() {
     }, [router]);
 
     const volver = useCallback(() => {
-        if (router.canGoBack()) router.back();
-        else router.replace('/?tab=profile' as Parameters<typeof router.replace>[0]);
+        router.dismissTo('/?tab=profile' as Parameters<typeof router.replace>[0]);
     }, [router]);
 
     return { userId, volver };

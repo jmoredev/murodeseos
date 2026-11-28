@@ -1,6 +1,7 @@
 import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { AuthAlert } from '@/components/auth/AuthAlert';
 import { AuthBackLink } from '@/components/auth/AuthBackLink';
 import { SCREEN_SUBTITLE, SCREEN_TITLE } from '@/components/auth/styles';
 import { SAVE_COPY } from '@/lib/profile/copy';
@@ -20,7 +21,44 @@ import { ProfilePanelSaveButton, ProfileSaveBar, type SaveBarState } from './Pro
  * El contenido del formulario es **el mismo** en las dos: lo pone la pantalla del apartado, que
  * pasa sus campos como `children`. Así el móvil y el escritorio no pueden separarse: si mañana
  * cambia un campo, cambia en los dos.
+ *
+ * Cuando la fila propia no se ha podido leer, la pantalla no pinta el formulario: enseña
+ * `ProfileLoadError` y la barra queda deshabilitada (`load-error`). Sin la fila leída no hay nada
+ * con lo que comparar lo escrito, así que guardar ahí sólo podría fingir que se ha guardado.
  */
+
+/**
+ * El aviso de que la fila propia no se ha podido leer, con su «Reintentar».
+ *
+ * Reusa el aviso de las pantallas de acceso (`AuthAlert`) y la forma del botón de reintento de la
+ * banda «Sin conexión», con la copy de `SAVE_COPY.loadFailed`: el artboard no dibuja este estado y
+ * no se le inventa nada, sólo se dice lo que ha pasado y cómo volver a intentarlo.
+ */
+export function ProfileLoadError({ onRetry }: { onRetry: () => void }) {
+    return (
+        <View>
+            <AuthAlert
+                variant="error"
+                title={SAVE_COPY.loadFailed}
+                testID="profile-load-banner"
+            />
+            <Pressable
+                onPress={onRetry}
+                accessibilityRole="button"
+                accessibilityLabel={SAVE_COPY.retry}
+                testID="profile-load-retry"
+                className="mt-2.5 min-h-[48px] flex-row items-center justify-center gap-[7px] rounded-full border-2 border-border-strong bg-surface-container-lowest px-4 active:bg-hover-control"
+            >
+                <View aria-hidden importantForAccessibility="no-hide-descendants">
+                    <AppIcon name="refresh-cw" size={20} className="text-ink" />
+                </View>
+                <Text className="font-display-extrabold text-[17px] text-ink">
+                    {SAVE_COPY.retry}
+                </Text>
+            </Pressable>
+        </View>
+    );
+}
 
 export interface ProfileSectionScreenProps {
     title: string;
