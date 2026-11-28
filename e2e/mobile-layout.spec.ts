@@ -416,7 +416,7 @@ async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?t
         route === '/?tab=groups'
             ? page.getByLabel('Opciones de grupo').first() // proves the groups list with its fixture loads
             : route === '/?tab=profile'
-                ? page.getByPlaceholder('Tu nombre') // el formulario de perfil es visible directamente
+                ? page.getByText('Elige qué quieres cambiar.') // el índice del perfil es visible directamente
                 : page.getByLabel('Nuevo deseo');
     await expect(anchor).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Cargando/i)).not.toBeVisible();
@@ -499,10 +499,11 @@ test.describe('Diseño móvil a 360px', () => {
         await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/?tab=wishlist (formulario abierto)');
 
-        // 2) /?tab=profile: the profile form is rendered inline (no modal).
+        // 2) /?tab=profile: desde T3a el índice no tiene campos de texto (el dibujo es un botón y las
+        // filas navegan), así que aquí sólo se comprueba que la superficie carga. La comprobación de
+        // tipografía de campos vuelve con /profile/datos.
+        // moved to T3b sections: la superficie con inputs es /profile/datos.
         await waitAppShellLoaded(page, '/?tab=profile');
-        await expect(page.getByPlaceholder('Tu nombre')).toBeVisible({ timeout: 10000 });
-        await expectFormFontSizeAtLeast16(page, '/?tab=profile');
 
         // 3) /?tab=groups: open the rename dialog through the group menu, the
         //    same path a user follows (admin fixture user has the menu).

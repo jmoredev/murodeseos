@@ -223,9 +223,21 @@ export function TourHost({ children }: TourHostProps) {
         setRequestedTab(null);
     }, []);
 
+    /**
+     * Relanzar el tour en esta sesión (T3a): la fila «Ver el tour otra vez» del perfil.
+     *
+     * Enciende otra vez la marca de «pendiente» **sin leer ni escribir**
+     * `profiles.tour_completed_at` (S11): la cuenta sigue constando como que ya lo vio, así que el
+     * próximo arranque no lo abre solo. Si la portada está montada —lo está cuando el perfil se
+     * está viendo— el corredor arranca de cero en la primera parada.
+     */
+    const reiniciarTour = useCallback(() => {
+        setPendiente(true);
+    }, []);
+
     const contexto = useMemo(
-        () => ({ active, requestedTab, reportTab: reportarPestana }),
-        [active, requestedTab, reportarPestana]
+        () => ({ active, requestedTab, reportTab: reportarPestana, restartTour: reiniciarTour }),
+        [active, requestedTab, reportarPestana, reiniciarTour]
     );
 
     // S5: quien pide menos movimiento en su sistema no ve transiciones. Se pregunta aquí, una vez

@@ -11,8 +11,8 @@ import { Skeleton, SkeletonCard, SkeletonRow } from '@/components/ui/Skeleton';
  * las pestañas son reales y sólo el contenido es un bloque. Es una pieza **decorativa**: el
  * anuncio de «cargando» lo hace la pantalla con un `role="status"`, no cada bloque.
  *
- * S9: en T2a se crea el componente y **no** se conecta a ninguna pestaña (eso es T3/T4/T6/T10);
- * se comprueba abajo, leyendo las tres pestañas.
+ * S9: en T2a se creó el componente y no se conectó a ninguna pestaña; cada tramo lo enchufa en el
+ * suyo. T3a lo conectó a la carga del perfil (S11) y se comprueba abajo, leyendo las pestañas.
  */
 const raiz = join(__dirname, '..');
 
@@ -107,8 +107,14 @@ describe('Skeleton', () => {
         expect(estilo(container.querySelector('[data-testid="fila"]')!).gap).toBe('12px');
     });
 
-    it('S9: ninguna pestaña lo conecta todavía (cada tramo lo enchufa en el suyo)', () => {
-        for (const pestana of ['components/WishListTab.tsx', 'components/GroupsTab.tsx', 'components/ProfileTab.tsx']) {
+    it('T3a: el perfil ya lo conecta en su carga; las demás pestañas esperan a su tramo', () => {
+        // S11: «el esqueleto de T2a se conecta en la carga del perfil». El perfil lo monta desde su
+        // propio componente de carga (`ProfileSkeleton`), que es quien importa las piezas.
+        expect(leer('components/ProfileTab.tsx')).toMatch(/profile\/ProfileSkeleton/);
+        expect(leer('components/profile/ProfileSkeleton.tsx')).toMatch(/ui\/Skeleton/);
+
+        // T4 y T6 todavía no: cada tramo lo enchufa en el suyo (S9).
+        for (const pestana of ['components/WishListTab.tsx', 'components/GroupsTab.tsx']) {
             expect(leer(pestana)).not.toMatch(/ui\/Skeleton|from '\.\/ui\/Skeleton'/);
         }
     });

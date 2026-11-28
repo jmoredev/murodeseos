@@ -44,19 +44,17 @@ test.describe('Funcionalidad de Perfil', () => {
         // Ir directamente a la pestaña de perfil para mayor estabilidad
         await page.goto('/?tab=profile');
 
-        // Esperar a que la pestaña de perfil esté lista.
-        // El texto del logout no es consistente entre viewports, así que evitamos depender de él.
-        await expect(page.getByText('Mi perfil', { exact: true }).last()).toBeVisible({ timeout: 15000 });
+        // T3a: el perfil es un índice, no el formulario largo. El subtítulo es el ancla de
+        // contenido: el título «Perfil» también existe en la barra del escritorio.
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
 
-        // El cierre de sesión vive en el perfil, así que está en todos los anchos
+        // El cierre de sesión vive en el índice, así que está en todos los anchos
         // (el layout solo lo ofrecía en escritorio).
         await expect(page.getByTestId('sign-out-button')).toBeVisible({ timeout: 15000 });
-
-        // Esperar a que el spinner desaparezca
-        await expect(page.getByText('🪄')).not.toBeVisible({ timeout: 10000 });
     });
 
-    test('debe actualizar el nombre y preferencias de estilo', async ({ page }) => {
+    test.fixme('debe actualizar el nombre y preferencias de estilo', async ({ page }) => {
+        // moved to T3b sections
         const uniqueName = `Usuario E2E ${Date.now()}`;
 
         // Rellenar Nombre
@@ -80,8 +78,7 @@ test.describe('Funcionalidad de Perfil', () => {
         await page.goto('/?tab=profile');
 
         // Esperar a que cargue
-        await expect(page.getByText('🪄')).not.toBeVisible();
-        await expect(page.getByText('Mi perfil', { exact: true }).last()).toBeVisible();
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible();
 
         // Verificar persistencia sin depender de igualdad exacta (evita carreras entre runs móviles paralelos)
         const persistedName = page.getByPlaceholder('Tu nombre');
@@ -89,45 +86,49 @@ test.describe('Funcionalidad de Perfil', () => {
         await expect(persistedName).toHaveValue(/Usuario E2E \d+/, { timeout: 10000 });
     });
 
-    test('debe cambiar el avatar', async ({ page }) => {
-        // Abrir el modal del avatar (en móvil suele ser el ícono lápiz)
-        const editAvatarIcon = page.getByText('🖋️', { exact: true }).first();
-        await expect(editAvatarIcon).toBeVisible();
-        await editAvatarIcon.click();
+    test('debe cambiar el dibujo y guardarlo al elegirlo', async ({ page }) => {
+        // T3a: el dibujo se guarda al elegirlo (nota 5 del artboard), sin «Guardar cambios».
+        const dibujo = '🎸';
 
-        // Esperar a que aparezca el modal
-        await expect(page.getByText('Elige tu avatar')).toBeVisible();
+        await page.getByTestId('profile-avatar-button').click();
 
-        // Seleccionar un nuevo emoji (ej: 😎)
-        const emoji = '😎';
-        // Buscamos el emoji dentro del modal. Usamos un selector que busque el texto exacto.
-        const emojiBtn = page.getByText(emoji, { exact: true }).first();
-        await expect(emojiBtn).toBeVisible();
-        const modalTitle = page.getByText('Elige tu avatar').first();
-        await emojiBtn.click({ force: true });
+        await expect(page.getByText('Elige tu dibujo')).toBeVisible();
+        await expect(page.getByText('Es el dibujo que ven tus grupos. Se guarda al elegir.')).toBeVisible();
 
-        // El modal debería cerrarse automáticamente al elegir
-        try {
-            await expect(modalTitle).not.toBeVisible({ timeout: 5000 });
-        } catch {
-            // En algunos runs móviles no cierra automáticamente; hacemos fallback cerrándolo.
-            await page.getByText('Cerrar', { exact: true }).first().click({ force: true });
-            await expect(modalTitle).not.toBeVisible({ timeout: 5000 });
-        }
+        await page.getByRole('radio', { name: /Guitarra/ }).click();
 
-        // Guardar los cambios
-        await page.getByText(/Guardar Cambios/i).first().click();
-        await expect(page.getByText('Perfil actualizado')).toBeVisible();
+        // La marca de elegido es la respuesta: el elegido queda marcado.
+        await expect(page.getByRole('radio', { name: /Guitarra/ })).toHaveAttribute('aria-checked', 'true');
 
-        // Verificar tras recarga
+        await page.getByRole('button', { name: 'Listo, ya está elegido' }).click();
+        await expect(page.getByText('Elige tu dibujo')).not.toBeVisible();
+
+        // Recarga: el dibujo se guardó en la fila propia.
         await page.goto('/?tab=profile');
-        await expect(page.getByText('🪄')).not.toBeVisible();
-
-        // El emoji debería ser visible en el contenedor principal
-        await expect(page.getByText(emoji, { exact: true }).first()).toBeVisible();
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('profile-avatar-button')).toContainText(dibujo);
     });
 
-    test('debe mostrar error de validación para nombre corto', async ({ page }) => {
+    test('cerrar sesión pide confirmación con el correo real y «Seguir dentro» no sale', async ({ page }) => {
+        await page.getByTestId('sign-out-button').click();
+
+        const dialogo = page.getByRole('dialog');
+        await expect(dialogo).toBeVisible();
+        await expect(dialogo.getByText('¿Cerrar sesión?')).toBeVisible();
+        await expect(dialogo).toContainText(E2E_CONFIG.user.email);
+        await expect(dialogo).toContainText(
+            'No se borra nada: tus listas, tus grupos y tus reservas se quedan como están.',
+        );
+
+        await dialogo.getByRole('button', { name: 'Seguir dentro' }).click();
+
+        await expect(dialogo).not.toBeVisible();
+        // Sigue dentro: el índice del perfil continúa montado.
+        await expect(page.getByTestId('sign-out-button')).toBeVisible();
+    });
+
+    test.fixme('debe mostrar error de validación para nombre corto', async ({ page }) => {
+        // moved to T3b sections
         const nameInput = page.getByPlaceholder('Tu nombre');
         await expect(nameInput).toBeVisible();
 

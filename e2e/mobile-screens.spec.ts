@@ -98,7 +98,8 @@ test.describe('capturas móviles (con sesión)', () => {
 
     test('03 · pestaña de perfil', async ({ page }, testInfo) => {
         await page.goto('/?tab=profile');
-        await expect(page.getByText('Mi perfil').first()).toBeVisible({ timeout: 20000 });
+        // T3a: el perfil pasó de formulario largo a índice; el subtítulo es su ancla de contenido.
+        await expect(page.getByText('Elige qué quieres cambiar.').first()).toBeVisible({ timeout: 20000 });
         await captura(page, testInfo, '03-perfil');
     });
 
