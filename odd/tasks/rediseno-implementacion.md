@@ -46,6 +46,18 @@ registro no cambia salvo lo que comparta `PasswordInput` (el «Mostrar» de text
 la hoja de confirmación cambia de forma pero mantiene el texto que le pasa cada pantalla (el texto de
 borrar deseo es T4/T5); el enlace «Ver todo el historial en Avisos» espera a T8.
 
+S10 — Alcance de T3 (decisiones del propietario, L10): tallas «Lista corta + «Otra…» para lo que no
+esté (Recomendado)»; fechas «Cumpleaños con año; santo solo día y mes (Recomendado)»; filas nuevas
+««Novedades» para abrirlas a mano» y ««Ver el tour otra vez»» (no entran «Instalar la app» ni la
+sugerencia de santo por nombre); entrega «Un PR con dos commits (Recomendado)».
+
+S11 — Límites técnicos de T3 (L10): rutas `/profile/datos` y `/profile/tallas`, y `?tab=profile` sigue
+funcionando; el avatar se guarda al elegirlo (artboard, nota 5) y un emoji guardado que no esté entre
+los 12 nuevos se sigue mostrando; la confirmación de cerrar sesión usa el correo real de la cuenta y
+sigue pasando por `lib/sign-out`; el santo se guarda con año fijo 2000 (bisiesto, admite 29 de febrero)
+y solo se muestra día y mes; «Ver el tour otra vez» relanza el tour sin borrar el registro de que ya
+se hizo; sin migraciones; el esqueleto de T2a se conecta en la carga del perfil.
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -60,7 +72,11 @@ borrar deseo es T4/T5); el enlace «Ver todo el historial en Avisos» espera a T
   correo enviado, límite de enlaces, nueva contraseña con un campo y «Mostrar», contraseña cambiada,
   enlace caducado. S4, S7, S8, S9 · worker · rama `feat/rediseno-02b-acceso` · commits `c48e25a`,
   `d19e7fb`, `bdac48b`, `d2bc57a` · PR #102, squash `1ece1b2`
-- [ ] T3 — Perfil índice + apartados, tallas de lista (10). S4, S7 · — · commit —
+- [ ] T3a — Perfil índice (10 P3, hoja de avatar, confirmar cerrar sesión, filas Novedades y tour,
+  escritorio en dos columnas, esqueleto). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` ·
+  commit —
+- [ ] T3b — Apartados «Tus datos y fechas» y «Tallas y gustos» (10 P1, P2, nombre no válido, fallo al
+  guardar, guardado). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` · commit —
 - [ ] T4 — Mi lista y formulario de deseo (05, 06; varios enlaces, «¿Quién puede verlo?»). S4, S7 · — ·
   commit —
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
@@ -132,3 +148,10 @@ debajo) → `d2bc57a`. Propietario: «Adelante con el merge» → #101 squash `9
 con la base, CI en verde y squash `1ece1b2`. Pendientes menores: toast idéntico reemplazado cerrado
 por el temporizador viejo; dos tests del aviso sin conexión más estrictos; test de que el enlace
 «volver» se reactiva tras un fallo; la 404 sin barra de pestañas.
+
+L10 — 2026-11-28, propietario: «adelante» con T3. Mapa del explorador: ~1 100–1 600 líneas; el perfil
+pasa de formulario largo a índice + dos apartados; sin migración (las columnas existen; tallas en
+`text`); faltan formateador «14 de marzo», reinicio del tour y apertura manual de Novedades.
+Respuestas (ask_user_question): tallas «Lista corta + «Otra…» para lo que no esté (Recomendado)»;
+fechas «Cumpleaños con año; santo solo día y mes (Recomendado)»; filas nuevas ««Novedades» para
+abrirlas a mano», ««Ver el tour otra vez»»; entrega «Un PR con dos commits (Recomendado)».
