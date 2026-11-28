@@ -144,8 +144,12 @@ export function ProfileTab({ userId }: ProfileTabProps) {
                 console.error('Error fetching profile:', err);
                 if (!silencioso) setLoadError(SAVE_COPY.loadFailed);
             } finally {
-                yaCargo.current = true;
-                if (montado.current && lectura.current === numero && !silencioso) setLoading(false);
+                // Solo la lectura vigente cierra la carga: una vieja que termina tarde no marca
+                // «ya cargado», y la vigente quita el esqueleto aunque sea un refresco silencioso.
+                if (montado.current && lectura.current === numero) {
+                    yaCargo.current = true;
+                    setLoading(false);
+                }
             }
         },
         [userId],
