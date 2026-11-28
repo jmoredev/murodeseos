@@ -32,7 +32,8 @@ export function AvatarSheet({ isOpen, avatar, saving, onChoose, onClose }: Avata
 
     // El velo y la hoja cubren la ventana entera. En web `fixed` lo garantiza aunque el índice haga
     // scroll dentro de su contenedor; en nativo basta el absoluto sobre la pestaña.
-    const webFixed = Platform.OS === 'web' ? ({ position: 'fixed' } as const) : null;
+    // `fixed` no está en los tipos de RN (sí en react-native-web): mismo cast que GroupsTab.
+    const webFixed = Platform.OS === 'web' ? { position: 'fixed' as any } : null;
     const webDialog = Platform.OS === 'web' ? ({ 'aria-modal': true } as unknown as Record<string, unknown>) : {};
 
     return (

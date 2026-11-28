@@ -71,10 +71,12 @@ test.describe('Funcionalidad de Perfil', () => {
         await page.getByTestId('profile-datos-save').click();
         await expect(page.getByText('Cambios guardados')).toBeVisible();
 
-        // «‹ Perfil» vuelve al índice, que ya dice el nombre nuevo en la fila del apartado.
+        // «‹ Perfil» vuelve al índice, que ya dice el nombre nuevo en la tarjeta «Tú». (El resumen de
+        // la fila solo lleva el nombre cuando hay fechas; el usuario de prueba no tiene, y ahí dice
+        // «Sin fechas», como el artboard.)
         await page.getByTestId('profile-section-back').click();
         await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible();
-        await expect(page.getByTestId('profile-row-datos')).toContainText(uniqueName);
+        await expect(page.getByText(uniqueName, { exact: true }).first()).toBeVisible();
 
         await page.goto('/profile/tallas');
         await expect(page.getByText('Tallas y gustos')).toBeVisible();
@@ -87,7 +89,7 @@ test.describe('Funcionalidad de Perfil', () => {
         // Recarga: lo guardado sigue en la fila propia y el índice lo resume.
         await page.goto('/?tab=profile');
         await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
-        await expect(page.getByTestId('profile-row-datos')).toContainText(uniqueName);
+        await expect(page.getByText(uniqueName, { exact: true }).first()).toBeVisible();
         await expect(page.getByTestId('profile-row-tallas')).toContainText('Camiseta XL');
     });
 
