@@ -499,11 +499,12 @@ test.describe('Diseño móvil a 360px', () => {
         await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/?tab=wishlist (formulario abierto)');
 
-        // 2) /?tab=profile: desde T3a el índice no tiene campos de texto (el dibujo es un botón y las
-        // filas navegan), así que aquí sólo se comprueba que la superficie carga. La comprobación de
-        // tipografía de campos vuelve con /profile/datos.
-        // moved to T3b sections: la superficie con inputs es /profile/datos.
-        await waitAppShellLoaded(page, '/?tab=profile');
+        // 2) /profile/datos: el índice del perfil no tiene campos de texto (el dibujo es un botón y
+        //    las filas navegan), así que la superficie con inputs es el apartado «Tus datos y
+        //    fechas» (T3b): nombre, días, meses y año.
+        await page.goto('/profile/datos');
+        await expect(page.getByLabel('Tu nombre')).toBeVisible({ timeout: 10000 });
+        await expectFormFontSizeAtLeast16(page, '/profile/datos');
 
         // 3) /?tab=groups: open the rename dialog through the group menu, the
         //    same path a user follows (admin fixture user has the menu).

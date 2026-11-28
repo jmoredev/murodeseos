@@ -28,6 +28,12 @@ export interface ProfileRowProps {
     onPress: () => void;
     disabled?: boolean;
     testID?: string;
+    /**
+     * La fila es la elegida en el panel de escritorio: se marca en la pantalla y en `aria-current`,
+     * que es lo que anuncia el lector («página actual»). En el índice móvil no se usa: allí la fila
+     * navega y no hay nada seleccionado.
+     */
+    current?: boolean;
 }
 
 export function ProfileRow({
@@ -39,18 +45,26 @@ export function ProfileRow({
     onPress,
     disabled = false,
     testID,
+    current = false,
 }: ProfileRowProps) {
+    // `aria-current` no está en los tipos de React Native, pero react-native-web lo pinta tal cual;
+    // se pasa con el mismo molde que los atributos web de `AvatarSheet`.
+    const ariaCurrent = current
+        ? ({ 'aria-current': 'page' } as unknown as Record<string, unknown>)
+        : {};
+
     return (
         <Pressable
+            {...ariaCurrent}
             onPress={onPress}
             disabled={disabled}
             accessibilityRole="button"
             accessibilityLabel={description ? `${title}. ${description}` : title}
             accessibilityState={{ disabled }}
             testID={testID}
-            className={`min-h-[54px] flex-row items-center gap-3 rounded-2xl border-[1.5px] border-border-strong bg-surface-container-lowest px-3 py-1.5 shadow-sh-1 transition-colors hover:bg-hover-control active:opacity-90 ${
-                disabled ? 'opacity-60' : ''
-            }`}
+            className={`min-h-[54px] flex-row items-center gap-3 rounded-2xl border-[1.5px] bg-surface-container-lowest px-3 py-1.5 shadow-sh-1 transition-colors hover:bg-hover-control active:opacity-90 ${
+                current ? 'border-primary bg-selected' : 'border-border-strong'
+            } ${disabled ? 'opacity-60' : ''}`}
         >
             {icon ? (
                 <View

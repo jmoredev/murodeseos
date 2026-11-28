@@ -53,37 +53,42 @@ test.describe('Funcionalidad de Perfil', () => {
         await expect(page.getByTestId('sign-out-button')).toBeVisible({ timeout: 15000 });
     });
 
-    test.fixme('debe actualizar el nombre y preferencias de estilo', async ({ page }) => {
-        // moved to T3b sections
+    test('debe actualizar el nombre y las tallas, cada apartado por su pantalla', async ({ page }) => {
+        // T3b: el nombre se edita en /profile/datos y las tallas en /profile/tallas; cada pantalla
+        // guarda sólo sus columnas y su «Guardar cambios». Al volver, el índice vuelve a leer la
+        // fila y su resumen dice lo nuevo (por eso se comprueba ahí, no releyendo el campo).
         const uniqueName = `Usuario E2E ${Date.now()}`;
 
-        // Rellenar Nombre
-        const nameInput = page.getByPlaceholder('Tu nombre');
+        // Se entra por la ruta: en escritorio la fila del raíl selecciona el apartado del panel (no
+        // navega), así que el spec comprueba la pantalla con URL, que es la misma en los dos anchos.
+        await page.goto('/profile/datos');
+        await expect(page.getByText('Tus datos y fechas')).toBeVisible();
+
+        const nameInput = page.getByLabel('Tu nombre');
         await expect(nameInput).toBeVisible();
-        const previousName = await nameInput.inputValue();
-        await nameInput.fill('');
         await nameInput.fill(uniqueName);
 
-        // Rellenar Tallas
-        await page.getByPlaceholder('M, L, XL...').fill('XL');
-        await page.getByPlaceholder('42, 32...').fill('44');
+        await page.getByTestId('profile-datos-save').click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
 
-        // Guardar cambios
-        await page.getByText(/Guardar Cambios/i).first().click();
-
-        // Verificar mensaje de éxito
-        await expect(page.getByText('Perfil actualizado')).toBeVisible();
-
-        // Recargar e ir directamente a la pestaña de perfil para verificar persistencia
-        await page.goto('/?tab=profile');
-
-        // Esperar a que cargue
+        // «‹ Perfil» vuelve al índice, que ya dice el nombre nuevo en la fila del apartado.
+        await page.getByTestId('profile-section-back').click();
         await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible();
+        await expect(page.getByTestId('profile-row-datos')).toContainText(uniqueName);
 
-        // Verificar persistencia sin depender de igualdad exacta (evita carreras entre runs móviles paralelos)
-        const persistedName = page.getByPlaceholder('Tu nombre');
-        await expect(persistedName).not.toHaveValue(previousName, { timeout: 10000 });
-        await expect(persistedName).toHaveValue(/Usuario E2E \d+/, { timeout: 10000 });
+        await page.goto('/profile/tallas');
+        await expect(page.getByText('Tallas y gustos')).toBeVisible();
+
+        await page.getByTestId('profile-shirt-select').click();
+        await page.getByTestId('profile-shirt-select-option-XL').click();
+        await page.getByTestId('profile-tallas-save').click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
+
+        // Recarga: lo guardado sigue en la fila propia y el índice lo resume.
+        await page.goto('/?tab=profile');
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('profile-row-datos')).toContainText(uniqueName);
+        await expect(page.getByTestId('profile-row-tallas')).toContainText('Camiseta XL');
     });
 
     test('debe cambiar el dibujo y guardarlo al elegirlo', async ({ page }) => {
@@ -127,24 +132,28 @@ test.describe('Funcionalidad de Perfil', () => {
         await expect(page.getByTestId('sign-out-button')).toBeVisible();
     });
 
-    test.fixme('debe mostrar error de validación para nombre corto', async ({ page }) => {
-        // moved to T3b sections
-        const nameInput = page.getByPlaceholder('Tu nombre');
+    test('debe mostrar error de validación para nombre corto', async ({ page }) => {
+        // T3b: el nombre vive en «Tus datos y fechas» y su error tiene copy propia (artboard
+        // «El nombre no vale»), además de deshabilitar el botón.
+        await page.goto('/profile/datos');
+
+        const nameInput = page.getByLabel('Tu nombre');
         await expect(nameInput).toBeVisible();
 
-        const saveButton = page.getByRole('button', { name: /Guardar cambios del perfil/i });
+        const saveButton = page.getByTestId('profile-datos-save');
 
         // Primero se comprueba que el botón responde con un nombre válido: sin esto, la
         // aserción de abajo pasaría también si el botón estuviera deshabilitado por otro
         // motivo, como un nombre que llegara vacío desde el servidor.
         await expect(saveButton).toBeEnabled();
 
-        await nameInput.clear();
         await nameInput.fill('X');
 
-        // El feedback de esta UI es deshabilitar el CTA, sin mensaje literal. Se apunta al
-        // botón por rol y nombre accesible: el texto visible vive dentro del botón, así que
-        // no es el elemento que puede quedar deshabilitado.
+        await expect(
+            page.getByText('Escribe al menos 3 letras: es el nombre que verán tus grupos.'),
+        ).toBeVisible();
+        await expect(page.getByText('Corrige tu nombre para poder guardar.')).toBeVisible();
+        await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
         await expect(saveButton).toBeDisabled();
     });
 });

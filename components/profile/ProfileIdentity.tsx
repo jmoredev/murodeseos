@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
-import { AVATARS } from '@/lib/profile/avatars';
+import { ProfileAvatarButton } from './ProfileAvatarButton';
 
 /**
  * La tarjeta «Tú» del índice (10 · P3 · `.pr-card.pr-me`): dibujo de 72 px con su lápiz, nombre,
@@ -24,10 +24,6 @@ export interface ProfileIdentityProps {
     onOpenAvatar: () => void;
 }
 
-function nombreDelDibujo(emoji: string): string | null {
-    return AVATARS.find((opcion) => opcion.emoji === emoji)?.name ?? null;
-}
-
 export function ProfileIdentity({
     avatar,
     displayName,
@@ -36,29 +32,9 @@ export function ProfileIdentity({
     email,
     onOpenAvatar,
 }: ProfileIdentityProps) {
-    const nombre = nombreDelDibujo(avatar);
-
     return (
         <View className="flex-row items-start gap-3.5 rounded-[18px] border border-border bg-surface-container-lowest px-3 py-2.5 shadow-sh-1">
-            <Pressable
-                onPress={onOpenAvatar}
-                accessibilityRole="button"
-                accessibilityLabel={`Cambiar tu dibujo${nombre ? `. Ahora es ${nombre}` : ''}`}
-                testID="profile-avatar-button"
-                className="h-[76px] w-[76px] items-center justify-center rounded-full active:opacity-90"
-            >
-                <View className="h-[72px] w-[72px] items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest shadow-sh-1">
-                    <Text style={{ fontSize: 36, lineHeight: 40 }}>{avatar}</Text>
-                </View>
-                <View
-                    aria-hidden
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                    className="absolute bottom-0 right-0 h-7 w-7 items-center justify-center rounded-full border-2 border-surface-container-lowest bg-primary"
-                >
-                    <AppIcon name="edit-2" size={14} className="text-on-primary" />
-                </View>
-            </Pressable>
+            <ProfileAvatarButton avatar={avatar} onPress={onOpenAvatar} />
 
             <View className="min-w-0 flex-1">
                 <Text className="text-[22px] font-display-extrabold leading-[1.15] tracking-[-0.015em] text-ink">

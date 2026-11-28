@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+    birthYearOptions,
+    daysInMonth,
     formatDayMonth,
     formatDayMonthShort,
+    formatProfileDate,
+    MONTH_NAMES,
     parseProfileDate,
     SANTO_YEAR,
 } from '@/lib/profile/dates';
@@ -71,5 +75,35 @@ describe('formatDayMonthShort', () => {
     it('devuelve null cuando no hay fecha utilizable', () => {
         expect(formatDayMonthShort(null)).toBeNull();
         expect(formatDayMonthShort('2000-99-01')).toBeNull();
+    });
+});
+
+describe('las piezas que escribe y lee la pantalla de «Tus datos y fechas»', () => {
+    it('escribe la fecha con ceros a la izquierda, como la columna de la base', () => {
+        expect(formatProfileDate({ day: 5, month: 1, year: 1990 })).toBe('1990-01-05');
+        expect(formatProfileDate({ day: 14, month: 3, year: 1990 })).toBe('1990-03-14');
+        // El año del santo siempre es 2000, y el 29 de febrero es válido en él.
+        expect(formatProfileDate({ day: 29, month: 2, year: SANTO_YEAR })).toBe('2000-02-29');
+    });
+
+    it('los días de un mes respetan el bisiesto', () => {
+        expect(daysInMonth(2000, 2)).toBe(29);
+        expect(daysInMonth(1990, 2)).toBe(28);
+        expect(daysInMonth(1990, 4)).toBe(30);
+        expect(daysInMonth(1990, 12)).toBe(31);
+    });
+
+    it('los años del cumpleaños van del actual hacia atrás, sin inventar futuro', () => {
+        const anios = birthYearOptions(2026);
+
+        expect(anios[0]).toBe(2026);
+        expect(anios).toHaveLength(101);
+        expect(anios.at(-1)).toBe(1926);
+    });
+
+    it('los meses de los selectores son los del artboard, en minúscula', () => {
+        expect(MONTH_NAMES).toHaveLength(12);
+        expect(MONTH_NAMES[0]).toBe('enero');
+        expect(MONTH_NAMES[11]).toBe('diciembre');
     });
 });

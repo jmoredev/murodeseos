@@ -13,7 +13,9 @@ import { ProfileRow } from './ProfileRow';
  * dibujadas en la ficha y las dos quedaron fuera.
  *
  * «Cambiar contraseña» y «Novedades» son botones que hacen algo en el sitio (envían el enlace,
- * abren el modal); las dos filas de «Edita tu perfil» navegan a su pantalla, que llega en T3b.
+ * abren el modal). Las dos filas de «Edita tu perfil» dicen **dónde** se edita: en móvil navegan a
+ * `/profile/datos` y `/profile/tallas` (T3b) y en el escritorio seleccionan el apartado del panel de
+ * la derecha, que es el mismo formulario sin cambiar de pantalla (`activeSection`).
  */
 
 export interface ProfileIndexProps {
@@ -27,6 +29,11 @@ export interface ProfileIndexProps {
     /** «Lo que ha cambiado · 26 de octubre.», leído de la última entrada de `lib/updates.ts`. */
     whatsNewDescription: string;
     sendingPassword: boolean;
+    /**
+     * En el panel de escritorio, qué apartado está abierto: la fila elegida lo dice con
+     * `aria-current`. En móvil es `null` porque las filas navegan a su pantalla.
+     */
+    activeSection?: 'datos' | 'tallas' | null;
     onOpenAvatar: () => void;
     onOpenDatos: () => void;
     onOpenTallas: () => void;
@@ -46,6 +53,7 @@ export function ProfileIndex({
     sizesSummary,
     whatsNewDescription,
     sendingPassword,
+    activeSection = null,
     onOpenAvatar,
     onOpenDatos,
     onOpenTallas,
@@ -90,12 +98,14 @@ export function ProfileIndex({
                 <ProfileRow
                     title="Tus datos y fechas"
                     description={datesSummary}
+                    current={activeSection === 'datos'}
                     onPress={onOpenDatos}
                     testID="profile-row-datos"
                 />
                 <ProfileRow
                     title="Tallas y gustos"
                     description={sizesSummary}
+                    current={activeSection === 'tallas'}
                     onPress={onOpenTallas}
                     testID="profile-row-tallas"
                 />

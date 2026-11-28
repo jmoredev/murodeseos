@@ -1,8 +1,8 @@
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import '@testing-library/jest-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ProfileTab } from '@/components/ProfileTab';
 import { TourStateProvider } from '@/components/tour/TourState';
 import { supabase } from '@/lib/supabase';
@@ -22,10 +22,19 @@ import { supabase } from '@/lib/supabase';
 
 const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 
+/**
+ * `useFocusEffect` de expo-router: el índice vuelve a leer la fila al recuperar el foco (al volver
+ * de `/profile/datos` o `/profile/tallas`), así que aquí se guardan las llamadas para poder
+ * dispararlas a mano, como haría el router al volver de un apartado.
+ */
+const focusCallbacks = vi.hoisted(() => [] as (() => void)[]);
+
 vi.mock('expo-router', () => ({
     Link: ({ children }: { children: React.ReactNode }) => children,
     useRouter: () => routerMocks,
-    useFocusEffect: vi.fn(),
+    useFocusEffect: (callback: () => void) => {
+        focusCallbacks.push(callback);
+    },
     useSegments: () => [],
     usePathname: () => '/',
     useLocalSearchParams: () => ({}),
@@ -117,8 +126,20 @@ function pintar(restartTour?: () => void) {
     );
 }
 
+const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+
+/**
+ * Ancho de la ventana para `useIsDesktop` (umbral `> 768`). Los casos del índice móvil corren a
+ * 375 px y el escritorio del panel de T3b, a 1200.
+ */
+function setAncho(width: number) {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+}
+
 beforeEach(() => {
     vi.clearAllMocks();
+    focusCallbacks.length = 0;
+    setAncho(375);
     bd.fila = { ...PERFIL_GUARDADO };
     bd.errorLectura = null;
     bd.errorEscritura = null;
@@ -319,5 +340,88 @@ describe('ProfileTab · cambiar contraseña', () => {
         );
         // Y no se anuncia un envío que no ha ocurrido.
         expect(screen.queryByRole('status')).toBeNull();
+    });
+});
+
+afterAll(() => {
+    if (anchoOriginal) Object.defineProperty(window, 'innerWidth', anchoOriginal);
+});
+
+describe('ProfileTab · el índice se refresca al volver de un apartado', () => {
+    it('vuelve a leer la fila y su resumen dice lo nuevo', async () => {
+        render(<ProfileTab userId="user-1" />);
+
+        expect(await screen.findByText('Lucía · 14 de marzo · santo 13 dic')).toBeInTheDocument();
+
+        // El apartado guardó otro nombre; al recuperar el foco el índice lo vuelve a leer.
+        bd.fila = { ...PERFIL_GUARDADO, display_name: 'Marta' };
+        const enfocar = focusCallbacks.at(-1);
+        expect(typeof enfocar).toBe('function');
+
+        await act(async () => {
+            enfocar?.();
+        });
+
+        expect(
+            await screen.findByText('Marta · 14 de marzo · santo 13 dic'),
+        ).toBeInTheDocument();
+    });
+});
+
+describe('ProfileTab · escritorio: el raíl elige el apartado', () => {
+    it('pinta el apartado 1 en el panel y la fila elegida lo dice con aria-current', async () => {
+        setAncho(1200);
+
+        render(<ProfileTab userId="user-1" />);
+
+        expect(await screen.findByText('Edita tu perfil · apartado 1 de 2')).toBeInTheDocument();
+        expect(
+            screen.getByText('Así te ven tus grupos. Solo se guarda este apartado.'),
+        ).toBeInTheDocument();
+        expect(screen.getByTestId('profile-row-datos')).toHaveAttribute('aria-current', 'page');
+        expect(screen.getByTestId('profile-row-tallas')).not.toHaveAttribute('aria-current');
+        // El panel ya no es un aviso de que hay que elegir: enseña el apartado.
+        expect(screen.queryByText('Elige un apartado')).toBeNull();
+    });
+
+    it('la fila del raíl cambia el panel sin navegar y «El otro apartado» vuelve al primero', async () => {
+        setAncho(1200);
+        const user = userEvent.setup();
+
+        render(<ProfileTab userId="user-1" />);
+
+        await screen.findByText('Edita tu perfil · apartado 1 de 2');
+        await user.click(screen.getByTestId('profile-row-tallas'));
+
+        expect(routerMocks.push).not.toHaveBeenCalled();
+        expect(await screen.findByText('Edita tu perfil · apartado 2 de 2')).toBeInTheDocument();
+        expect(screen.getByTestId('profile-row-tallas')).toHaveAttribute('aria-current', 'page');
+        expect(
+            screen.getByText('Para que acierten con el regalo.'),
+        ).toBeInTheDocument();
+        expect(screen.getByText('El otro apartado')).toBeInTheDocument();
+
+        await user.click(screen.getByTestId('profile-other-section'));
+
+        expect(await screen.findByText('Edita tu perfil · apartado 1 de 2')).toBeInTheDocument();
+    });
+
+    it('guardar en el panel actualiza la fila del índice sin recargar', async () => {
+        setAncho(1200);
+        const user = userEvent.setup();
+
+        render(<ProfileTab userId="user-1" />);
+
+        const nombre = await screen.findByTestId('profile-name-input');
+        await user.clear(nombre);
+        await user.type(nombre, 'Marta');
+        await user.click(screen.getByTestId('profile-datos-save'));
+
+        expect(await screen.findByText('Cambios guardados')).toBeInTheDocument();
+        expect(await screen.findByText('Marta · 14 de marzo · santo 13 dic')).toBeInTheDocument();
+        expect(screen.getByTestId('profile-row-datos')).toHaveAttribute(
+            'aria-label',
+            'Tus datos y fechas. Marta · 14 de marzo · santo 13 dic',
+        );
     });
 });

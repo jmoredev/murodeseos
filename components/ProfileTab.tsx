@@ -1,25 +1,32 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/sign-out';
 import { getSiteBaseUrl } from '@/lib/site-url';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { formatDayMonth } from '@/lib/profile/dates';
 import { formatDatesSummary, formatSizesSummary } from '@/lib/profile/summary';
+import { SAVE_COPY } from '@/lib/profile/copy';
+import { saveProfileAvatar } from '@/lib/profile/avatar-save';
+import type { ProfilePatch } from '@/lib/profile/section-save';
 import { getLatestUpdate } from '@/lib/updates';
 import { useToast } from '@/components/Toast';
 import { ConfirmModal } from '@/components/ConfirmModal';
 import { openWhatsNew } from '@/components/WhatsNewModal';
 import { useTourRestart } from '@/components/tour/TourState';
 import { AvatarSheet } from '@/components/profile/AvatarSheet';
+import { ProfileDatosSection } from '@/components/profile/ProfileDatosSection';
 import { ProfileIndex } from '@/components/profile/ProfileIndex';
 import { ProfileSkeleton } from '@/components/profile/ProfileSkeleton';
+import { ProfileTallasSection } from '@/components/profile/ProfileTallasSection';
 
 /**
  * El perfil es un **índice**, no un formulario largo (10 · P3): dice quién eres y a qué apartado
  * entrar; editar vive en `/profile/datos` y `/profile/tallas` (T3b), con «‹ Perfil» para volver y su
- * propio «Guardar cambios».
+ * propio «Guardar cambios». En el **escritorio** el índice es el raíl izquierdo y el apartado
+ * elegido se edita en el panel derecho (miga con su número, estado del guardado, botón en línea y
+ * «El otro apartado»), con las mismas piezas que las dos pantallas.
  *
  * Lo que sí se hace aquí, porque es de un toque:
  *
@@ -84,11 +91,19 @@ export function ProfileTab({ userId }: ProfileTabProps) {
     const [savingAvatar, setSavingAvatar] = useState(false);
     const [sendingPassword, setSendingPassword] = useState(false);
     const [confirmSignOut, setConfirmSignOut] = useState(false);
+    /** En escritorio, el apartado abierto en el panel derecho: `datos` (1) o `tallas` (2). */
+    const [seccion, setSeccion] = useState<'datos' | 'tallas'>('datos');
 
-    useEffect(() => {
-        let cancelled = false;
+    const montado = useRef(true);
+    /** `true` cuando la primera lectura ha terminado: el foco vuelve a leer, pero no en el montaje. */
+    const yaCargo = useRef(false);
 
-        const fetchProfile = async () => {
+    /**
+     * Lee la fila propia y el correo de la sesión. `silencioso` es el refresco al recuperar el foco:
+     * no vuelve a enseñar el esqueleto ni pisa la pantalla con un error si la red falla justo ahí.
+     */
+    const cargarPerfil = useCallback(
+        async (silencioso: boolean) => {
             try {
                 const [profileResult, authResult] = await Promise.all([
                     supabase
@@ -101,7 +116,7 @@ export function ProfileTab({ userId }: ProfileTabProps) {
                     supabase.auth.getUser(),
                 ]);
 
-                if (cancelled) return;
+                if (!montado.current) return;
 
                 if (profileResult.error) throw profileResult.error;
 
@@ -109,30 +124,51 @@ export function ProfileTab({ userId }: ProfileTabProps) {
 
                 // El correo es el de la cuenta, no un campo del perfil: por eso se pide a la sesión.
                 setEmail(authResult?.data?.user?.email ?? '');
+                setLoadError('');
             } catch (err) {
-                if (cancelled) return;
+                if (!montado.current) return;
 
                 console.error('Error fetching profile:', err);
-                setLoadError('No hemos podido cargar tu perfil. Inténtalo otra vez.');
+                if (!silencioso) setLoadError(SAVE_COPY.loadFailed);
             } finally {
-                if (!cancelled) setLoading(false);
+                yaCargo.current = true;
+                if (montado.current && !silencioso) setLoading(false);
             }
-        };
+        },
+        [userId],
+    );
 
-        if (userId) void fetchProfile();
+    useEffect(() => {
+        montado.current = true;
+        yaCargo.current = false;
+
+        if (userId) void cargarPerfil(false);
 
         return () => {
-            cancelled = true;
+            montado.current = false;
         };
-    }, [userId]);
+    }, [cargarPerfil, userId]);
+
+    /**
+     * Al volver de `/profile/datos` o `/profile/tallas` el índice sigue montado (es la pantalla de
+     * debajo), así que sus filas se quedarían con el resumen de antes. Al recuperar el foco se vuelve
+     * a leer la fila y el resumen dice lo que se acaba de guardar; el panel de escritorio, que no
+     * navega, recibe el cambio por `onSaved` sin releer.
+     */
+    useFocusEffect(
+        useCallback(() => {
+            if (!yaCargo.current) return;
+
+            void cargarPerfil(true);
+        }, [cargarPerfil]),
+    );
 
     const vista = profile ?? PERFIL_VACIO;
     const avatar = vista.avatar_url || AVATAR_POR_DEFECTO;
 
     /**
      * Guarda el dibujo **sólo** en la fila propia y **sólo** `avatar_url`: es lo único que cambia al
-     * elegir, y así no se reescribe el resto del perfil (que en T3b tendrá su propio guardado por
-     * apartado).
+     * elegir, y así no se reescribe el resto del perfil (cada apartado tiene su propio guardado).
      */
     const elegirDibujo = useCallback(
         async (emoji: string) => {
@@ -142,24 +178,27 @@ export function ProfileTab({ userId }: ProfileTabProps) {
             setSavingAvatar(true);
 
             try {
-                const { error } = await supabase
-                    .from('profiles')
-                    .update({ avatar_url: emoji })
-                    .eq('id', userId);
-
-                if (error) throw error;
+                await saveProfileAvatar(userId, emoji);
             } catch (err) {
                 console.error('Error actualizando el dibujo:', err);
                 setProfile((actual) =>
                     actual ? { ...actual, avatar_url: anterior } : actual,
                 );
-                showToast('No hemos podido guardar tu dibujo. Inténtalo otra vez.', 'error');
+                showToast(SAVE_COPY.avatarFailed, 'error');
             } finally {
                 setSavingAvatar(false);
             }
         },
         [profile?.avatar_url, showToast, userId],
     );
+
+    /**
+     * El panel de escritorio guarda sin navegar: el índice que tiene al lado recibe lo guardado y
+     * sus filas dicen lo nuevo en el acto. El dibujo también entra por aquí.
+     */
+    const aplicarCambios = useCallback((patch: ProfilePatch) => {
+        setProfile((actual) => (actual ? { ...actual, ...patch } : actual));
+    }, []);
 
     /** El enlace de recuperación, igual que en `app/(auth)/forgot-password`. */
     const cambiarContrasena = useCallback(async () => {
@@ -206,6 +245,20 @@ export function ProfileTab({ userId }: ProfileTabProps) {
     const ultimaNovedad = getLatestUpdate();
     const fechaNovedad = ultimaNovedad ? formatDayMonth(ultimaNovedad.date) : null;
 
+    /**
+     * En móvil cada fila abre su pantalla; en escritorio elige el apartado del panel de la derecha,
+     * que es el mismo panel del artboard: no se navega para editar al lado.
+     */
+    const abrirDatos = () => {
+        if (isDesktop) setSeccion('datos');
+        else router.push('/profile/datos' as Parameters<typeof router.push>[0]);
+    };
+
+    const abrirTallas = () => {
+        if (isDesktop) setSeccion('tallas');
+        else router.push('/profile/tallas' as Parameters<typeof router.push>[0]);
+    };
+
     const indice = (
         <ProfileIndex
             avatar={avatar}
@@ -217,9 +270,10 @@ export function ProfileTab({ userId }: ProfileTabProps) {
             sizesSummary={formatSizesSummary(vista)}
             whatsNewDescription={fechaNovedad ? `Lo que ha cambiado · ${fechaNovedad}.` : 'Lo que ha cambiado'}
             sendingPassword={sendingPassword}
+            activeSection={isDesktop ? seccion : null}
             onOpenAvatar={() => setAvatarSheetOpen(true)}
-            onOpenDatos={() => router.push('/profile/datos' as Parameters<typeof router.push>[0])}
-            onOpenTallas={() => router.push('/profile/tallas' as Parameters<typeof router.push>[0])}
+            onOpenDatos={abrirDatos}
+            onOpenTallas={abrirTallas}
             onChangePassword={() => void cambiarContrasena()}
             onOpenSignOut={() => setConfirmSignOut(true)}
             onOpenWhatsNew={openWhatsNew}
@@ -243,23 +297,32 @@ export function ProfileTab({ userId }: ProfileTabProps) {
 
                 {isDesktop ? (
                     // Escritorio (10 · fila «Navegador»): el índice en una columna de 352 px y, a
-                    // la derecha, el apartado elegido. Hasta T3b el panel no tiene contenido
-                    // propio, así que dice la verdad —que hay que elegir un apartado para cambiar
-                    // algo— en vez de dibujar un formulario que todavía no existe.
+                    // la derecha, el apartado elegido con su miga, su estado de guardado y su
+                    // «Guardar cambios». Las filas del raíl seleccionan el apartado en vez de
+                    // navegar, y la elegida lo dice con `aria-current`.
                     <View className="flex-1 px-4 py-3.5">
                         <View className="mx-auto w-full max-w-[1180px] flex-row items-start gap-[22px]">
                             <View className="w-[352px] rounded-[20px] border border-border bg-surface-container-lowest p-3.5 shadow-sh-1">
                                 {indice}
                             </View>
-                            <View className="flex-1 rounded-[20px] border border-border bg-surface-container-lowest p-5 shadow-sh-1">
-                                <Text className="text-[26px] font-display-extrabold leading-[1.1] tracking-[-0.02em] text-ink">
-                                    Elige un apartado
-                                </Text>
-                                <Text className="mt-1.5 max-w-[440px] text-[16.5px] leading-[1.35] text-ink-2">
-                                    «Tus datos y fechas» y «Tallas y gustos» se editan cada uno en su
-                                    pantalla, con su propio «Guardar cambios». Elige uno en el índice
-                                    para cambiarlo.
-                                </Text>
+                            <View className="min-w-0 flex-1">
+                                {seccion === 'datos' ? (
+                                    <ProfileDatosSection
+                                        variant="panel"
+                                        userId={userId}
+                                        onSaved={aplicarCambios}
+                                        otherSummary={formatSizesSummary(vista)}
+                                        onOpenOther={() => setSeccion('tallas')}
+                                    />
+                                ) : (
+                                    <ProfileTallasSection
+                                        variant="panel"
+                                        userId={userId}
+                                        onSaved={aplicarCambios}
+                                        otherSummary={formatDatesSummary(vista)}
+                                        onOpenOther={() => setSeccion('datos')}
+                                    />
+                                )}
                             </View>
                         </View>
                     </View>

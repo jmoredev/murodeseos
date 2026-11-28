@@ -33,6 +33,12 @@ const MESES = [
     'diciembre',
 ] as const;
 
+/**
+ * Los meses en palabras, en el orden del calendario. Los selectores de «Tus datos y fechas» los
+ * usan tal cual (en minúscula, como el artboard) y `formatDayMonth` los reutiliza.
+ */
+export const MONTH_NAMES = MESES;
+
 /** Abreviaturas de la fila del índice («santo 13 dic»). */
 const MESES_CORTOS = [
     'ene',
@@ -55,9 +61,31 @@ export interface ProfileDate {
     year: number;
 }
 
-/** Días de un mes, con el 29 de febrero incluido cuando el año es bisiesto. */
-function daysInMonth(year: number, month: number): number {
+/**
+ * Días de un mes, con el 29 de febrero incluido cuando el año es bisiesto.
+ *
+ * Lo usan los selectores de día para no ofrecer un 31 de abril ni un 30 de febrero: una opción que
+ * no existe en el calendario no se puede elegir, así que tampoco se puede guardar.
+ */
+export function daysInMonth(year: number, month: number): number {
     return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * Escribe día, mes y año como la columna `date` de Postgres (`AAAA-MM-DD`), con ceros a la
+ * izquierda. Al revés que `parseProfileDate`, aquí no se valida el calendario: los selectores ya
+ * ofrecen sólo días que existen.
+ */
+export function formatProfileDate({ day, month, year }: ProfileDate): string {
+    return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/**
+ * Los años que ofrece el selector del cumpleaños: el actual y los cien anteriores, del más nuevo al
+ * más viejo. Se recibe el año para poder probarlo sin depender del reloj; la pantalla no lo pasa.
+ */
+export function birthYearOptions(currentYear: number = new Date().getFullYear()): number[] {
+    return Array.from({ length: 101 }, (_, indice) => currentYear - indice);
 }
 
 /**
