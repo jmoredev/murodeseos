@@ -5,7 +5,8 @@ Lleva a la app el diseño cerrado en `design/rediseno-muro/` (ficha de diseño:
 integración `feat/rediseno`; al final, un único merge a `main` y un tag.
 
 **Rama de integración:** `feat/rediseno` (sale de `design/rediseno-muro`) · **Estado:** abierta; T1 integrado
-(`bc75133`, #100), T2 en curso en `feat/rediseno-02-estados-acceso`.
+(`bc75133`, #100), T2a (`907a048`, #101) y T2b (`1ece1b2`, #102) integrados; T3 en
+`feat/rediseno-03-perfil`.
 
 ## Specs
 
@@ -52,12 +53,13 @@ borrar deseo es T4/T5); el enlace «Ver todo el historial en Avisos» espera a T
   TourOverlay, spinners, placeholders, `app.json`, `public/manifest.json`), guardianes
   `contrast-floor`/`typography-floor`. S4–S7 · worker · rama `feat/rediseno-01-tokens` · commits `529f83a`, `6c83b74`, `04346a0`, `fd92c3f` · PR #100 → `feat/rediseno`, squash `bc75133`
   Risk: item 5 (dependencia nueva `@expo-google-fonts/nunito`).
-- [ ] T2a — Estados globales (12): arranque, componente de esqueleto, aviso sin conexión simple,
+- [x] T2a — Estados globales (12): arranque, componente de esqueleto, aviso sin conexión simple,
   «Algo ha ido mal», 404, toasts, hoja de confirmación, Novedades. S4, S7, S8, S9 · worker · rama
-  `feat/rediseno-02-estados-acceso` · commit —
-- [ ] T2b — Acceso (11): login (móvil y escritorio), errores, recuperar contraseña como pantalla,
+  `feat/rediseno-02-estados-acceso` · commits `6fd97ad`, `f24bd0b` · PR #101, squash `907a048`
+- [x] T2b — Acceso (11): login (móvil y escritorio), errores, recuperar contraseña como pantalla,
   correo enviado, límite de enlaces, nueva contraseña con un campo y «Mostrar», contraseña cambiada,
-  enlace caducado. S4, S7, S8, S9 · worker · rama `feat/rediseno-02b-acceso` · commit —
+  enlace caducado. S4, S7, S8, S9 · worker · rama `feat/rediseno-02b-acceso` · commits `c48e25a`,
+  `d19e7fb`, `bdac48b`, `d2bc57a` · PR #102, squash `1ece1b2`
 - [ ] T3 — Perfil índice + apartados, tallas de lista (10). S4, S7 · — · commit —
 - [ ] T4 — Mi lista y formulario de deseo (05, 06; varios enlaces, «¿Quién puede verlo?»). S4, S7 · — ·
   commit —
@@ -120,3 +122,13 @@ aviso de instalar, ni pantallas de recuperar contraseña/correo enviado/contrase
 (ask_user_question): sin conexión «Aviso simple, sin prometer datos guardados (Recomendado)»; instalar
 «Fuera de T2, para más adelante (Recomendado)»; entrega «Dos PRs: T2a estados y T2b acceso
 (Recomendado)».
+
+L9 — 2026-11-28, T2: verificadores independientes PASS en T2a (riesgo 3) y T2b (riesgo 2). Revisión
+nativa aprobada: T2a `review-17bf52b0e37c7d7a`, T2b `review-65e62610aa5eaee8`. Propietario: «Arreglar
+los avisos antes y después push + 2 PRs (Recomendado)» → `f24bd0b` (aprobado
+`review-ae262cf046439840`), `d19e7fb` (aprobado `review-964ad02c52d193bc`) y `bdac48b` (StrictMode).
+CI: #101 en verde; #102 falló en `e2e/landing.spec.ts:41` (dos `email-input` con el registro montado
+debajo) → `d2bc57a`. Propietario: «Adelante con el merge» → #101 squash `907a048`; #102 actualizado
+con la base, CI en verde y squash `1ece1b2`. Pendientes menores: toast idéntico reemplazado cerrado
+por el temporizador viejo; dos tests del aviso sin conexión más estrictos; test de que el enlace
+«volver» se reactiva tras un fallo; la 404 sin barra de pestañas.
