@@ -96,7 +96,7 @@ imágenes no se tocan; ids del tour y `?tab=wishlist` siguen funcionando (S7).
   PR #103, squash `11e9bc4`
 - [ ] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
   orden, tarjeta nueva, «Ya lo tengo» con confirmación, barra lateral, esqueleto). S4, S7, S12, S13 ·
-  inline · rama `feat/rediseno-04-lista` · commit —
+  inline + worker (respaldo de contexto) · rama `feat/rediseno-04-lista` · commit `9c4de64`
 - [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
   enlaces, sin foto, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13 · inline · rama
   `feat/rediseno-04b-formulario` (desde T4a) · commit —
@@ -203,3 +203,15 @@ las plataformas (Recomendado)»; entrega «Dos PRs: T4a tarjeta+lista y T4b form
 Decisiones técnicas (agente): foto antigua en la banda de la tarjeta, orden por defecto «Más ilusión»,
 máximo 5 enlaces, se conserva `/wishlist/add`. T4a y T4b dependen entre sí (la vista previa usa la
 tarjeta) → se hacen inline, uno detrás de otro.
+
+L14 — 2026-11-29, T4a: el runtime rechazó el primer worker; el padre escribe inline
+`lib/wishlist/my-list.ts` (+13 pruebas) y `components/wishlist/MyWishCard.tsx` (tarjeta propia, aparte
+de `WishlistCard`, que sigue siendo la de los deseos ajenos) y, al llegar al respaldo de contexto, un
+worker termina la lista (cabecera, aviso, orden, esqueleto, vacío, barra lateral de escritorio,
+confirmación «¿Borrar «X» para siempre?») y los tests/e2e. Se amplían sus rutas a
+`__tests__/wish-share-prefill.test.tsx`, `e2e/helpers/nuevo-deseo.ts` y `e2e/wish-edit-y-cero.spec.ts`
+(fijaban la tarjeta y la etiqueta «Nuevo deseo»). Commit `9c4de64`: tsc 0 (sin `.expo/types`), eslint 0,
+Vitest 108 ficheros / 1 132 pruebas + 1 todo, `expo export -p web` OK; e2e sin ejecutar (sin Supabase
+local) → CI. Assess `ccaaaf1..9c4de64`: riesgo medio, revisión no debida (`under_budget`), sin
+verificador. Desvíos del artboard: sin segmentado, categoría ni «Deshacer» (T9); barra lateral sin
+número de participantes (no hay consulta que lo traiga); botón de escritorio de ancho fijo 228 px.
