@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
 import type { GiftItem } from '@/components/WishlistCard';
 import { formatPrice } from '@/lib/format-price';
@@ -14,8 +14,8 @@ import { priorityHearts, priorityWords, storeLinkLabel } from '@/lib/wishlist/my
  * rediseñan en sus tramos. Esta no reserva nada y no insinúa quién ha reservado qué: la sorpresa
  * se protege no pintando ningún hueco para ello.
  *
- * - Banda de arriba: la foto antigua si el deseo la tiene, si no un icono, y el precio a la
- *   derecha. El nombre de la categoría irá debajo del precio cuando exista (T9); hoy no hay nada
+ * - Banda de arriba: siempre un icono (la foto del producto sólo se ve en el detalle y en el
+ *   formulario, S14) y el precio a la derecha. El nombre de la categoría irá debajo del precio cuando exista (T9); hoy no hay nada
  *   que pintar ahí.
  * - Título y, a su lado, el botón redondo de la tienda (48 px) que abre el primer enlace.
  * - La ilusión con corazones y palabras: el color nunca es el único portador del dato.
@@ -61,17 +61,11 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onL
             className="h-full rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-ambient"
         >
             <View className="h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] bg-primary-soft px-3">
-                {item.imageUrl ? (
-                    <Image
-                        source={{ uri: item.imageUrl }}
-                        className="h-12 w-12 rounded-xl bg-surface-container-lowest"
-                        resizeMode="cover"
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                    />
-                ) : (
+                {/* La foto del producto no se pinta al listar (S14): aquí va siempre el icono, el de
+                    su categoría cuando llegue T9. La foto se ve en el detalle y en el formulario. */}
+                <View testID={`wish-card-icon-${item.id}`}>
                     <AppIcon name="gift" size={36} className="text-primary-dark" />
-                )}
+                </View>
                 <View className="min-w-0 shrink items-end">
                     <Text
                         testID={`wish-price-${item.id}`}
