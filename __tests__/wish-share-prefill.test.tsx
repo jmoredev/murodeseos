@@ -51,7 +51,7 @@ const QUERY = {
     notes: 'Talla, color, detalles…',
 };
 
-/** La foto ya no se edita en el formulario (S12): se ve en la vista previa y se guarda igual. */
+/** La foto que trae la extracción se ve en el bloque de la foto y en la vista previa (S14). */
 const previewImage = () => screen.getByTestId('wish-preview').getAttribute('data-image');
 
 const sharePayload = {

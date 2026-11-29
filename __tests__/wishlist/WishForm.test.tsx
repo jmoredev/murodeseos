@@ -12,8 +12,8 @@ import { savePendingDraft } from '@/lib/share-draft';
  * Se prueba a través de `WishListTab` a propósito: el formulario es una pieza presentacional y
  * quien tiene el contrato de lo que se escribe en `wishlist_items` es la pantalla. Un test que
  * montase sólo el componente no probaría que «Sin moneda» llega como `NULL`, que la exclusión de
- * grupos sigue siendo `excluded_group_ids` o que la foto vieja de un deseo no se borra al
- * editarlo, que es justo lo que hay que proteger al quitar la foto del formulario (S12).
+ * grupos sigue siendo `excluded_group_ids` o que la foto del producto (S14) se conserva al editar
+ * sin tocarla y se vacía al quitarla.
  */
 
 // La tarjeta de la vista previa y la de la lista: la de la lista se pulsa (abre la edición) y la
@@ -132,6 +132,25 @@ function cadenaDelGuardado(devuelta: Record<string, unknown> = {}) {
     vi.mocked(supabase.from).mockReturnValueOnce(chain as any);
     return chain;
 }
+
+/**
+ * La subida a `wishlist-images` (S14): devuelve el `upload` para mirar qué se subió y con qué
+ * tipo, y la URL pública que la app tiene que dejar en `image_url`. Con `pendiente` la subida no
+ * termina nunca, que es como se observa el «mientras sube».
+ */
+function subidaDeFoto(
+    publicUrl = 'https://cdn.example/subida.png',
+    pendiente?: Promise<unknown>,
+) {
+    const upload = vi.fn((..._args: unknown[]) =>
+        pendiente ?? Promise.resolve({ data: { path: 'x' }, error: null }),
+    );
+    const getPublicUrl = vi.fn((..._args: unknown[]) => ({ data: { publicUrl } }));
+    (supabase.storage.from as any).mockReturnValue({ upload, getPublicUrl });
+    return { upload, getPublicUrl };
+}
+
+const archivoDeImagen = (nombre = 'foto.png') => new File(['x'], nombre, { type: 'image/png' });
 
 const campo = {
     title: () => screen.getByPlaceholderText('¿Qué te gustaría?'),
@@ -441,11 +460,66 @@ describe('varios enlaces (S13)', () => {
     });
 });
 
-describe('la foto que el formulario ya no pide (S12)', () => {
-    it('no hay ningún control de foto en el formulario', async () => {
-        await montarEdicion();
-        expect(screen.queryByLabelText(/foto/i)).not.toBeInTheDocument();
-        expect(screen.queryByPlaceholderText(/URL de la foto/)).not.toBeInTheDocument();
+describe('la foto del producto (S14)', () => {
+    it('al editar un deseo con foto se ve la vista previa, «Cambiar» y «Quitar»', async () => {
+        await montarEdicion({ image_url: 'https://tienda.example/foto.jpg' });
+
+        expect(screen.getByText('Foto del producto')).toBeInTheDocument();
+        expect(screen.getByTestId('wish-photo-preview')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Cambiar la foto del deseo' })).toBeVisible();
+        expect(screen.getByRole('button', { name: 'Quitar la foto del deseo' })).toBeVisible();
+        // El campo del enlace es el mismo dato: lo que se ve es lo que se guarda.
+        expect(screen.getByLabelText('Enlace de la foto (opcional)')).toHaveValue(
+            'https://tienda.example/foto.jpg',
+        );
+    });
+
+    it('sin foto no hay vista previa: se ofrece «Añadir foto» y el bloque dice que es opcional', async () => {
+        await montarNuevo();
+
+        expect(screen.getByText('Foto del producto')).toBeInTheDocument();
+        expect(screen.queryByTestId('wish-photo-preview')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Añadir foto del deseo' })).toBeVisible();
+    });
+
+    it('el enlace de la foto escrito a mano se guarda tal cual', async () => {
+        await montarNuevo();
+        fireEvent.change(campo.title(), { target: { value: 'Lámpara' } });
+        await act(async () => {
+            fireEvent.change(screen.getByLabelText('Enlace de la foto (opcional)'), {
+                target: { value: 'https://tienda.example/manual.jpg' },
+            });
+        });
+
+        // Lo escrito se ve en la vista previa antes de guardar.
+        expect(screen.getByTestId('wish-photo-preview')).toBeInTheDocument();
+
+        const chain = cadenaDelGuardado({ id: 'm', title: 'Lámpara', priority: 'medium' });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
+        });
+
+        expect(chain.insert.mock.calls[0][0]).toMatchObject({
+            image_url: 'https://tienda.example/manual.jpg',
+        });
+    });
+
+    it('«Quitar» se lleva la foto y se guarda vacía', async () => {
+        await montarEdicion({ image_url: 'https://tienda.example/foto.jpg' });
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Quitar la foto del deseo' }));
+        });
+
+        expect(screen.queryByTestId('wish-photo-preview')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Añadir foto del deseo' })).toBeVisible();
+
+        const chain = cadenaDelGuardado({ id: '1', title: 'Auriculares', priority: 'medium' });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        });
+
+        expect(chain.update.mock.calls[0][0].image_url).toBe('');
     });
 
     it('guardar una edición NO borra la foto que el deseo ya tenía', async () => {
@@ -464,12 +538,17 @@ describe('la foto que el formulario ya no pide (S12)', () => {
         });
     });
 
-    it('la foto que trajo la extracción de un enlace se sigue guardando', async () => {
+    it('la foto que trajo la extracción de un enlace se ve en la vista previa y se guarda', async () => {
         await montarNuevo({
             title: 'Lámpara de pie',
             links: ['https://tienda.example/p/1'],
             imageUrl: 'https://tienda.example/img.jpg',
         });
+
+        expect(screen.getByTestId('wish-photo-preview')).toBeInTheDocument();
+        expect(screen.getByLabelText('Enlace de la foto (opcional)')).toHaveValue(
+            'https://tienda.example/img.jpg',
+        );
 
         const chain = cadenaDelGuardado({ id: 'f', title: 'Lámpara de pie', priority: 'medium' });
         await act(async () => {
@@ -479,6 +558,71 @@ describe('la foto que el formulario ya no pide (S12)', () => {
         expect(chain.insert.mock.calls[0][0]).toMatchObject({
             image_url: 'https://tienda.example/img.jpg',
         });
+    });
+
+    it('una foto elegida de la galería (web) se sube a wishlist-images y queda en la vista previa', async () => {
+        await montarNuevo();
+        const { upload, getPublicUrl } = subidaDeFoto('https://cdn.example/subida.png');
+
+        await act(async () => {
+            fireEvent.change(screen.getByTestId('wish-image-file-input'), {
+                target: { files: [archivoDeImagen()] },
+            });
+        });
+
+        expect(supabase.storage.from).toHaveBeenCalledWith('wishlist-images');
+        expect(upload).toHaveBeenCalledTimes(1);
+        // El destino es el de siempre: `<usuario>/<marca>-<azar>.<ext>`, en el bucket de la app.
+        expect(upload.mock.calls[0][0]).toMatch(/^u-1\/\d+-[a-z0-9]+\.png$/);
+        expect(upload.mock.calls[0][2]).toEqual({ contentType: 'image/png', upsert: true });
+        expect(getPublicUrl).toHaveBeenCalledWith(upload.mock.calls[0][0]);
+
+        // El brindis del artboard y la vista previa con la URL pública recién subida.
+        expect(screen.getByText('Imagen añadida')).toBeInTheDocument();
+        expect(screen.getByLabelText('Enlace de la foto (opcional)')).toHaveValue(
+            'https://cdn.example/subida.png',
+        );
+
+        const chain = cadenaDelGuardado({ id: 's', title: 'Regalo', priority: 'medium' });
+        await act(async () => {
+            fireEvent.change(campo.title(), { target: { value: 'Regalo' } });
+        });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
+        });
+
+        expect(chain.insert.mock.calls[0][0]).toMatchObject({
+            image_url: 'https://cdn.example/subida.png',
+        });
+    });
+
+    it('si la subida falla avisa y no deja la foto a medias', async () => {
+        await montarNuevo();
+        const { upload } = subidaDeFoto();
+        upload.mockResolvedValue({ data: null, error: { message: 'boom' } });
+
+        await act(async () => {
+            fireEvent.change(screen.getByTestId('wish-image-file-input'), {
+                target: { files: [archivoDeImagen()] },
+            });
+        });
+
+        expect(screen.getByText('No se pudo subir la imagen.')).toBeInTheDocument();
+        expect(screen.queryByTestId('wish-photo-preview')).not.toBeInTheDocument();
+    });
+
+    it('mientras la foto se sube, guardar está deshabilitado', async () => {
+        await montarNuevo();
+        // Una subida que no termina: es el único momento en el que guardar debe esperar.
+        subidaDeFoto('https://cdn.example/lenta.png', new Promise(() => {}));
+
+        await act(async () => {
+            fireEvent.change(screen.getByTestId('wish-image-file-input'), {
+                target: { files: [archivoDeImagen()] },
+            });
+        });
+
+        expect(screen.getByTestId('wish-form-save')).toBeDisabled();
     });
 });
 

@@ -68,8 +68,9 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         const timestamp = Date.now();
         // El precio se guarda como número y se teclea y se pinta en formato español.
         const toPriceText = (value: number) => value.toFixed(2).replace('.', ',');
-        // La foto ya no se pide en el formulario (S12): el deseo se crea sin ella, y la
-        // prioridad se dice con las palabras del artboard, no con «Alta / Baja».
+        // El bloque de la foto (S14) se deja vacío a propósito: el alta sin foto y la tarjeta de la
+        // lista, que usa el icono en vez de la imagen, son lo que fija este recorrido. La subida y
+        // el enlace de la foto tienen sus propias pruebas en Vitest.
         const testItem = {
             title: `Deseo E2E ${timestamp}`,
             price: 99.99,
@@ -366,9 +367,10 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
 
     test('la barra de guardado es la única acción principal y no se mueve', async ({ page }) => {
         // Sustituye al antiguo «el control de imagen no compite con Guardar»: desde T4b (06) el
-        // formulario **no tiene** control de foto (S12), así que lo que hay que fijar es lo que
-        // queda: la barra fija del artboard, que es la única acción con el relleno principal y no
-        // se mueve al recorrer el formulario.
+        // bloque de la foto volvió al formulario (S14), así que lo que hay que fijar es que sus
+        // acciones son **secundarias** —contorno, nunca el relleno de la acción principal— y que
+        // la barra fija del artboard sigue siendo la única acción principal y no se mueve al
+        // recorrer el formulario.
         //
         // El relleno `primary` es plano (`bg-primary`, `sistema-nuevo.md` §10.1); el token se lee
         // de `tailwind.config.cjs`, como en `pwa.spec.ts`, en vez de repetir el hex.
@@ -381,9 +383,20 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await page.reload();
         await abrirFormularioDeDeseo(page);
 
-        // 1) La foto ya no está en el formulario.
-        await expect(page.getByLabel('Añadir foto del deseo')).toHaveCount(0);
-        await expect(page.getByPlaceholder('URL de la foto (opcional)')).toHaveCount(0);
+        // 1) El bloque de la foto (S14) está y no compite con la barra: sus acciones llevan
+        //    contorno y superficie clara, no el relleno `primary`.
+        const anadirFoto = page.getByLabel('Añadir foto del deseo');
+        await expect(anadirFoto).toBeVisible();
+        await expect(page.getByLabel('Enlace de la foto (opcional)')).toBeVisible();
+        const accionFoto = await anadirFoto.evaluate((el) => ({
+            alto: el.getBoundingClientRect().height,
+            fondo: getComputedStyle(el).backgroundColor,
+        }));
+        expect(accionFoto.alto, 'la acción de la foto no llega a 44px').toBeGreaterThanOrEqual(44);
+        expect(
+            accionFoto.fondo,
+            'la acción de la foto lleva el relleno de la acción principal'
+        ).not.toBe(rgbPrimario);
 
         // 2) La acción principal es la de la barra: 44 px de alto, sin recortes y con el relleno
         //    `primary` (que no vive en el `Pressable` exterior sino en un hijo con `bg-primary`

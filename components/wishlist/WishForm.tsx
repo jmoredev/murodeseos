@@ -14,6 +14,7 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { ProfileSelect } from '@/components/profile/ProfileSelect';
 import { MyWishCard, WishHearts } from '@/components/wishlist/MyWishCard';
+import { WishPhotoField } from '@/components/wishlist/WishPhotoField';
 import type { GiftItem, Priority } from '@/components/WishlistCard';
 import { parsePriceInput } from '@/lib/format-price';
 import { useKeyboardInset } from '@/lib/use-keyboard-inset';
@@ -40,9 +41,11 @@ import {
  *
  * Lo que cambia respecto al formulario de antes:
  *
- * - **La foto ya no está** (S12: «Quitarla del formulario»). El dato no se toca: el deseo que ya
- *   tenía `image_url` la conserva al guardarse, y la que trae una extracción se sigue guardando.
- *   La columna y `lib/wish-image-upload.ts` se quedan como están.
+ * - **La foto del producto vuelve** (S14, L15), después de «Enlaces de la tienda»: se adjunta por
+ *   enlace o desde la galería —en web, el selector de archivos— sobre `image_url` y el
+ *   almacenamiento `wishlist-images` de siempre, con vista previa, «Cambiar» y «Quitar». Las
+ *   listas no la pintan (la tarjeta de «Mi lista» usa el icono) y el detalle sí. Lo que el bloque
+ *   enseña es lo que se guarda: quitarla la deja vacía, y no tocarla conserva la que había.
  * - **La ilusión se dice con palabras** («Un detalle / Me gustaría / Me hace mucha ilusión») sobre
  *   `priority`, con los mismos corazones que la tarjeta.
  * - **«¿Quién puede verlo?» en todas las plataformas** (S12), con radios y, en «Solo algunos
@@ -78,7 +81,7 @@ export interface WishFormFields {
     currency: string;
     links: string[];
     excludedGroupIds: string[];
-    /** La foto que ya tenía el deseo o que trajo la extracción. No se edita aquí. */
+    /** La foto del deseo: la que ya tenía, la que trajo la extracción o la que se acaba de poner. */
     imageUrl?: string;
 }
 
@@ -96,6 +99,12 @@ export interface WishFormProps {
     /** Dominio del que se rellenó el deseo; `null` = nada se acaba de leer. */
     prefilledFrom: string | null;
     saving: boolean;
+    /** Hay una foto subiendo: guardar espera a que termine (S14). */
+    uploading: boolean;
+    /** Móvil: abre la galería; la pantalla pide permiso y sube la foto. */
+    onPickImageFromGallery: () => void;
+    /** Web: sube el archivo elegido en el selector del bloque de la foto. */
+    onUploadImageFile: (file: File) => void;
     onClose: () => void;
     onSave: () => void;
     /** Sólo al editar: pide la confirmación de borrado a la pantalla. */
@@ -223,6 +232,9 @@ export function WishForm({
     groups,
     prefilledFrom,
     saving,
+    uploading,
+    onPickImageFromGallery,
+    onUploadImageFile,
     onClose,
     onSave,
     onDelete,
@@ -543,6 +555,17 @@ export function WishForm({
                 )}
             </View>
 
+            {/* La foto del producto (S14) va después de los enlaces: es el otro dato que el enlace
+                de la tienda también puede rellenar. */}
+            <WishPhotoField
+                imageUrl={fields.imageUrl ?? ''}
+                onChangeImageUrl={(imageUrl) => onChange({ imageUrl })}
+                onPickFromGallery={onPickImageFromGallery}
+                onUploadFile={onUploadImageFile}
+                uploading={uploading}
+                disabled={saving}
+            />
+
             {!esNuevo && onDelete ? (
                 <View className="mt-1 border-t-2 border-border pt-2">
                     <Pressable
@@ -723,7 +746,7 @@ export function WishForm({
                                 </Pressable>
                                 <PrimaryButton
                                     onPress={onSave}
-                                    disabled={saving}
+                                    disabled={saving || uploading}
                                     accessibilityLabel={etiquetaGuardar}
                                     testID="wish-form-save"
                                     className="px-5"
@@ -740,7 +763,7 @@ export function WishForm({
                             >
                                 <PrimaryButton
                                     onPress={onSave}
-                                    disabled={saving}
+                                    disabled={saving || uploading}
                                     accessibilityLabel={etiquetaGuardar}
                                     testID="wish-form-save"
                                     className="rounded-full"

@@ -2,6 +2,11 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { View, Text, Platform, BackHandler } from 'react-native'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { supabase } from '@/lib/supabase'
+import {
+    buildWishImageStoragePath,
+    pickWishImageAsset,
+    resolveWishImageUploadPayload,
+} from '@/lib/wish-image-upload'
 import { draftFromShare, mergeUntouchedWishFields, takePendingDraft, takePendingShare, type WishDraftFields } from '@/lib/share-draft'
 import { requestProductDraft } from '@/lib/extract-product-client'
 import { useIsDesktop } from '@/lib/use-is-desktop'
@@ -54,6 +59,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<GiftItem | null>(null);
     const [isSaving, setIsSaving] = useState(false);
+    // La subida de la foto del deseo (S14) es un estado de la pantalla: mientras dura, guardar
+    // espera y las acciones del bloque de la foto se apagan.
+    const [isUploading, setIsUploading] = useState(false);
     const [sortBy, setSortBy] = useState<MyListSort>('ilusion');
     const [userGroups, setUserGroups] = useState<{ id: string; name: string; icon: string }[]>([]);
     const isDesktop = useIsDesktop();
@@ -312,8 +320,57 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setIsFormOpen(true);
     };
 
+    /**
+     * Sube una foto al almacenamiento de siempre (`wishlist-images`, S14): el mismo camino que
+     * tenía el formulario antes de T4b, con los ayudantes de `lib/wish-image-upload.ts`. Lo elegido
+     * —un `File` del selector web o un activo de la galería— se resuelve igual, así que las dos
+     * plataformas comparten una sola subida.
+     */
+    const uploadWishImageSource = async (
+        source: File | import('expo-image-picker').ImagePickerAsset,
+    ) => {
+        if (!userId) return;
+        setIsUploading(true);
+        try {
+            const { body, contentType, extension } = await resolveWishImageUploadPayload(source);
+            const path = buildWishImageStoragePath(userId, extension);
+
+            const { error } = await supabase.storage
+                .from('wishlist-images')
+                .upload(path, body, { contentType, upsert: true });
+
+            if (error) throw error;
+
+            // La foto del deseo **es** su URL pública: la vista previa y el campo son el mismo dato.
+            const { data } = supabase.storage.from('wishlist-images').getPublicUrl(path);
+            setFormData((prev) => ({ ...prev, imageUrl: data.publicUrl }));
+            showToast('Imagen añadida');
+        } catch (err) {
+            console.error(err);
+            showToast('No se pudo subir la imagen.', 'error');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    /** La galería del sistema (móvil): el permiso se pide aquí porque aquí se avisa del permiso. */
+    const pickWishImageFromLibrary = async () => {
+        if (!userId) return;
+
+        const pick = await pickWishImageAsset();
+        if (pick.status === 'denied') {
+            showToast('Necesitamos permiso para acceder a la galería.', 'error');
+            return;
+        }
+        if (pick.status === 'canceled') return;
+
+        await uploadWishImageSource(pick.asset);
+    };
+
     const handleSave = async () => {
-        if (!formData.title || !userId) return;
+        // Un título vacío no se guarda y una foto a medio subir tampoco: el botón está
+        // deshabilitado, y esta guarda evita que un atajo de teclado se cuele por medio.
+        if (!formData.title || !userId || isUploading) return;
 
         const parsedPrice = parsePriceInput(priceInput);
 
@@ -629,6 +686,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 groups={userGroups}
                 prefilledFrom={prefilledFrom}
                 saving={isSaving}
+                uploading={isUploading}
+                onPickImageFromGallery={() => void pickWishImageFromLibrary()}
+                onUploadImageFile={(file) => void uploadWishImageSource(file)}
                 onClose={() => {
                     if (!isSaving) setIsFormOpen(false);
                 }}
