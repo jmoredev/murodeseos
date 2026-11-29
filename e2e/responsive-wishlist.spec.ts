@@ -274,3 +274,166 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         await expect(card.getByTestId('wish-cancel-reserve-button')).toBeVisible();
     });
 });
+
+/**
+ * Mi lista en el marco de escritorio (T4a · S4, S13).
+ *
+ * Qué vigila: el bloque de contenido que pinta `components/ResponsiveLayout.tsx` para **todas** las
+ * pestañas. Llevaba `self-stretch`, que gana a la alineación del `ScrollView` (`alignItems: center`),
+ * así que en cualquier pantalla de más de 1 024 px el contenido quedaba pegado al borde izquierdo
+ * con la mitad derecha vacía —lo que reportó el propietario en su monitor de 27"— y su tope de
+ * `max-w-5xl` (1 024 px) era además más estrecho que el marco de escritorio del artboard
+ * (`design/rediseno-muro/05-mi-lista.html`: `.ml-dt-main{width:1200px}`).
+ *
+ * Los números que se miden son los del artboard: 1 280 px de caja con 40 px de aire a cada lado
+ * (1 200 px de contenido), centrada. A 1 280 el bloque ocupa todo el ancho disponible y Mi lista
+ * sigue con su rejilla de **dos columnas** y la barra lateral de **320 px** a la derecha.
+ *
+ * Se siembran tres deseos propios en el test y se borran al terminar: la lista de la cuenta E2E la
+ * tocan otros specs (borrar deseos, «Ya lo tengo») y la rejilla necesita al menos dos tarjetas para
+ * decir algo.
+ */
+const ANCHO_MAXIMO_DEL_MARCO = 1280;
+/** Hueco entre la caja del contenido y el borde de la ventana, que el artboard fija en 40 px. */
+const AIRE_DEL_MARCO = 40;
+
+async function contentFrameState(page: Page) {
+    return page.evaluate(() => {
+        const el = document.querySelector('[data-testid="app-content"]');
+        if (!el) return null;
+        const rect = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+            innerWidth: window.innerWidth,
+            left: Math.round(rect.left),
+            right: Math.round(rect.right),
+            width: Math.round(rect.width),
+            maxWidth: style.maxWidth,
+            paddingLeft: parseFloat(style.paddingLeft),
+            paddingRight: parseFloat(style.paddingRight),
+        };
+    });
+}
+
+/** Caja de cada tarjeta de la lista propia, para ver en qué fila cayó (dos columnas = dos por fila). */
+async function wishCardBoxes(page: Page) {
+    return page.evaluate(() =>
+        Array.from(document.querySelectorAll('[data-testid^="wishlist-card-"]')).map((el) => {
+            const rect = el.getBoundingClientRect();
+            return {
+                testID: el.getAttribute('data-testid') ?? '',
+                top: Math.round(rect.top),
+                left: Math.round(rect.left),
+                right: Math.round(rect.right),
+                width: Math.round(rect.width),
+            };
+        }),
+    );
+}
+
+test.describe('Mi lista · marco de escritorio (T4a)', () => {
+    let sembrados: string[] = [];
+
+    async function sembrarDeseosPropios() {
+        const userId = await getUserIdByEmail(E2E_CONFIG.user.email);
+        const marca = Date.now();
+        const { data, error } = await supabaseAdmin
+            .from('wishlist_items')
+            .insert(
+                [1, 2, 3].map((n) => ({
+                    user_id: userId,
+                    title: `T4a marco ${n} ${marca}`,
+                    price_numeric: n * 10,
+                    currency: 'EUR',
+                    image_url: null,
+                    links: [],
+                    notes: '',
+                    priority: 'medium',
+                })),
+            )
+            .select('id');
+        if (error || !data || data.length !== 3) {
+            throw new Error(
+                `No se pudieron sembrar los deseos del marco (user_id=${userId}): ${error?.message ?? 'sin id devuelto'}`,
+            );
+        }
+        sembrados = data.map((row: { id: string }) => row.id);
+    }
+
+    test.beforeEach(async () => {
+        await sembrarDeseosPropios();
+    });
+
+    test.afterEach(async () => {
+        if (sembrados.length) {
+            await supabaseAdmin.from('wishlist_items').delete().in('id', sembrados);
+            sembrados = [];
+        }
+    });
+
+    /** Abre Mi lista con la lista ya cargada: la barra lateral sólo existe con los datos en pantalla. */
+    async function abrirMiLista(page: Page) {
+        await page.goto('/?tab=wishlist');
+        await expect(page.getByText('Mi lista', { exact: true })).toBeVisible({ timeout: 20000 });
+        await expect(page.getByTestId('wishlist-sidebar')).toBeVisible({ timeout: 20000 });
+        await expect(page.getByTestId(`wishlist-card-${sembrados[0]}`)).toBeVisible({ timeout: 20000 });
+    }
+
+    test('a 2 560 px el contenido va centrado y no pasa de 1 280 px', async ({ page }) => {
+        await page.setViewportSize({ width: 2560, height: 1440 });
+        await abrirMiLista(page);
+
+        const frame = await contentFrameState(page);
+        expect(frame, 'el marco del contenido ([data-testid="app-content"]) no existe (drift del layout).').not.toBeNull();
+
+        // No vacuo: la ventana es de verdad la que se pide.
+        expect(frame!.innerWidth, 'el viewport no es de 2 560 px: la medida no diría nada.').toBe(2560);
+        expect(frame!.width, 'el bloque de contenido no se pintó (ancho 0).').toBeGreaterThan(0);
+
+        const huecoIzquierda = frame!.left;
+        const huecoDerecha = frame!.innerWidth - frame!.right;
+        expect(
+            Math.abs(huecoIzquierda - huecoDerecha),
+            `el contenido no está centrado: ${huecoIzquierda} px a la izquierda y ${huecoDerecha} px a la derecha.`,
+        ).toBeLessThanOrEqual(4);
+        expect(
+            frame!.width,
+            `el bloque de contenido mide ${frame!.width} px y no debería pasar de ${ANCHO_MAXIMO_DEL_MARCO} px.`,
+        ).toBeLessThanOrEqual(ANCHO_MAXIMO_DEL_MARCO);
+        expect(
+            frame!.width,
+            'el bloque de contenido ocupa todo el ancho de la ventana (de borde a borde).',
+        ).toBeLessThan(frame!.innerWidth);
+        // El aire del artboard sigue ahí dentro de la caja: 1 200 px útiles de los 1 280 de caja.
+        expect(frame!.paddingLeft).toBe(AIRE_DEL_MARCO);
+        expect(frame!.paddingRight).toBe(AIRE_DEL_MARCO);
+    });
+
+    test('a 1 280 px Mi lista sigue en dos columnas con su barra lateral de 320 px', async ({ page }) => {
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await abrirMiLista(page);
+
+        const cartas = await wishCardBoxes(page);
+        expect(cartas.length, 'no hay tarjetas en Mi lista: el test no mediría la rejilla.').toBeGreaterThanOrEqual(2);
+
+        // Dos columnas: la primera fila la forman exactamente dos tarjetas, a la misma altura.
+        const primeraFila = cartas.filter((carta) => Math.abs(carta.top - cartas[0].top) <= 2);
+        expect(
+            primeraFila.length,
+            `la primera fila tiene ${primeraFila.length} tarjetas (${primeraFila.map((c) => c.testID).join(', ')}); ` +
+                'en escritorio deben ser dos columnas.',
+        ).toBe(2);
+
+        // Y la barra lateral, a la derecha de la lista y con los 320 px del artboard.
+        const barra = await page.getByTestId('wishlist-sidebar').boundingBox();
+        expect(barra, 'la barra lateral de escritorio no tiene caja.').not.toBeNull();
+        expect(Math.round(barra!.width), 'la barra lateral no mide los 320 px del artboard.').toBe(320);
+        expect(
+            Math.round(barra!.x),
+            'la barra lateral no está a la derecha de la lista.',
+        ).toBeGreaterThan(primeraFila[0].left + primeraFila[0].width);
+
+        // El marco tampoco se sale a lo ancho en el ancho de referencia del artboard.
+        await expectNoHorizontalOverflow(page, '/?tab=wishlist (1 280)');
+    });
+});
