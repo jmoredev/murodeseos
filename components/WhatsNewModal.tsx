@@ -17,6 +17,52 @@ import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate, shouldAnnounceUpdate } from '
  * (medido en CI el 2026-10-21, con captura: el `click` de Playwright agotaba sus 30 s). En un móvil
  * no hay Escape que lo salve: el modal era una trampa.
  */
+/**
+ * Apertura manual de Novedades (T3a · 10 P3, fila «Novedades»).
+ *
+ * El modal se anuncia una vez por entrada (arriba), pero el perfil ofrece **abrirlo a mano** cuando
+ * el usuario quiera. Para eso basta un almacén de módulo: la fila pide abrirlo y el modal —que ya
+ * está montado en la portada— se suscribe. No hay contexto que pasar ni estado que duplicar, y sin
+ * el modal montado abrir es inerte: nadie que no exista se queda a medias.
+ *
+ * Cerrar por la × o por Escape apaga también esta apertura manual; la marca de «visto» se guarda
+ * igual que cuando se anuncia solo, así que abrirlo a mano no rearma el aviso del próximo arranque.
+ */
+let manualOpen = false;
+const manualListeners = new Set<() => void>();
+
+function subscribeManual(listener: () => void): () => void {
+    manualListeners.add(listener);
+
+    return () => {
+        manualListeners.delete(listener);
+    };
+}
+
+function getManualSnapshot(): boolean {
+    return manualOpen;
+}
+
+function getServerManualSnapshot(): boolean {
+    return false;
+}
+
+/** Abre Novedades a mano (fila «Novedades» del perfil). */
+export function openWhatsNew(): void {
+    if (manualOpen) return;
+
+    manualOpen = true;
+    for (const listener of [...manualListeners]) listener();
+}
+
+/** Cierra la apertura manual. Es idempotente: cerrar sin abrir no hace nada. */
+export function closeWhatsNew(): void {
+    if (!manualOpen) return;
+
+    manualOpen = false;
+    for (const listener of [...manualListeners]) listener();
+}
+
 export default function WhatsNewModal() {
     const latestUpdate = getLatestUpdate();
     const titleRef = useRef<HTMLHeadingElement>(null);
@@ -32,10 +78,18 @@ export default function WhatsNewModal() {
         () => false,
     );
 
-    const isOpen = shouldAnnounce && !dismissed;
+    // La fila «Novedades» del perfil pide abrirlo a mano (T3a).
+    const manualRequested = useSyncExternalStore(
+        subscribeManual,
+        getManualSnapshot,
+        getServerManualSnapshot,
+    );
+
+    const isOpen = (shouldAnnounce && !dismissed) || manualRequested;
 
     const handleClose = useCallback(() => {
         setDismissed(true);
+        closeWhatsNew();
         // Se guarda el `id` de la entrada, no una versión: es lo que hace que la próxima
         // publicación vuelva a anunciarse aunque el número de la app no cambie.
         if (latestUpdate) localStorage.setItem(LAST_SEEN_UPDATE_ID_KEY, latestUpdate.id);

@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TourHost } from '@/components/tour/TourHost';
-import { useTourActive, useTourRequestedTab, useTourTabReporter } from '@/components/tour/TourState';
+import { useTourActive, useTourRequestedTab, useTourRestart, useTourTabReporter } from '@/components/tour/TourState';
 import { TourTargetProvider, useTourTargetRegistry } from '@/components/tour/TourTargetProvider';
 import { TOUR_STEPS } from '@/lib/tour/steps';
 import type { TourStep } from '@/lib/tour/engine';
@@ -239,6 +239,20 @@ function Sonda() {
     return <div data-testid="sonda">{`${activo ? 'activo' : 'apagado'}|${pedida ?? 'ninguna'}`}</div>;
 }
 
+/**
+ * La fila «Ver el tour otra vez» del índice del perfil (T3a): pide al host que lo relance en esta
+ * sesión. Se pinta siempre para que el test pueda pulsarla cuando quiera.
+ */
+function BotonRelanzar() {
+    const relanzar = useTourRestart();
+
+    return (
+        <button type="button" onClick={() => relanzar?.()}>
+            Ver el tour otra vez
+        </button>
+    );
+}
+
 /** Una portada en miniatura: sólo dice qué pestaña está enseñando, como `app/index.tsx`. */
 function Portada({ tab }: { tab: Tab }) {
     useTourTabReporter(tab);
@@ -257,6 +271,7 @@ function Pintar({ tab = 'wishlist' }: { tab?: Tab | null } = {}) {
             <Objetivos />
             <TourHost>
                 <Sonda />
+                <BotonRelanzar />
                 {tab ? <Portada tab={tab} /> : null}
             </TourHost>
         </TourTargetProvider>
@@ -400,6 +415,45 @@ describe('TourHost: cómo termina', () => {
         expect(sonda()).toBe('apagado|ninguna');
         // Terminar o saltar no vuelve a leer la marca: ya se sabe y la escritura es la respuesta.
         expect(dobles.estado.consultasDeMarca).toBe(1);
+    });
+});
+
+describe('TourHost: relanzar el tour en la sesión (T3a)', () => {
+    it('con la marca ya puesta no arranca solo, pero «Ver el tour otra vez» lo relanza sin tocarla', async () => {
+        dobles.estado.fila = { data: { tour_completed_at: FECHA }, error: null };
+
+        render(<Pintar />);
+
+        await waitFor(() => expect(dobles.estado.consultasDeMarca).toBe(1));
+        await act(async () => {});
+
+        expect(screen.queryByText(PRIMERA_PAGINA)).toBeNull();
+        expect(sonda()).toBe('apagado|ninguna');
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ver el tour otra vez' }));
+
+        expect(await screen.findByText(PRIMERA_PAGINA)).toBeInTheDocument();
+        expect(sonda()).toBe('activo|ninguna');
+        // S11: relanzar no borra el registro de que ya se hizo, ni lo reescribe.
+        expect(dobles.estado.escrituras).toHaveLength(0);
+        expect(dobles.estado.consultasDeMarca).toBe(1);
+    });
+
+    it('después de terminarlo, la fila lo vuelve a empezar desde el principio', async () => {
+        render(<Pintar />);
+
+        expect(await screen.findByText(PRIMERA_PAGINA)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText('Saltar el tour'));
+        await waitFor(() => expect(dobles.estado.escrituras).toHaveLength(1));
+        await waitFor(() => expect(screen.queryByText(PRIMERA_PAGINA)).toBeNull());
+
+        fireEvent.click(screen.getByRole('button', { name: 'Ver el tour otra vez' }));
+
+        expect(await screen.findByText(PRIMERA_PAGINA)).toBeInTheDocument();
+        expect(sonda()).toBe('activo|ninguna');
+        // La marca sigue donde estaba: una escritura, la del salto, y ninguna de «borrar».
+        expect(dobles.estado.escrituras).toHaveLength(1);
     });
 });
 

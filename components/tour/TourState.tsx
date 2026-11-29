@@ -22,6 +22,14 @@ export type TourStateValue = {
     requestedTab: Tab | null;
     /** La portada dice qué pestaña está enseñando. */
     reportTab: (tab: Tab | null) => void;
+    /**
+     * Vuelve a arrancar el tour **en esta sesión** (T3a): la fila «Ver el tour otra vez» del perfil.
+     *
+     * No es lo mismo que borrar la marca: `profiles.tour_completed_at` sigue diciendo que el tour ya
+     * se vio (S11), así que el próximo arranque de la app no lo vuelve a abrir solo. Es opcional
+     * porque sin `TourHost` por encima no hay tour que relanzar, y las pantallas se pintan igual.
+     */
+    restartTour?: () => void;
 };
 
 const TourStateContext = createContext<TourStateValue | null>(null);
@@ -65,4 +73,14 @@ export function useTourTabReporter(tab: Tab): void {
 
         reportar(tab);
     }, [reportar, tab]);
+}
+
+/**
+ * Relanzar el tour de la sesión, o `null` si no hay host que lo gobierne.
+ *
+ * Devuelve `null` (y no una función vacía) para que quien lo pinta pueda decidir qué hacer sin
+ * fingir que se ha pedido algo: el perfil lo usa tal cual.
+ */
+export function useTourRestart(): (() => void) | null {
+    return useContext(TourStateContext)?.restartTour ?? null;
 }

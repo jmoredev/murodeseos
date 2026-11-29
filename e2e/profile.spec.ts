@@ -44,106 +44,129 @@ test.describe('Funcionalidad de Perfil', () => {
         // Ir directamente a la pestaña de perfil para mayor estabilidad
         await page.goto('/?tab=profile');
 
-        // Esperar a que la pestaña de perfil esté lista.
-        // El texto del logout no es consistente entre viewports, así que evitamos depender de él.
-        await expect(page.getByText('Mi perfil', { exact: true }).last()).toBeVisible({ timeout: 15000 });
+        // T3a: el perfil es un índice, no el formulario largo. El subtítulo es el ancla de
+        // contenido: el título «Perfil» también existe en la barra del escritorio.
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
 
-        // El cierre de sesión vive en el perfil, así que está en todos los anchos
+        // El cierre de sesión vive en el índice, así que está en todos los anchos
         // (el layout solo lo ofrecía en escritorio).
         await expect(page.getByTestId('sign-out-button')).toBeVisible({ timeout: 15000 });
-
-        // Esperar a que el spinner desaparezca
-        await expect(page.getByText('🪄')).not.toBeVisible({ timeout: 10000 });
     });
 
-    test('debe actualizar el nombre y preferencias de estilo', async ({ page }) => {
+    test('debe actualizar el nombre y las tallas, cada apartado por su pantalla', async ({ page }) => {
+        // T3b: el nombre se edita en /profile/datos y las tallas en /profile/tallas; cada pantalla
+        // guarda sólo sus columnas y su «Guardar cambios». Al volver, el índice vuelve a leer la
+        // fila y su resumen dice lo nuevo (por eso se comprueba ahí, no releyendo el campo).
         const uniqueName = `Usuario E2E ${Date.now()}`;
 
-        // Rellenar Nombre
-        const nameInput = page.getByPlaceholder('Tu nombre');
+        // Se entra por la ruta: en escritorio la fila del raíl selecciona el apartado del panel (no
+        // navega), así que el spec comprueba la pantalla con URL, que es la misma en los dos anchos.
+        await page.goto('/profile/datos');
+        await expect(page.getByText('Tus datos y fechas')).toBeVisible();
+
+        const nameInput = page.getByLabel('Tu nombre');
         await expect(nameInput).toBeVisible();
-        const previousName = await nameInput.inputValue();
-        await nameInput.fill('');
         await nameInput.fill(uniqueName);
 
-        // Rellenar Tallas
-        await page.getByPlaceholder('M, L, XL...').fill('XL');
-        await page.getByPlaceholder('42, 32...').fill('44');
+        await page.getByTestId('profile-datos-save').click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
 
-        // Guardar cambios
-        await page.getByText(/Guardar Cambios/i).first().click();
+        // «‹ Perfil» vuelve al índice, que ya dice el nombre nuevo en la tarjeta «Tú». (El resumen de
+        // la fila solo lleva el nombre cuando hay fechas; el usuario de prueba no tiene, y ahí dice
+        // «Sin fechas», como el artboard.)
+        await page.getByTestId('profile-section-back').click();
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible();
+        await expect(page.getByText(uniqueName, { exact: true }).first()).toBeVisible();
 
-        // Verificar mensaje de éxito
-        await expect(page.getByText('Perfil actualizado')).toBeVisible();
+        await page.goto('/profile/tallas');
+        await expect(page.getByText('Tallas y gustos')).toBeVisible();
 
-        // Recargar e ir directamente a la pestaña de perfil para verificar persistencia
+        await page.getByTestId('profile-shirt-select').click();
+        await page.getByTestId('profile-shirt-select-option-XL').click();
+        await page.getByTestId('profile-tallas-save').click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
+
+        // Recarga: lo guardado sigue en la fila propia y el índice lo resume.
         await page.goto('/?tab=profile');
-
-        // Esperar a que cargue
-        await expect(page.getByText('🪄')).not.toBeVisible();
-        await expect(page.getByText('Mi perfil', { exact: true }).last()).toBeVisible();
-
-        // Verificar persistencia sin depender de igualdad exacta (evita carreras entre runs móviles paralelos)
-        const persistedName = page.getByPlaceholder('Tu nombre');
-        await expect(persistedName).not.toHaveValue(previousName, { timeout: 10000 });
-        await expect(persistedName).toHaveValue(/Usuario E2E \d+/, { timeout: 10000 });
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText(uniqueName, { exact: true }).first()).toBeVisible();
+        await expect(page.getByTestId('profile-row-tallas')).toContainText('Camiseta XL');
     });
 
-    test('debe cambiar el avatar', async ({ page }) => {
-        // Abrir el modal del avatar (en móvil suele ser el ícono lápiz)
-        const editAvatarIcon = page.getByText('🖋️', { exact: true }).first();
-        await expect(editAvatarIcon).toBeVisible();
-        await editAvatarIcon.click();
+    test('debe cambiar el dibujo y guardarlo al elegirlo', async ({ page }) => {
+        // T3a: el dibujo se guarda al elegirlo (nota 5 del artboard), sin «Guardar cambios».
+        const dibujo = '🎸';
 
-        // Esperar a que aparezca el modal
-        await expect(page.getByText('Elige tu avatar')).toBeVisible();
+        await page.getByTestId('profile-avatar-button').click();
 
-        // Seleccionar un nuevo emoji (ej: 😎)
-        const emoji = '😎';
-        // Buscamos el emoji dentro del modal. Usamos un selector que busque el texto exacto.
-        const emojiBtn = page.getByText(emoji, { exact: true }).first();
-        await expect(emojiBtn).toBeVisible();
-        const modalTitle = page.getByText('Elige tu avatar').first();
-        await emojiBtn.click({ force: true });
+        await expect(page.getByText('Elige tu dibujo')).toBeVisible();
+        await expect(page.getByText('Es el dibujo que ven tus grupos. Se guarda al elegir.')).toBeVisible();
 
-        // El modal debería cerrarse automáticamente al elegir
-        try {
-            await expect(modalTitle).not.toBeVisible({ timeout: 5000 });
-        } catch {
-            // En algunos runs móviles no cierra automáticamente; hacemos fallback cerrándolo.
-            await page.getByText('Cerrar', { exact: true }).first().click({ force: true });
-            await expect(modalTitle).not.toBeVisible({ timeout: 5000 });
-        }
+        // Se espera la escritura del dibujo (`PATCH` a la fila propia) antes de recargar.
+        const escrituraEsperada = page.waitForResponse(
+            (respuesta) =>
+                respuesta.url().includes('/rest/v1/profiles') &&
+                respuesta.request().method() === 'PATCH',
+        );
 
-        // Guardar los cambios
-        await page.getByText(/Guardar Cambios/i).first().click();
-        await expect(page.getByText('Perfil actualizado')).toBeVisible();
+        await page.getByRole('radio', { name: /Guitarra/ }).click();
 
-        // Verificar tras recarga
+        // La marca de elegido es la respuesta: el elegido queda marcado. Pero es una marca
+        // optimista, así que hay que esperar a que la escritura termine antes de recargar; si no,
+        // la recarga puede leer la fila anterior y el spec se vuelve intermitente.
+        await expect(page.getByRole('radio', { name: /Guitarra/ })).toHaveAttribute('aria-checked', 'true');
+        const guardado = await escrituraEsperada;
+        expect(guardado.ok()).toBe(true);
+
+        await page.getByRole('button', { name: 'Listo, ya está elegido' }).click();
+        await expect(page.getByText('Elige tu dibujo')).not.toBeVisible();
+
+        // Recarga: el dibujo se guardó en la fila propia.
         await page.goto('/?tab=profile');
-        await expect(page.getByText('🪄')).not.toBeVisible();
+        await expect(page.getByText('Elige qué quieres cambiar.')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('profile-avatar-button')).toContainText(dibujo);
+    });
 
-        // El emoji debería ser visible en el contenedor principal
-        await expect(page.getByText(emoji, { exact: true }).first()).toBeVisible();
+    test('cerrar sesión pide confirmación con el correo real y «Seguir dentro» no sale', async ({ page }) => {
+        await page.getByTestId('sign-out-button').click();
+
+        const dialogo = page.getByRole('dialog');
+        await expect(dialogo).toBeVisible();
+        await expect(dialogo.getByText('¿Cerrar sesión?')).toBeVisible();
+        await expect(dialogo).toContainText(E2E_CONFIG.user.email);
+        await expect(dialogo).toContainText(
+            'No se borra nada: tus listas, tus grupos y tus reservas se quedan como están.',
+        );
+
+        await dialogo.getByRole('button', { name: 'Seguir dentro' }).click();
+
+        await expect(dialogo).not.toBeVisible();
+        // Sigue dentro: el índice del perfil continúa montado.
+        await expect(page.getByTestId('sign-out-button')).toBeVisible();
     });
 
     test('debe mostrar error de validación para nombre corto', async ({ page }) => {
-        const nameInput = page.getByPlaceholder('Tu nombre');
+        // T3b: el nombre vive en «Tus datos y fechas» y su error tiene copy propia (artboard
+        // «El nombre no vale»), además de deshabilitar el botón.
+        await page.goto('/profile/datos');
+
+        const nameInput = page.getByLabel('Tu nombre');
         await expect(nameInput).toBeVisible();
 
-        const saveButton = page.getByRole('button', { name: /Guardar cambios del perfil/i });
+        const saveButton = page.getByTestId('profile-datos-save');
 
         // Primero se comprueba que el botón responde con un nombre válido: sin esto, la
         // aserción de abajo pasaría también si el botón estuviera deshabilitado por otro
         // motivo, como un nombre que llegara vacío desde el servidor.
         await expect(saveButton).toBeEnabled();
 
-        await nameInput.clear();
         await nameInput.fill('X');
 
-        // El feedback de esta UI es deshabilitar el CTA, sin mensaje literal. Se apunta al
-        // botón por rol y nombre accesible: el texto visible vive dentro del botón, así que
-        // no es el elemento que puede quedar deshabilitado.
+        await expect(
+            page.getByText('Escribe al menos 3 letras: es el nombre que verán tus grupos.'),
+        ).toBeVisible();
+        await expect(page.getByText('Corrige tu nombre para poder guardar.')).toBeVisible();
+        await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
         await expect(saveButton).toBeDisabled();
     });
 });

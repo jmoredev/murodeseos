@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import WhatsNewModal from '@/components/WhatsNewModal';
+import WhatsNewModal, { closeWhatsNew, openWhatsNew } from '@/components/WhatsNewModal';
 import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate } from '@/lib/updates';
 
 /**
@@ -43,6 +43,9 @@ Object.defineProperty(globalThis, 'localStorage', {
 describe('WhatsNewModal', () => {
     beforeEach(() => {
         localStorage.clear();
+        // La apertura manual vive en un almacén de módulo: se apaga entre pruebas para que una no
+        // deje el modal abierto en la siguiente.
+        closeWhatsNew();
     });
 
     it('se abre la primera vez, muestra la release de la entrada y guarda su id al cerrarse', async () => {
@@ -90,5 +93,22 @@ describe('WhatsNewModal', () => {
         render(<WhatsNewModal />);
 
         expect(screen.queryByText(/Ver todo el historial/i)).not.toBeInTheDocument();
+    });
+
+    it('T3a: se abre a mano desde «Novedades» aunque esta entrada ya se hubiera visto', async () => {
+        localStorage.setItem(LAST_SEEN_UPDATE_ID_KEY, latest?.id ?? '');
+        const user = userEvent.setup();
+        render(<WhatsNewModal />);
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+        await act(async () => openWhatsNew());
+
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByText('Novedades')).toBeInTheDocument();
+
+        await user.click(screen.getByRole('button', { name: '¡Entendido!' }));
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 });
