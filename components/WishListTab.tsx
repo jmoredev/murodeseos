@@ -1,21 +1,13 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
-import { View, Text, Pressable, TextInput, Modal, ScrollView, Platform, Image, KeyboardAvoidingView, BackHandler } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { View, Text, Platform, BackHandler } from 'react-native'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { supabase } from '@/lib/supabase'
-import {
-    buildWishImageStoragePath,
-    pickWishImageAsset,
-    resolveWishImageUploadPayload,
-} from '@/lib/wish-image-upload'
-import { normalizeWishLinks } from '@/lib/wish-link-utils'
 import { draftFromShare, mergeUntouchedWishFields, takePendingDraft, takePendingShare, type WishDraftFields } from '@/lib/share-draft'
 import { requestProductDraft } from '@/lib/extract-product-client'
-import { useKeyboardInset } from '@/lib/use-keyboard-inset'
 import { useIsDesktop } from '@/lib/use-is-desktop'
 import { useBackToClose } from '@/lib/use-back-to-close'
 import type { GiftItem, Priority } from './WishlistCard'
-import { AppIcon, type AppIconName } from '@/components/ui/AppIcon'
+import { AppIcon } from '@/components/ui/AppIcon'
 import { notifyWishAdded } from '@/lib/notification-utils'
 import { ConfirmModal } from './ConfirmModal'
 import { useTourTarget } from '@/components/tour/TourTargetProvider'
@@ -26,6 +18,12 @@ import { ProfileSelect } from '@/components/profile/ProfileSelect'
 import { MyWishCard } from '@/components/wishlist/MyWishCard'
 import { MyListSkeleton } from '@/components/wishlist/MyListSkeleton'
 import { MyListSidebar } from '@/components/wishlist/MyListSidebar'
+import { WishForm } from '@/components/wishlist/WishForm'
+import {
+    WISH_PRICE_ERROR,
+    prefilledDomain,
+    wishFormLinksForSave,
+} from '@/lib/wishlist/wish-form'
 import {
     MY_LIST_SORT_OPTIONS,
     myListSubtitle,
@@ -33,57 +31,6 @@ import {
     visibilityLine,
     type MyListSort,
 } from '@/lib/wishlist/my-list'
-
-/**
- * Las monedas que ofrece el formulario. La última **borra** la moneda: el precio se pinta como
- * número pelado, que es lo correcto cuando no se sabe (filas viejas, `$` ambiguo).
- */
-const MONEDAS = [
-    { codigo: 'EUR', etiqueta: '€ EUR' },
-    { codigo: 'USD', etiqueta: 'US$' },
-    { codigo: 'GBP', etiqueta: '£' },
-    { codigo: 'ARS', etiqueta: 'ARS' },
-    { codigo: 'MXN', etiqueta: 'MXN' },
-    { codigo: '', etiqueta: 'Sin moneda' },
-] as const;
-
-/**
- * Acción secundaria del bloque de imagen.
- *
- * La forma es la MISMA que el botón secundario de la app (superficie tonal con
- * anillo), y existe porque el control de la foto dejó de ser un `PrimaryButton`:
- * usar el degradado de la acción principal para algo secundario es lo que hacía que
- * pareciera «demasiado grande para lo que es».
- *
- * Las etiquetas son cortas a propósito («Añadir foto», «Cambiar», «Quitar»). La
- * anterior, «Elegir de la galería», era larga —y es la que se recortaba en un panel
- * estrecho—; además en web lo que abre es el diálogo de archivos, no una galería. El
- * nombre accesible **contiene la etiqueta visible** y dice sobre qué actúa, que es lo
- * que necesita quien usa un lector de pantalla.
- *
- * Nota: la forma está repetida en la tarjeta («Ya lo tengo») y aquí. Extraer un
- * `SecondaryButton` compartido queda anotado como trabajo posterior en la ficha.
- */
-function ImageAction({ label, icon, onPress, disabled, accessibilityLabel }: {
-    label: string
-    icon: AppIconName
-    onPress: () => void
-    disabled?: boolean
-    accessibilityLabel: string
-}) {
-    return (
-        <Pressable
-            onPress={onPress}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityLabel={accessibilityLabel}
-            className={`min-h-[44px] w-full rounded-full bg-surface-container-high ring-1 ring-outline-variant/15 items-center justify-center flex-row gap-2 px-4 active:opacity-80 ${disabled ? 'opacity-50' : ''}`}
-        >
-            <AppIcon name={icon} size={14} className="text-on-surface" />
-            <Text className="text-xs font-sans-bold text-on-surface uppercase tracking-[0.05em]">{label}</Text>
-        </Pressable>
-    )
-}
 
 export interface WishListTabProps {
     userId: string;
@@ -107,16 +54,10 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [isFormOpen, setIsFormOpen] = useState(false);
     const [editingItem, setEditingItem] = useState<GiftItem | null>(null);
     const [isSaving, setIsSaving] = useState(false);
-    const [isUploading, setIsUploading] = useState(false);
     const [sortBy, setSortBy] = useState<MyListSort>('ilusion');
     const [userGroups, setUserGroups] = useState<{ id: string; name: string; icon: string }[]>([]);
     const isDesktop = useIsDesktop();
     const router = useRouter();
-    const insets = useSafeAreaInsets();
-    // En web `KeyboardAvoidingView` no encoge: estimamos el solape del teclado
-    // con `visualViewport` y lo sumamos al padding inferior del formulario móvil.
-    // En desktop (y fuera de web) devuelve 0, así que el padding queda intacto.
-    const keyboardInset = useKeyboardInset(Platform.OS === 'web' && !isDesktop);
 
     const [formData, setFormData] = useState<Partial<GiftItem>>({});
     // El precio vive en dos sitios a propósito: como **número** en los datos, y como
@@ -126,11 +67,15 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [priceError, setPriceError] = useState<string | null>(null);
     const { showToast, ToastComponent } = useToast();
     const [itemToDelete, setItemToDelete] = useState<GiftItem | null>(null);
-    const webImageInputRef = useRef<HTMLInputElement | null>(null);
+    // El dominio del que se acaba de leer el deseo, para el aviso «Rellenado a partir de X»
+    // (artboard 06). `null` = no se acaba de leer nada.
+    const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
     // La **sesión del formulario**: sube cada vez que se abre uno. Sirve para saber a qué
     // formulario pertenece una respuesta que llega tarde —la extracción de un compartir puede
-    // volver cuando el usuario ya cerró ese deseo y abrió otro, y ese otro no es suyo.
+    // volver cuando el usuario ya cerró ese deseo y abrió otro, y ese otro no es suyo— y para
+    // remontar el formulario con cada apertura, que es lo que reinicia sus estados de vista.
     const formSessionRef = useRef(0);
+    const [formSession, setFormSession] = useState(0);
 
     useEffect(() => {
         // `BackHandler` no existe en web: RNW ignora (y registra error en consola).
@@ -218,7 +163,13 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         // Cada apertura estrena sesión, y este es el único sitio de los deseos nuevos: lo que
         // estrena la marca es abrir el formulario, no lo que llegue después.
         formSessionRef.current += 1;
+        setFormSession(formSessionRef.current);
         setEditingItem(null);
+        // El aviso «Rellenado a partir de X» sólo se pinta si algo se leyó de verdad: el enlace
+        // escrito a mano no rellena nada.
+        setPrefilledFrom(
+            prefilledDomain(draft.links ?? [], Boolean(draft.title || draft.priceText || draft.imageUrl || draft.currency)),
+        );
         setFormData({
             title: draft.title ?? '',
             links: draft.links ?? [],
@@ -296,6 +247,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 currency: result.draft.currency,
             };
 
+            // Acabamos de leer esa página: el aviso puede decir de qué dominio salió lo rellenado.
+            if (payload.url) setPrefilledFrom(prefilledDomain([payload.url], true));
+
             // La extracción tarda y el formulario está abierto: solo se rellena lo que el
             // usuario no tocó desde el borrador instantáneo.
             setFormData((current) => {
@@ -348,73 +302,14 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
 
         // Un deseo que se edita también estrena sesión: es otro formulario, no el del compartir.
         formSessionRef.current += 1;
+        setFormSession(formSessionRef.current);
+        setPrefilledFrom(null);
         setEditingItem(item);
         setFormData({ ...item });
         // Se precarga el número ya formateado, que es como aparece en la tarjeta.
         setPriceInput(formatPrice(item.price) ?? '');
         setPriceError(null);
         setIsFormOpen(true);
-    };
-
-    const toggleExcludedGroup = (groupId: string) => {
-        setFormData(prev => {
-            const current = (prev.excludedGroupIds || []) as string[];
-            const next = current.includes(groupId)
-                ? current.filter(id => id !== groupId)
-                : [...current, groupId];
-            return { ...prev, excludedGroupIds: next };
-        });
-    };
-
-    const uploadWishImageSource = async (source: File | import('expo-image-picker').ImagePickerAsset) => {
-        if (!userId) return;
-        setIsUploading(true);
-        try {
-            const { body, contentType, extension } = await resolveWishImageUploadPayload(source);
-            const path = buildWishImageStoragePath(userId, extension);
-
-            const { error } = await supabase.storage
-                .from('wishlist-images')
-                .upload(path, body, { contentType, upsert: true });
-
-            if (error) throw error;
-
-            const { data } = supabase.storage.from('wishlist-images').getPublicUrl(path);
-            setFormData((prev) => ({ ...prev, imageUrl: data.publicUrl }));
-            showToast('Imagen añadida');
-        } catch (err) {
-            console.error(err);
-            showToast('No se pudo subir la imagen.', 'error');
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
-    const pickWishImageFromLibrary = async () => {
-        if (!userId) return;
-
-        const pick = await pickWishImageAsset();
-        if (pick.status === 'denied') {
-            showToast('Necesitamos permiso para acceder a la galería.', 'error');
-            return;
-        }
-        if (pick.status === 'canceled') return;
-
-        await uploadWishImageSource(pick.asset);
-    };
-
-    const handleWebImageInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (file) void uploadWishImageSource(file);
-    };
-
-    const onPickWishImagePress = () => {
-        if (Platform.OS === 'web') {
-            webImageInputRef.current?.click();
-            return;
-        }
-        void pickWishImageFromLibrary();
     };
 
     const handleSave = async () => {
@@ -426,7 +321,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         // no se envía nada. Callarlo dejaría el deseo sin precio sin decirlo, y
         // guardar un número inventado sería peor todavía.
         if (priceInput.trim() !== '' && parsedPrice === null) {
-            setPriceError('Escribe sólo el número, por ejemplo 25,90.');
+            setPriceError(WISH_PRICE_ERROR);
             return;
         }
 
@@ -435,7 +330,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
             const itemData = {
                 user_id: userId,
                 title: formData.title,
-                links: normalizeWishLinks(formData.links || []),
+                // Varios enlaces (S13): normalizados, sin repetidos y como máximo cinco.
+                links: wishFormLinksForSave(formData.links || []),
                 image_url: formData.imageUrl,
                 // La columna numérica es la única que se escribe; la de texto queda
                 // pendiente de borrar y ya no se toca desde aquí.
@@ -480,6 +376,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     notes: data.notes,
                     priority: data.priority as Priority,
                     createdAt: data.created_at ?? undefined,
+                    // Sin esto la tarjeta nueva no dice quién la ve hasta recargar: la línea del ojo
+                    // sale de aquí. Manda la fila guardada; si no lo devuelve, lo que se envió.
+                    excludedGroupIds: data.excluded_group_ids ?? itemData.excluded_group_ids,
                 };
                 setItems([newItem, ...items]);
                 notifyWishAdded(userId, data.id, formData.excludedGroupIds || []);
@@ -703,319 +602,46 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 ) : null}
             </View>
 
-            {/* Form Modal */}
-            <Modal
+            {/* El formulario (artboard 06) es una pieza aparte: aquí sólo se le pasa lo que el
+                usuario ha escrito y a dónde va cada acción. La `key` lo remonta en cada apertura,
+                que es lo que reinicia sus estados de vista («Solo algunos grupos»). */}
+            <WishForm
+                key={`formulario-${formSession}`}
                 visible={isFormOpen}
-                animationType={isDesktop ? 'fade' : 'slide'}
-                transparent={isDesktop}
-                presentationStyle="fullScreen"
-                onRequestClose={() => {
+                mode={editingItem ? 'edit' : 'new'}
+                isDesktop={isDesktop}
+                fields={{
+                    title: formData.title ?? '',
+                    notes: formData.notes ?? '',
+                    priority: formData.priority ?? 'medium',
+                    currency: toCurrencyCode(formData.currency) ?? '',
+                    links: formData.links ?? [],
+                    excludedGroupIds: formData.excludedGroupIds ?? [],
+                    imageUrl: formData.imageUrl,
+                }}
+                onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+                priceInput={priceInput}
+                onPriceInputChange={(text) => {
+                    setPriceInput(filterPriceInputText(text));
+                    if (priceError) setPriceError(null);
+                }}
+                priceError={priceError}
+                groups={userGroups}
+                prefilledFrom={prefilledFrom}
+                saving={isSaving}
+                onClose={() => {
                     if (!isSaving) setIsFormOpen(false);
                 }}
-            >
-                <View className={`flex-1 ${isDesktop ? 'items-center justify-center px-4 bg-on-surface/40' : 'bg-surface'}`}>
-                    {isDesktop && <Pressable className="absolute inset-0" onPress={() => !isSaving && setIsFormOpen(false)} />}
-                    <KeyboardAvoidingView
-                        enabled={!isDesktop}
-                        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                        className={isDesktop ? 'w-full max-w-lg max-h-[90vh] flex flex-col min-h-0' : 'flex-1 w-full min-w-0'}
-                        style={
-                            // Fallback: navegadores sin `dvh` descartan la declaración
-                            // inline y se quedan con el `max-h-[90vh]` de la clase.
-                            isDesktop ? { maxHeight: '90dvh' as any } : undefined
-                        }
-                    >
-                        <View
-                            className={`bg-surface-container-lowest ${isDesktop ? 'w-full rounded-3xl p-8 shadow-ambient-lg overflow-hidden flex flex-col flex-1 min-h-0 max-h-[85vh]' : 'flex-1 min-w-0 w-full px-4 pt-12'}`}
-                            style={
-                                !isDesktop
-                                    ? { paddingBottom: 12 + insets.bottom + keyboardInset }
-                                    : { width: '100%', maxHeight: '85dvh' as any } // fallback: la clase queda en `max-h-[85vh]`
-                            }
-                        >
-                        {/* Mobile Header with Back Button */}
-                        {!isDesktop && (
-                            <View className="flex-row items-center mb-4 min-w-0">
-                                <Pressable
-                                    onPress={() => !isSaving && setIsFormOpen(false)}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Cerrar formulario"
-                                    className="w-11 h-11 rounded-full bg-surface-container-low items-center justify-center mr-3 shrink-0"
-                                >
-                                    {/* Mantiene el tamaño de glifo de la flecha atrás:
-                                        la caja de 44 y el centrado no cambian. */}
-                                    <AppIcon name="arrow-left" size={16} className="text-on-surface" />
-                                </Pressable>
-                                <Text
-                                    className="text-2xl font-display text-on-background shrink min-w-0 flex-1"
-                                    numberOfLines={2}
-                                >
-                                    {editingItem ? 'Editar deseo' : 'Nuevo deseo'}
-                                </Text>
-                            </View>
-                        )}
-                        {isDesktop && (
-                            <View className="flex-row items-center justify-between gap-4 mb-2 shrink-0 border-b border-outline-variant/15 pb-4">
-                                <Text
-                                    className="text-2xl font-display text-on-background flex-1 min-w-0 pr-2"
-                                    numberOfLines={1}
-                                >
-                                    {editingItem ? 'Editar deseo' : 'Nuevo deseo'}
-                                </Text>
-                                <Pressable
-                                    onPress={() => !isSaving && setIsFormOpen(false)}
-                                    className="shrink-0 px-4 py-2 rounded-full bg-surface-container-low active:opacity-80"
-                                    accessibilityLabel="Cerrar formulario"
-                                >
-                                    <Text className="text-sm font-sans-bold text-on-surface">Cerrar</Text>
-                                </Pressable>
-                            </View>
-                        )}
-
-                        <ScrollView
-                            keyboardShouldPersistTaps="handled"
-                            className="flex-1 min-h-0"
-                            contentContainerStyle={
-                                isDesktop
-                                    ? { paddingBottom: 16, flexGrow: 0 }
-                                    : { flexGrow: 1, width: '100%', maxWidth: '100%', paddingBottom: 16 }
-                            }
-                            showsVerticalScrollIndicator={isDesktop}
-                        >
-                            <View className="w-full min-w-0 max-w-full">
-                            <View className="mb-4">
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">Título</Text>
-                                <TextInput
-                                    value={formData.title || ''}
-                                    onChangeText={(text) => setFormData({ ...formData, title: text })}
-                                    placeholder="¿Qué deseas?"
-                                    style={{ fontSize: 16 }}
-                                    className="w-full min-w-0 px-4 py-3.5 rounded-2xl bg-surface-container-highest text-on-background font-sans-semibold"
-                                />
-                            </View>
-
-                            {/* Exclusión de deseos por grupos (web): los e2e buscan `label` + `input[type="checkbox"]`. */}
-                            {Platform.OS === 'web' && userGroups.length > 0 ? (
-                                <View className="mb-4">
-                                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">Excluir de grupos</Text>
-                                    <View>
-                                        {userGroups.map(group => {
-                                            const excluded = (formData.excludedGroupIds || []).includes(group.id);
-                                            return (
-                                                <label
-                                                    key={group.id}
-                                                    style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}
-                                                >
-                                                    <input
-                                                        type="checkbox"
-                                                        checked={excluded}
-                                                        onChange={() => toggleExcludedGroup(group.id)}
-                                                    />
-                                                    <span>{group.name}</span>
-                                                </label>
-                                            );
-                                        })}
-                                    </View>
-                                </View>
-                            ) : null}
-
-                            <View className="flex-row gap-3 mb-4 min-w-0 w-full">
-                                <View className="flex-1 min-w-0">
-                                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">Precio</Text>
-                                    <TextInput
-                                        value={priceInput}
-                                        onChangeText={(text) => {
-                                            setPriceInput(filterPriceInputText(text));
-                                            if (priceError) setPriceError(null);
-                                        }}
-                                        placeholder="0,00"
-                                        // Teclado decimal: es el que necesita un precio, no
-                                        // el numérico entero que ofrecía antes.
-                                        keyboardType="decimal-pad"
-                                        inputMode="decimal"
-                                        style={{ fontSize: 16 }}
-                                        className="w-full min-w-0 px-4 py-3.5 rounded-2xl bg-surface-container-highest text-on-background font-sans-semibold"
-                                    />
-                                    {priceError ? (
-                                        <Text className="text-xs text-red-600 font-sans-semibold mt-1.5">{priceError}</Text>
-                                    ) : null}
-                                    <View className="flex-row flex-wrap gap-1.5 mt-2">
-                                        {MONEDAS.map((moneda) => {
-                                            const elegida = (toCurrencyCode(formData.currency) ?? '') === moneda.codigo;
-                                            return (
-                                                <Pressable
-                                                    key={moneda.codigo || 'sin'}
-                                                    onPress={() => setFormData({ ...formData, currency: moneda.codigo })}
-                                                    accessibilityRole="button"
-                                                    aria-pressed={elegida}
-                                                    className={`px-2.5 py-1 rounded-xl ${elegida ? 'bg-primary' : 'bg-surface-container-high'}`}
-                                                >
-                                                    <Text className={`text-xs font-sans-bold ${elegida ? 'text-on-primary' : 'text-on-surface/70'}`}>
-                                                        {moneda.etiqueta}
-                                                    </Text>
-                                                </Pressable>
-                                            );
-                                        })}
-                                    </View>
-                                </View>
-                                <View className="flex-1 min-w-0">
-                                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">Prioridad</Text>
-                                    <View className="flex-row gap-1.5 bg-surface-container-low p-1 rounded-2xl min-w-0">
-                                        {[
-                                            { key: 'low', label: 'Baja', color: 'text-priority-low' },
-                                            { key: 'medium', label: 'Media', color: 'text-priority-medium' },
-                                            { key: 'high', label: 'Alta', color: 'text-priority-high' },
-                                        ].map((p) => (
-                                            <Pressable
-                                                key={p.key}
-                                                onPress={() => setFormData({ ...formData, priority: p.key as any })}
-                                                className={`flex-1 min-w-0 py-3 rounded-xl items-center justify-center ${formData.priority === p.key ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
-                                            >
-                                                <Text
-                                                    className={`text-xs font-sans-bold uppercase tracking-wide text-center ${formData.priority === p.key ? p.color : 'text-on-surface/70'}`}
-                                                    numberOfLines={1}
-                                                >
-                                                    {p.label}
-                                                </Text>
-                                            </Pressable>
-                                        ))}
-                                    </View>
-                                </View>
-                            </View>
-
-                            <View className="mb-4 min-w-0">
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">
-                                    Imagen
-                                </Text>
-                                {formData.imageUrl ? (
-                                    <View className="mb-3 flex-row items-center gap-3">
-                                        <Image
-                                            source={{ uri: formData.imageUrl }}
-                                            className="w-24 h-24 rounded-2xl bg-surface-container-low"
-                                            resizeMode="cover"
-                                            accessibilityLabel="Vista previa de la imagen del deseo"
-                                        />
-                                        {/* Con la foto puesta, lo que se hace es cambiarla o
-                                            quitarla: dos acciones pequeñas al lado, en vez de un
-                                            botón grande que parecía la acción principal. */}
-                                        <View className="min-w-0 flex-1 gap-2">
-                                            <ImageAction
-                                                label={isUploading ? 'Subiendo…' : 'Cambiar'}
-                                                icon="image"
-                                                onPress={onPickWishImagePress}
-                                                disabled={isSaving || isUploading}
-                                                accessibilityLabel={isUploading ? 'Subiendo imagen' : 'Cambiar la foto del deseo'}
-                                            />
-                                            <ImageAction
-                                                label="Quitar"
-                                                icon="x"
-                                                onPress={() => setFormData({ ...formData, imageUrl: '' })}
-                                                disabled={isSaving || isUploading}
-                                                accessibilityLabel="Quitar la foto del deseo"
-                                            />
-                                        </View>
-                                    </View>
-                                ) : null}
-                                <TextInput
-                                    value={formData.imageUrl || ''}
-                                    onChangeText={(text) => setFormData({ ...formData, imageUrl: text })}
-                                    placeholder="URL de la foto (opcional)"
-                                    style={{ fontSize: 16 }}
-                                    className="w-full min-w-0 px-4 py-3.5 rounded-2xl bg-surface-container-highest text-on-background mb-3"
-                                />
-                                {Platform.OS === 'web' ? (
-                                    <input
-                                        ref={webImageInputRef}
-                                        type="file"
-                                        accept="image/*"
-                                        style={{ display: 'none' }}
-                                        onChange={handleWebImageInputChange}
-                                        data-testid="wish-image-file-input"
-                                    />
-                                ) : null}
-                                {formData.imageUrl ? null : (
-                                    <ImageAction
-                                        label={isUploading ? 'Subiendo…' : 'Añadir foto'}
-                                        icon="image"
-                                        onPress={onPickWishImagePress}
-                                        disabled={isSaving || isUploading}
-                                        accessibilityLabel={isUploading ? 'Subiendo imagen' : 'Añadir foto del deseo'}
-                                    />
-                                )}
-                            </View>
-
-                            <View className="mb-4 min-w-0">
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">
-                                    Enlace (opcional)
-                                </Text>
-                                <TextInput
-                                    value={formData.links?.[0] ?? ''}
-                                    onChangeText={(text) =>
-                                        setFormData({
-                                            ...formData,
-                                            links: text.trim() ? [text] : [],
-                                        })
-                                    }
-                                    placeholder="https://tienda.com/articulo"
-                                    keyboardType="url"
-                                    autoCapitalize="none"
-                                    autoCorrect={false}
-                                    style={{ fontSize: 16 }}
-                                    className="w-full min-w-0 px-4 py-3.5 rounded-2xl bg-surface-container-highest text-on-background font-sans-semibold"
-                                />
-                            </View>
-
-                            <View className="mb-6 min-w-0">
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2">Notas</Text>
-                                <TextInput
-                                    value={formData.notes || ''}
-                                    onChangeText={(text) => setFormData({ ...formData, notes: text })}
-                                    placeholder="Talla, color, detalles..."
-                                    multiline
-                                    numberOfLines={3}
-                                    style={{ fontSize: 16 }}
-                                    className="w-full min-w-0 px-4 py-3.5 rounded-2xl bg-surface-container-highest text-on-background"
-                                />
-                            </View>
-                            </View>
-                        </ScrollView>
-
-                        <View className={`flex-row gap-3 min-w-0 shrink-0 ${isDesktop ? 'pt-4 mt-0 border-t border-outline-variant/15' : 'pt-4 border-t border-outline-variant/15'}`}>
-                            {isDesktop ? (
-                                <Pressable
-                                    onPress={() => setIsFormOpen(false)}
-                                    className="flex-1 py-4 items-center"
-                                >
-                                    <Text className="text-primary font-sans-bold">Cancelar</Text>
-                                </Pressable>
-                            ) : null}
-                            {editingItem ? (
-                                <Pressable
-                                    onPress={() => { setItemToDelete(editingItem); setIsFormOpen(false); }}
-                                    accessibilityLabel="Eliminar deseo"
-                                    className={`bg-primary py-4 rounded-full items-center justify-center shadow-ambient active:scale-[0.98] shrink-0 ${isDesktop ? 'px-6' : 'w-14'}`}
-                                >
-                                    {isDesktop ? (
-                                        <Text className="text-on-primary font-sans-bold text-xs uppercase tracking-widest">Eliminar</Text>
-                                    ) : (
-                                        <Text style={{ fontSize: 20 }}>🗑️</Text>
-                                    )}
-                                </Pressable>
-                            ) : null}
-                            <PrimaryButton
-                                onPress={handleSave}
-                                disabled={isSaving || isUploading}
-                                className={`min-w-0 ${isDesktop ? 'flex-[2]' : 'flex-1'}`}
-                                textClassName="text-on-primary font-sans-bold text-base"
-                                accessibilityLabel={isSaving ? 'Guardando deseo' : 'Guardar deseo'}
-                            >
-                                {isSaving ? 'Guardando...' : 'Guardar'}
-                            </PrimaryButton>
-                        </View>
-                        </View>
-                    </KeyboardAvoidingView>
-                </View>
-            </Modal>
+                onSave={handleSave}
+                onDelete={
+                    editingItem
+                        ? () => {
+                              setItemToDelete(editingItem);
+                              setIsFormOpen(false);
+                          }
+                        : undefined
+                }
+            />
 
             <ConfirmModal
                 isOpen={!!itemToDelete}

@@ -26,7 +26,21 @@ vi.mock('expo-router', () => {
     };
 });
 
-const Q = { title: '¿Qué deseas?', price: '0,00' };
+const Q = { title: '¿Qué te gustaría?', price: '0,00' };
+const NOTAS = 'Talla, color, detalles…';
+
+/** El guardado del formulario (artboard 06): la barra dice «Guardar deseo» al añadir. */
+const guardarDeseo = () => screen.getByRole('button', { name: 'Guardar deseo' });
+
+/** Elige una moneda en el selector, que es el mismo control que el del perfil. */
+async function elegirMoneda(codigo: string) {
+    await act(async () => {
+        fireEvent.click(screen.getByTestId('wish-currency'));
+    });
+    await act(async () => {
+        fireEvent.click(screen.getByTestId(`wish-currency-option-${codigo}`));
+    });
+}
 
 function createChain(data: any = []) {
     return {
@@ -55,7 +69,7 @@ async function guardar(row: Record<string, unknown>) {
     const c: any = createChain(row);
     vi.mocked(supabase.from).mockReturnValueOnce(c as any);
     await act(async () => {
-        fireEvent.click(screen.getByText('Guardar'));
+        fireEvent.click(guardarDeseo());
     });
     return { c };
 }
@@ -81,9 +95,7 @@ describe('moneda del deseo (T7 · S6)', () => {
         await montar({});
         fireEvent.change(screen.getByPlaceholderText(Q.title), { target: { value: 'R' } });
         fireEvent.change(screen.getByPlaceholderText(Q.price), { target: { value: '50' } });
-        await act(async () => {
-            fireEvent.click(screen.getByText('US$'));
-        });
+        await elegirMoneda('USD');
         const { c } = await guardar({ id: '9', title: 'R', price_numeric: 50, currency: 'USD', priority: 'medium' });
         expect(insertado(c)).toMatchObject({ currency: 'USD' });
     });
@@ -99,25 +111,23 @@ describe('moneda del deseo (T7 · S6)', () => {
         await montar({});
         fireEvent.change(screen.getByPlaceholderText(Q.title), { target: { value: 'R' } });
         fireEvent.change(screen.getByPlaceholderText(Q.price), { target: { value: '50' } });
-        await act(async () => {
-            fireEvent.click(screen.getByText('Sin moneda'));
-        });
-        expect(screen.getByText('Sin moneda').closest('[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        await elegirMoneda('none');
+        expect(screen.getByTestId('wish-currency')).toHaveAttribute('aria-label', 'Moneda: Sin moneda');
         const { c } = await guardar({ id: '9', title: 'R', price_numeric: 50, currency: null, priority: 'medium' });
         expect(insertado(c)).toMatchObject({ price_numeric: 50, currency: null });
     });
 
     it('un borrador compartido sin moneda no se convierte en EUR', async () => {
         await montar({ title: 'Auris', priceText: '10,00', currency: null });
-        expect(screen.getByText('Sin moneda').closest('[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+        expect(screen.getByTestId('wish-currency')).toHaveAttribute('aria-label', 'Moneda: Sin moneda');
         const { c } = await guardar({ id: '10', title: 'Auris', price_numeric: 10, currency: null, priority: 'medium' });
         expect(insertado(c)).toMatchObject({ currency: null });
     });
 
     it('regresión: las notas arrancan vacías y se siguen guardando', async () => {
         await montar({ title: 'Lámpara', priceText: '89,99', currency: 'EUR' });
-        expect(screen.getByPlaceholderText('Talla, color, detalles...')).toHaveValue('');
-        fireEvent.change(screen.getByPlaceholderText('Talla, color, detalles...'), { target: { value: 'Talla M' } });
+        expect(screen.getByPlaceholderText(NOTAS)).toHaveValue('');
+        fireEvent.change(screen.getByPlaceholderText(NOTAS), { target: { value: 'Talla M' } });
         const { c } = await guardar({
             id: '13',
             title: 'Lámpara',

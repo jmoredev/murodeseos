@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { WishListTab } from '@/components/WishListTab';
 import { supabase } from '@/lib/supabase';
@@ -64,12 +64,20 @@ vi.mock('expo-router', () => {
 // La tarjeta de Mi lista (05) se dobla: las pruebas del formulario solo necesitan poder pulsar
 // una tarjeta para editar, y las del orden, leer el orden en que se pintan los títulos.
 vi.mock('@/components/wishlist/MyWishCard', () => ({
-    MyWishCard: ({ item, onEdit }: { item: any; onEdit?: (item: any) => void }) => (
-        <div data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
-            <span>{item.title}</span>
-            <span>{item.price}</span>
-        </div>
-    ),
+    // El formulario (06) pinta los mismos corazones que la tarjeta: sin este export, montarlo
+    // falla. Aquí sólo hace falta que exista.
+    WishHearts: () => null,
+    MyWishCard: ({ item, onEdit }: { item: any; onEdit?: (item: any) => void }) =>
+        onEdit ? (
+            <div data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
+                <span>{item.title}</span>
+                <span>{item.price}</span>
+            </div>
+        ) : (
+            // La vista previa del formulario de escritorio (06) es la tarjeta **sin** manejadores:
+            // se distingue para que sus textos no compitan con los de la lista.
+            <div data-testid="wish-preview">{item.title}</div>
+        ),
 }));
 
 // El esqueleto y la barra lateral se montan de verdad (se prueban en sus propios ficheros): aquí
@@ -165,7 +173,7 @@ describe('WishListTab', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Mi lista')).toBeInTheDocument();
-            expect(screen.getByText('Item 1')).toBeInTheDocument();
+            expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
             expect(screen.getByText('Item 2')).toBeInTheDocument();
             expect(screen.getAllByTestId(/^wishlist-card-/)).toHaveLength(2);
         });
@@ -186,7 +194,7 @@ describe('WishListTab', () => {
         // El formulario no se abre acá: la pantalla del enlace decide **si hay enlace** y qué se
         // pudo leer antes de abrirlo.
         expect(push).toHaveBeenCalledWith('/wishlist/add');
-        expect(screen.queryByPlaceholderText('¿Qué deseas?')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('¿Qué te gustaría?')).not.toBeInTheDocument();
     });
 
     it('mientras carga pinta el esqueleto de la lista y no afirma que esté vacía', async () => {
@@ -219,10 +227,10 @@ describe('WishListTab', () => {
         });
 
         // El borrador abre el formulario con lo que traía.
-        expect(screen.getByPlaceholderText('¿Qué deseas?')).toHaveValue('Borrador inicial');
+        expect(screen.getByPlaceholderText('¿Qué te gustaría?')).toHaveValue('Borrador inicial');
 
         // Fill form
-        fireEvent.change(screen.getByPlaceholderText('¿Qué deseas?'), { target: { value: 'New Wish' } });
+        fireEvent.change(screen.getByPlaceholderText('¿Qué te gustaría?'), { target: { value: 'New Wish' } });
         fireEvent.change(screen.getByPlaceholderText('0,00'), { target: { value: '50' } });
 
         // Setup mock for insert
@@ -231,12 +239,14 @@ describe('WishListTab', () => {
         vi.mocked(supabase.from).mockReturnValueOnce(chain as any);
 
         // Save
-        const saveButton = screen.getByText('Guardar');
+        const saveButton = screen.getByRole('button', { name: 'Guardar deseo' });
         await act(async () => {
             fireEvent.click(saveButton);
         });
 
-        expect(screen.getByText('New Wish')).toBeInTheDocument();
+        // La tarjeta nueva está en la lista (la vista previa del formulario, ya cerrado, sigue
+        // montada en jsdom hasta que termina su animación de salida: se busca la de la lista).
+        expect(screen.getByTestId('wishlist-card-3')).toHaveTextContent('New Wish');
     });
 
     it('un borrador vacío abre el formulario vacío, como el «+» de antes', async () => {
@@ -249,8 +259,8 @@ describe('WishListTab', () => {
         });
 
         expect(screen.getByText('Nuevo deseo')).toBeInTheDocument();
-        expect(screen.getByPlaceholderText('¿Qué deseas?')).toHaveValue('');
-        expect(screen.getByPlaceholderText('https://tienda.com/articulo')).toHaveValue('');
+        expect(screen.getByPlaceholderText('¿Qué te gustaría?')).toHaveValue('');
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue('');
     });
 
     it('al volver a una lista ya montada se consume el borrador que dejó la pantalla del enlace', async () => {
@@ -260,7 +270,7 @@ describe('WishListTab', () => {
             render(<WishListTab userId={userId} />);
         });
 
-        expect(screen.queryByPlaceholderText('¿Qué deseas?')).not.toBeInTheDocument();
+        expect(screen.queryByPlaceholderText('¿Qué te gustaría?')).not.toBeInTheDocument();
 
         // Es lo que deja `/wishlist/add` justo antes de volver.
         savePendingDraft({ title: 'Vuelto del enlace', links: ['https://tienda.example/p/2'] });
@@ -269,8 +279,8 @@ describe('WishListTab', () => {
             foco.emitir();
         });
 
-        expect(screen.getByPlaceholderText('¿Qué deseas?')).toHaveValue('Vuelto del enlace');
-        expect(screen.getByPlaceholderText('https://tienda.com/articulo')).toHaveValue('https://tienda.example/p/2');
+        expect(screen.getByPlaceholderText('¿Qué te gustaría?')).toHaveValue('Vuelto del enlace');
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue('https://tienda.example/p/2');
         // Se consume una sola vez: un segundo foco sin borrador no vuelve a abrir nada.
         expect(takePendingDraft()).toBeNull();
     });
@@ -289,10 +299,10 @@ describe('WishListTab', () => {
         fireEvent.change(titleInput, { target: { value: 'Item 1 Updated' } });
 
         await act(async () => {
-            fireEvent.click(screen.getByText('Guardar'));
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
         });
 
-        expect(screen.getByText('Item 1 Updated')).toBeInTheDocument();
+        expect(screen.getByTestId('wishlist-card-1')).toHaveTextContent('Item 1 Updated');
     });
 
     it('deletes a wish successfully', async () => {
@@ -303,8 +313,8 @@ describe('WishListTab', () => {
         // Click to edit
         fireEvent.click(screen.getByText('Item 1'));
 
-        // Click delete button in form
-        const deleteBtn = screen.getByLabelText('Eliminar deseo');
+        // Click delete button in form («Borrar este deseo», sólo al editar)
+        const deleteBtn = screen.getByLabelText('Borrar este deseo');
 
         await act(async () => {
             fireEvent.click(deleteBtn);
@@ -321,8 +331,8 @@ describe('WishListTab', () => {
             fireEvent.click(confirmBtn);
         });
 
-        // Verify item is gone
-        expect(screen.queryByText('Item 1')).not.toBeInTheDocument();
+        // Verify item is gone de la lista
+        expect(screen.queryByTestId('wishlist-card-1')).not.toBeInTheDocument();
 
         // El borrado va contra wishlist_items y no inserta aviso: lo hace el trigger de la base.
         expect(vi.mocked(supabase.from)).toHaveBeenCalledWith('wishlist_items');
@@ -336,14 +346,16 @@ describe('WishListTab', () => {
 
         fireEvent.click(screen.getByText('Item 1'));
         await act(async () => {
-            fireEvent.click(screen.getByLabelText('Eliminar deseo'));
+            fireEvent.click(screen.getByLabelText('Borrar este deseo'));
         });
 
+        // El «Cancelar» de la confirmación, acotado a la hoja: el del formulario (que sigue
+        // montado en jsdom mientras dura su animación de salida) se llama igual.
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+            fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
         });
 
-        expect(screen.getByText('Item 1')).toBeInTheDocument();
+        expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
     });
 
     it('ordena por «Más ilusión» y deja cambiar el orden', async () => {
@@ -431,12 +443,12 @@ describe('WishListTab', () => {
                 render(<WishListTab userId={userId} />);
             });
 
-            fireEvent.change(screen.getByPlaceholderText('¿Qué deseas?'), { target: { value: 'Regalo' } });
+            fireEvent.change(screen.getByPlaceholderText('¿Qué te gustaría?'), { target: { value: 'Regalo' } });
             fireEvent.change(screen.getByPlaceholderText('0,00'), { target: { value: '50' } });
 
             const chain = cadenaDelGuardado({ id: '9', title: 'Regalo', price_numeric: 50, currency: 'EUR', priority: 'medium' });
             await act(async () => {
-                fireEvent.click(screen.getByText('Guardar'));
+                fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
             });
 
             expect(chain.insert.mock.calls[0][0]).toMatchObject({ price_numeric: 50, currency: 'EUR' });
@@ -448,15 +460,17 @@ describe('WishListTab', () => {
                 render(<WishListTab userId={userId} />);
             });
 
-            fireEvent.change(screen.getByPlaceholderText('¿Qué deseas?'), { target: { value: 'Regalo' } });
+            fireEvent.change(screen.getByPlaceholderText('¿Qué te gustaría?'), { target: { value: 'Regalo' } });
             fireEvent.change(screen.getByPlaceholderText('0,00'), { target: { value: '50' } });
+            // El selector de moneda es el mismo control que el del perfil (`ProfileSelect`).
+            fireEvent.click(screen.getByTestId('wish-currency'));
             await act(async () => {
-                fireEvent.click(screen.getByText('US$'));
+                fireEvent.click(screen.getByTestId('wish-currency-option-USD'));
             });
 
             const chain = cadenaDelGuardado({ id: '9', title: 'Regalo', price_numeric: 50, currency: 'USD', priority: 'medium' });
             await act(async () => {
-                fireEvent.click(screen.getByText('Guardar'));
+                fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
             });
 
             expect(chain.insert.mock.calls[0][0]).toMatchObject({ currency: 'USD' });
@@ -468,11 +482,11 @@ describe('WishListTab', () => {
                 render(<WishListTab userId={userId} />);
             });
 
-            fireEvent.change(screen.getByPlaceholderText('¿Qué deseas?'), { target: { value: 'Solo titulo' } });
+            fireEvent.change(screen.getByPlaceholderText('¿Qué te gustaría?'), { target: { value: 'Solo titulo' } });
 
             const chain = cadenaDelGuardado({ id: '10', title: 'Solo titulo', priority: 'medium' });
             await act(async () => {
-                fireEvent.click(screen.getByText('Guardar'));
+                fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
             });
 
             expect(chain.insert.mock.calls[0][0]).toMatchObject({ price_numeric: null, currency: null });
@@ -484,7 +498,7 @@ describe('WishListTab', () => {
                 render(<WishListTab userId={userId} />);
             });
 
-            expect(screen.getByText('€ EUR').closest('[aria-pressed]')).toHaveAttribute('aria-pressed', 'true');
+            expect(screen.getByTestId('wish-currency')).toHaveAttribute('aria-label', 'Moneda: € EUR');
         });
     });
 });
