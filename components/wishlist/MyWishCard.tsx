@@ -1,6 +1,7 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { FilledHeart } from '@/components/wishlist/FilledHeart';
 import type { GiftItem } from '@/components/WishlistCard';
 import { formatPrice } from '@/lib/format-price';
 import { openWishLink } from '@/lib/wish-link-utils';
@@ -37,9 +38,15 @@ export interface MyWishCardProps {
 function Corazones({ llenos }: { llenos: number }) {
     return (
         <View className="flex-row gap-px" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            {[1, 2, 3].map((n) => (
-                <AppIcon key={n} name="heart" size={17} className={n <= llenos ? 'text-primary' : 'text-muted'} />
-            ))}
+            {/* Llenos dibujados (Feather sólo trae el contorno) y vacíos con el contorno gris del
+                artboard (`.hearts .off`). */}
+            {[1, 2, 3].map((n) =>
+                n <= llenos ? (
+                    <FilledHeart key={n} size={17} testID="wish-heart-filled" />
+                ) : (
+                    <AppIcon key={n} name="heart" size={17} className="text-muted" testID="wish-heart-empty" />
+                ),
+            )}
         </View>
     );
 }
