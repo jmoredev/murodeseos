@@ -194,7 +194,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         // La confirmación dice qué se borra y que no se puede deshacer (S13).
         await expect(page.getByText(`¿Borrar «${testItem.title}» para siempre?`)).toBeVisible();
         await expect(page.getByText('No se puede deshacer.')).toBeVisible();
-        const confirmBtn = page.getByRole('button', { name: 'Borrar' });
+        const confirmBtn = page.getByRole('button', { name: 'Borrar', exact: true });
         await expect(confirmBtn).toBeVisible();
         await confirmBtn.click();
 
@@ -208,7 +208,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
 
         await page.getByRole('button', { name: 'Borrar este deseo' }).click();
 
-        await page.getByRole('button', { name: 'Borrar' }).click();
+        await page.getByRole('button', { name: 'Borrar', exact: true }).click();
 
         await expect(page.getByText(anotherItem.title)).not.toBeVisible();
     });
