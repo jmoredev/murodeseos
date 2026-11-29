@@ -60,9 +60,9 @@ const PANTALLAS: { nombre: string; preparar: (page: import('@playwright/test').P
     {
         nombre: 'alta-deseo',
         preparar: async (page) => {
-            // En escritorio el acceso es un «+» con `aria-label`, no un texto: buscar el texto dejaba
-            // esta pantalla sin abrir y el informe atribuía a «formulario» lo que medía en la lista.
-            await page.getByLabel('Nuevo deseo').first().click();
+            // En escritorio el acceso es un botón con texto («Añadir un deseo»), no un «+» con
+            // `aria-label`: buscar el texto del botón deja la pantalla de alta abierta.
+            await page.getByLabel('Añadir un deseo').first().click();
             // La firma de que llegamos: el título de la pantalla de alta, que es texto visible.
             await page
                 .getByText('Nuevo deseo', { exact: false })

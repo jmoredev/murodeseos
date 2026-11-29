@@ -76,8 +76,14 @@ describe('Deseos de demostración', () => {
             expect(screen.getByText(deseo.title)).toBeInTheDocument();
         }
 
+        // El subtítulo cuenta los deseos de ejemplo: la cabecera no puede decir «Aún no tienes
+        // deseos» encima de tres tarjetas.
+        expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+            `${DEMO_WISHES.length} deseos · aún no estás en ningún grupo`,
+        );
+
         // Ni estado de carga ni lista vacía: la pantalla ya tiene lo que iba a pedir.
-        expect(screen.queryByText('Cargando deseos...')).toBeNull();
+        expect(screen.queryByTestId('wishlist-loading')).toBeNull();
         expect(screen.queryByText('Tu lista está vacía')).toBeNull();
         expect(supabase.from).not.toHaveBeenCalled();
     });
@@ -85,14 +91,16 @@ describe('Deseos de demostración', () => {
     it('no deja al alcance ningún control que escriba', () => {
         render(<WishListTab userId={userId} demoData={{ wishes: DEMO_WISHES }} />);
 
-        // «Ya lo tengo» borra el deseo y «Reservar» escribe una reserva: ninguno de los dos existe.
+        // «Editar» abre el formulario y «Ya lo tengo» borra: ninguno de los dos existe.
+        expect(screen.queryByTestId('wish-edit')).toBeNull();
         expect(screen.queryByTestId('wish-already-have')).toBeNull();
-        expect(screen.queryByLabelText('Marcar como ya lo tengo')).toBeNull();
+        // La barra lateral pregunta por el perfil de una cuenta que no existe (D1).
+        expect(screen.queryByTestId('wishlist-sidebar')).toBeNull();
         expect(screen.queryByTestId('wish-reserve-button')).toBeNull();
         expect(screen.queryByTestId('wish-cancel-reserve-button')).toBeNull();
 
-        // Tocar la tarjeta no abre el formulario de edición: sin manejador no hay nada que guardar.
-        fireEvent.click(screen.getByLabelText(/^Auriculares con cancelación de ruido/));
+        // Tocar una tarjeta no abre el formulario de edición: sin manejadores no hay nada que guardar.
+        fireEvent.click(screen.getByText(DEMO_WISHES[0].title));
 
         expect(screen.queryByText('Editar deseo')).toBeNull();
         expect(screen.queryByText('Nuevo deseo')).toBeNull();

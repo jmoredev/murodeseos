@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
 /**
- * Abre el formulario de deseo desde el «+» de la lista, siguiendo el camino real del usuario.
+ * Abre el formulario de deseo desde la acción principal de la lista, siguiendo el camino real del
+ * usuario.
  *
- * El «+» (`accessibilityLabel: 'Nuevo deseo'` en `components/WishListTab.tsx`) ya **no** abre el
- * formulario: navega a `/wishlist/add` (`app/wishlist/add/index.tsx`), una pantalla que pregunta
- * por el enlace del producto. `No tengo enlace` deja un borrador vacío y vuelve a
+ * Esa acción (`accessibilityLabel: 'Añadir un deseo'` en `components/WishListTab.tsx`) ya **no**
+ * abre el formulario: navega a `/wishlist/add` (`app/wishlist/add/index.tsx`), una pantalla que
+ * pregunta por el enlace del producto. `No tengo enlace` deja un borrador vacío y vuelve a
  * `/?tab=wishlist`, donde el formulario se abre solo — es el comportamiento de antes, con un
  * toque más.
  *
@@ -20,9 +21,10 @@ import { expect, type Page } from '@playwright/test';
 /**
  * Ancla del **formulario**: su campo de título (`WishListTab.tsx`).
  *
- * No se usa el título «Nuevo deseo» como ancla a propósito: la pantalla del enlace **también**
- * lo pinta, así que esa aserción pasaría con el formulario aún cerrado y, cuando ambos están en
- * el documento, el locator sería ambiguo. El placeholder del título solo existe en el formulario.
+ * No se usa el título del formulario como ancla a propósito: la pantalla del enlace **también**
+ * pinta «Nuevo deseo», así que esa aserción pasaría con el formulario aún cerrado y, cuando ambos
+ * están en el documento, el locator sería ambiguo. El placeholder del título solo existe en el
+ * formulario.
  */
 export const CAMPO_TITULO_DEL_DESEO = '¿Qué deseas?';
 
@@ -30,7 +32,7 @@ export const CAMPO_TITULO_DEL_DESEO = '¿Qué deseas?';
 const BOTON_SIN_ENLACE = 'No tengo enlace';
 
 export async function abrirFormularioDeDeseo(page: Page): Promise<void> {
-    await page.getByLabel('Nuevo deseo').click();
+    await page.getByLabel('Añadir un deseo').click();
 
     // Primero hay que llegar a la pantalla del enlace. Se espera a su botón, que es lo único
     // que se puede pulsar allí sin escribir nada.

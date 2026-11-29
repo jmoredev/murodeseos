@@ -20,6 +20,8 @@ export interface GiftItem {
     priority: Priority;
     reservationState?: ReservationState;
     excludedGroupIds?: string[];
+    /** Fecha de alta (ISO); la usa el orden «Más recientes» de Mi lista. */
+    createdAt?: string;
 }
 
 interface WishlistCardProps {

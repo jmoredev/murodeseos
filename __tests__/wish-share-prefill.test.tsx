@@ -9,14 +9,14 @@ import { requestProductDraft } from '@/lib/extract-product-client';
 
 // La tarjeta no hace falta para probar el formulario, y montarla traería medio árbol de la app.
 // Pero sí tiene que ser **pulsable**: abrir otro deseo —la carrera que aquí se prueba— pasa por
-// su `onClick`, que es lo que llama a `openForm(item)` en modo edición.
-vi.mock('@/components/WishlistCard', () => ({
-    WishlistCard: ({ item, onClick }: any) => (
-        <button type="button" data-testid={`wishlist-card-${item.id}`} onClick={() => onClick?.(item)}>
+// su `onEdit`, que es lo que llama a `openForm(item)` en modo edición. Es la tarjeta de Mi lista
+// (`components/wishlist/MyWishCard.tsx`), no la de los deseos de otras personas.
+vi.mock('@/components/wishlist/MyWishCard', () => ({
+    MyWishCard: ({ item, onEdit }: any) => (
+        <button type="button" data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
             {item.title}
         </button>
     ),
-    Priority: { LOW: 'low', MEDIUM: 'medium', HIGH: 'high' },
 }));
 
 // El pendiente se dobla por el módulo (lo escribe la ruta `/compartir`, que no está en juego

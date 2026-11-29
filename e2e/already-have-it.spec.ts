@@ -58,7 +58,7 @@ test.describe('Funcionalidad "Ya lo tengo"', () => {
         await expect(quickDeleteBtn).toBeVisible();
         await quickDeleteBtn.evaluate((el) => (el as HTMLElement).click());
 
-        const confirmBtn = page.getByText('Eliminar', { exact: true }).first();
+        const confirmBtn = page.getByText('Borrar', { exact: true }).first();
         await expect(confirmBtn).toBeVisible({ timeout: 5000 });
         await confirmBtn.evaluate((el) => (el as HTMLElement).click());
 

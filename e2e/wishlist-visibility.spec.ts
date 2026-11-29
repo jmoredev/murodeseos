@@ -114,7 +114,7 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         }
 
         // Asegurar que el dashboard base está cargado antes de navegar
-        await expect(page.getByText('Deseos', { exact: true }).first()).toBeVisible({ timeout: 20000 });
+        await expect(page.getByText('Mi lista', { exact: true }).first()).toBeVisible({ timeout: 20000 });
 
         // 3. Juan navega directo al grupo E2E para evitar fragilidad del tab "Mis grupos"
         await page.goto(`/groups/${E2E_CONFIG.group.id}`);
