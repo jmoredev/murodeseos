@@ -19,14 +19,18 @@ import { expect, type Page } from '@playwright/test';
  */
 
 /**
- * Ancla del **formulario**: su campo de título (`WishListTab.tsx`).
+ * Ancla del **formulario**: su campo de título (`components/wishlist/WishForm.tsx`), que desde el
+ * rediseño (06) se pide con la etiqueta y la pista «¿Qué te gustaría?».
  *
  * No se usa el título del formulario como ancla a propósito: la pantalla del enlace **también**
  * pinta «Nuevo deseo», así que esa aserción pasaría con el formulario aún cerrado y, cuando ambos
  * están en el documento, el locator sería ambiguo. El placeholder del título solo existe en el
  * formulario.
  */
-export const CAMPO_TITULO_DEL_DESEO = '¿Qué deseas?';
+export const CAMPO_TITULO_DEL_DESEO = '¿Qué te gustaría?';
+
+/** El campo de nota del formulario, con los puntos suspensivos del artboard. */
+export const CAMPO_NOTA_DEL_DESEO = 'Talla, color, detalles…';
 
 /** El botón de la pantalla del enlace que decide «sin enlace»: abre el formulario vacío. */
 const BOTON_SIN_ENLACE = 'No tengo enlace';
@@ -43,4 +47,12 @@ export async function abrirFormularioDeDeseo(page: Page): Promise<void> {
     // Y ahora el formulario, que se abre solo con el borrador vacío. Hasta que este campo no
     // está visible, cualquier `fill` posterior competiría con la navegación de vuelta.
     await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible({ timeout: 20000 });
+}
+
+/**
+ * El botón de guardado de la barra fija: dice «Guardar deseo» al añadir y «Guardar cambios» al
+ * editar (artboard 06, «Texto, no forma»).
+ */
+export function botonGuardarDelDeseo(page: Page, modo: 'nuevo' | 'editar') {
+    return page.getByRole('button', { name: modo === 'nuevo' ? 'Guardar deseo' : 'Guardar cambios' });
 }

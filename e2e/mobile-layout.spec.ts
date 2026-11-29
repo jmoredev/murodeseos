@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { E2E_CONFIG } from './config';
-import { abrirFormularioDeDeseo } from './helpers/nuevo-deseo';
+import { CAMPO_TITULO_DEL_DESEO, abrirFormularioDeDeseo } from './helpers/nuevo-deseo';
 
 /**
  * Mobile verification harness (`feat/mobile-first`, Unit F).
@@ -496,7 +496,7 @@ test.describe('Diseño móvil a 360px', () => {
         //    por `/wishlist/add` («No tengo enlace») y deja el formulario abierto.
         await waitAppShellLoaded(page, '/');
         await abrirFormularioDeDeseo(page);
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/?tab=wishlist (formulario abierto)');
 
         // 2) /profile/datos: el índice del perfil no tiene campos de texto (el dibujo es un botón y

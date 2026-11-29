@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { supabaseAdmin } from './supabase-admin';
 import { E2E_CONFIG } from './config';
+import { CAMPO_NOTA_DEL_DESEO, CAMPO_TITULO_DEL_DESEO } from './helpers/nuevo-deseo';
 
 /**
  * Dos huecos de cobertura que la revisión del corte de app señaló y quedaron declarados:
@@ -64,18 +65,18 @@ test.describe('Editar un deseo y el cero en el modal', () => {
         // En la lista propia, el botón «Editar» de la tarjeta abre el formulario **en modo
         // edición**: la tarjeta ya no se pulsa entera (`05`, T4a).
         await page.getByLabel(`Editar: ${deseo.title}`).click();
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toHaveValue(deseo.title);
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toHaveValue(deseo.title);
 
         await page.getByPlaceholder('0,00').fill('25,50');
-        await page.getByPlaceholder('Talla, color, detalles...').fill('después');
+        await page.getByPlaceholder(CAMPO_NOTA_DEL_DESEO).fill('después');
 
         // Se mira lo que la app **envía**, no lo que devuelve el servidor: una edición es
         // un `PATCH` con el objeto completo.
         const peticion = page.waitForRequest(
             (r) => ['PATCH', 'PUT'].includes(r.method()) && r.url().includes('wishlist_items')
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await page.getByRole('button', { name: 'Guardar cambios' }).click();
 
         const payload = (await peticion).postDataJSON();
         expect(payload.price_numeric, 'el precio editado no viaja en el cuerpo').toBe(25.5);
