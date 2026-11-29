@@ -108,7 +108,8 @@ describe('pantalla del enlace del deseo', () => {
         expect(requestProductDraftMock).toHaveBeenCalledTimes(1);
         expect(requestProductDraftMock).toHaveBeenCalledWith(LINK_NORMALIZADO);
         // Mientras lee se ve qué está pasando y no se puede disparar nada más.
-        expect(screen.getByText(/Leyendo/)).toBeInTheDocument();
+        // El estado de lectura del artboard: qué está pasando y qué se está rellenando.
+        expect(screen.getByTestId('wish-add-reading')).toHaveTextContent('Leyendo la página…');
         expect(screen.getByLabelText('Aceptar')).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByLabelText('No tengo enlace')).toHaveAttribute('aria-disabled', 'true');
         expect(back).not.toHaveBeenCalled();
@@ -180,7 +181,7 @@ describe('pantalla del enlace del deseo', () => {
         expect(replace).not.toHaveBeenCalled();
         expect(sessionStorage.getItem('murodeseos:pending-wish-draft')).toBeNull();
 
-        fireEvent.click(screen.getByLabelText('Continuar a mano'));
+        fireEvent.click(screen.getByLabelText('Rellenar a mano'));
 
         expect(takePendingDraft()).toEqual({ links: [LINK_NORMALIZADO] });
         expect(back).toHaveBeenCalledTimes(1);
