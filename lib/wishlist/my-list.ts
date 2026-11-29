@@ -112,9 +112,13 @@ export function visibilityLine(
     return `Solo lo ${verbo} ${joinSpanish(loVen.map((g) => g.name))}`;
 }
 
-/** Nombre accesible del botón de la tienda: el dominio y el deseo, nunca la URL entera. */
+/**
+ * Nombre accesible del botón de la tienda: el dominio **entero** y el deseo, nunca la URL entera.
+ * El recorte por el medio de `wishLinkHost` es para el texto visible; quien escucha el botón tiene
+ * que oir la tienda completa para saber a dónde va.
+ */
 export function storeLinkLabel(url: string, title: string): string {
-    return `Abrir en la tienda (${wishLinkHost(url)}): ${title}`;
+    return `Abrir en la tienda (${wishLinkHost(url, Number.POSITIVE_INFINITY)}): ${title}`;
 }
 
 /**
