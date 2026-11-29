@@ -110,7 +110,7 @@ pintarla cuando se rediseñen en T6/T7.
   sin foto) en el commit siguiente
 - [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
-  worker · rama
+  worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
   `feat/rediseno-04b-formulario` (desde T4a) · commit —
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
@@ -238,3 +238,17 @@ la revisión nativa de `1619443..d3f59b5` no entró en el presupuesto (`lens_con
 linaje) y el propietario eligió «Partir af6d084 en commits encadenados y revisarlos (Recomendado)»: T4b
 queda en `ec99c4b` (reglas), `6ebd9b3` (formulario + visibilidad), `e4e3d78` (tests), `4c48c9f` (pantalla
 del enlace), `4ca559b` (e2e y docs), mismo árbol que antes de partir.
+
+L16 — 2026-11-29, S14 aplicado: en T4a `5a827e8` (la tarjeta de Mi lista pinta siempre el icono; RED→GREEN
+con `__tests__/wishlist/MyWishCard-photo.test.tsx`); T4b rebasado sobre T4a (`276cc41` reglas, `10de90a`
+formulario + visibilidad, `aa22b71` tests, `e31d9ec` pantalla del enlace, `04467f6` e2e y docs) y
+`f7e8afd` (worker: bloque «Foto del producto» con vista previa, «Cambiar»/«Quitar», URL y galería →
+`wishlist-images`; RED 8 → GREEN). Checks en `f7e8afd`: tsc 0, eslint 0, Vitest 112 ficheros / 1 180 + 1
+todo; e2e sin ejecutar (sin Supabase local) → CI. Revisión nativa de `10de90a` (riesgo 2, lentes
+riesgo y fiabilidad) APROBADA `review-fcff8fba59290c35`, con avisos no bloqueantes: R3-001 el aviso
+«Rellenado a partir de …» sale con cualquier borrador con enlace, no sólo con una extracción; R3-002 la
+nota de la vista previa cuenta más de cinco enlaces aunque al guardar se recortan; R3-003 en web móvil la
+barra fija puede tapar los últimos campos con el teclado abierto (padding fijo de 120 px). Assess de
+`f7e8afd`: riesgo medio, revisión no debida. Pendientes menores de T4 (además de R3-001..003): la vista
+previa de escritorio no muestra la línea del ojo (A4 del verificador); al editar un deseo sin precio la
+moneda se guarda NULL (A2, ya pasaba antes).
