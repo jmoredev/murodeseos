@@ -134,4 +134,10 @@ describe('Mi lista · enlace de la tienda (05)', () => {
             'Abrir en la tienda (amazon.es): Auriculares Sony',
         );
     });
+
+    it('lleva el dominio entero aunque el texto visible lo recorte', () => {
+        expect(
+            storeLinkLabel('https://www.tienda-online-muy-larga.example.es/producto/123', 'Lámpara'),
+        ).toBe('Abrir en la tienda (tienda-online-muy-larga.example.es): Lámpara');
+    });
 });
