@@ -252,3 +252,17 @@ barra fija puede tapar los últimos campos con el teclado abierto (padding fijo 
 `f7e8afd`: riesgo medio, revisión no debida. Pendientes menores de T4 (además de R3-001..003): la vista
 previa de escritorio no muestra la línea del ojo (A4 del verificador); al editar un deseo sin precio la
 moneda se guarda NULL (A2, ya pasaba antes).
+
+L17 — 2026-11-29, publicación y ajustes del propietario. Propietario: «Push de las dos ramas y 2 PRs apilados
+(Recomendado)» → PR #104 (T4a → `feat/rediseno`) y PR #105 (T4b → `feat/rediseno-04-lista`). CI 1: e2e rojo;
+`1193d57` (el nombre accesible del botón de la tienda lleva el dominio entero) y `3e225b5` (selector exacto de
+«Borrar»). CI 2: #104 verde; #105 rojo en `e2e/wishlist.spec.ts:67` (tras borrar, `getByText(título)` encuentra
+2 elementos: el título sigue en otro sitio, probablemente la vista previa del formulario) → PENDIENTE.
+Propietario: «Un detalle que estoy viendo ahora que lo pruebo es que los corazones de prioridad no están
+rellenos, cambian de color a rojo pero solo el borde, no rellenos» → `11c2c94` (`FilledHeart` dibujado; Feather
+sólo trae contorno). Propietario: «Otro detalle es que en la vista de ordenador está todo pegado a la izquierda,
+no se aprovecha bien el espacio. Al menos en mi pantall de 27'. Puedes utilizar ego-browser para lanzar la
+aplicación y verlo» → ego-browser no está instalado (enlace roto); con Playwright + Supabase local: causa en
+`components/ResponsiveLayout.tsx:188` (`self-stretch max-w-5xl` dentro de un contenedor que centra) →
+`318e397` marco centrado de 1280 px, con e2e que lo fija; capturas en `test-results/t4a-layout/`. Ambos
+arreglos llevados a T4b por merge (`ba0037b`), sin force-push.
