@@ -33,6 +33,9 @@ const CHROME_FILES = [
     'components/WishDetailModal.tsx',
     'components/WishListTab.tsx',
     'components/WishlistCard.tsx',
+    'components/wishlist/WishDetailPerson.tsx',
+    'components/wishlist/WishDetailPhoto.tsx',
+    'components/wishlist/WishDetailStores.tsx',
     'components/ui/AppIcon.tsx',
 ];
 

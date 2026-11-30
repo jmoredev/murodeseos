@@ -235,6 +235,16 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
 
         await expect(page.getByTestId('wish-detail-modal')).toBeVisible({ timeout: 10000 });
         await expect(page.getByTestId('wish-detail-title')).toHaveText(createdFriendWish!.title);
+
+        // El detalle rediseñado (T5a) dice de qué lista viene y, en escritorio, para quién es: son
+        // las dos anclas de contenido que el artboard 08 pone alrededor de la ficha. Se acotan al
+        // modal porque la propia lista ya repite el nombre en su cabecera.
+        const modal = page.getByTestId('wish-detail-modal');
+        await expect(
+            modal.getByText(`De la lista de ${E2E_CONFIG.secondaryUser.displayName}`),
+        ).toBeVisible();
+        await expect(modal.getByText('Para quién es', { exact: true })).toBeVisible();
+        await expect(modal.getByTestId(`wish-detail-price-${createdFriendWish!.id}`)).toBeVisible();
     });
 
     test('el atrás CIERRA el detalle en vez de sacar de la aplicación', async ({ page }) => {
