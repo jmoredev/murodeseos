@@ -76,6 +76,12 @@ test.describe('Aviso al reservar un deseo', () => {
         const card = page.getByTestId(`wishlist-card-${wishId}`);
         await expect(card).toBeVisible({ timeout: 15000 });
         await card.getByTestId('wish-reserve-button').click();
+        // Reservar pide confirmación (08 · P2, decisión del propietario en S16): la hoja «¿Lo regalas
+        // tú?» sale antes de insertar, también al reservar desde la tarjeta de la lista.
+        const sheet = page.getByTestId('reserve-sheet');
+        await expect(sheet).toBeVisible({ timeout: 10000 });
+        await expect(sheet.getByText('¿Lo regalas tú?')).toBeVisible();
+        await sheet.getByTestId('reserve-sheet-confirm').click();
         await expect(page.getByText('Regalo reservado')).toBeVisible({ timeout: 10000 });
 
         // El aviso vive en la base: el cliente no inserta esta fila.

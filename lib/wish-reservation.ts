@@ -10,6 +10,21 @@ export class WishReservationError extends Error {
 export type ReservationState = 'available' | 'reserved_by_me' | 'reserved_by_other' | 'unknown';
 
 /**
+ * Otra persona llegó antes: la clave primaria de `wishlist_reservations.item_id` rechazó la
+ * inserción con `23505`.
+ *
+ * Es un caso **esperado**, no un fallo de la app, y la pantalla tiene que poder distinguirlo para
+ * contar la verdad: el deseo pasa a «ya lo regala otra persona» en vez de quedarse como libre. Sin
+ * este tipo, el `catch` sólo veía «ya no está disponible» y no podía afirmar nada del estado.
+ */
+export class WishAlreadyReservedError extends WishReservationError {
+    constructor(message = 'Ese regalo ya lo regala otra persona.') {
+        super(message);
+        this.name = 'WishAlreadyReservedError';
+    }
+}
+
+/**
  * Error de cliente desactualizado: el código servido ya no coincide con el
  * esquema (migación unidireccional de reservas). Conserva el error original en
  * `cause` para los logs y muestra un mensaje accionable al usuario.
@@ -59,9 +74,13 @@ export async function reserveWishlistItem(itemId: string, userId: string): Promi
 
     if (error) {
         throwIfSchemaMismatch(error);
-        // 23505: ya existe una reserva para ese deseo. 42501: RLS, el deseo no es
-        // visible para el viewer o es su propio deseo.
-        if (error.code === '23505' || error.code === '42501') {
+        // 23505: ya existe una reserva para ese deseo (la clave primaria es `item_id`, así que la
+        // unicidad la garantiza la base). 42501: RLS, el deseo no es visible para el viewer o es su
+        // propio deseo — ahí no se puede afirmar que lo tenga otra persona.
+        if (error.code === '23505') {
+            throw new WishAlreadyReservedError();
+        }
+        if (error.code === '42501') {
             throw new WishReservationError('Este regalo ya no está disponible.');
         }
         throw error;

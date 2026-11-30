@@ -27,6 +27,7 @@ import {
     type WishDetailGroup,
     type WishDetailPersonSource,
 } from '@/lib/wishlist/detail';
+import { reservationPanel } from '@/lib/wishlist/reservation';
 
 /**
  * El detalle de un deseo (artboard `08-detalle-deseo.html`, T5a · S4, S7, S14, S16).
@@ -42,9 +43,19 @@ import {
  * - **«Para quién es»**, **«Otros deseos de X»** y, en su caso, la línea del deseo sin enlace ni
  *   nota (08 · P6).
  *
- * En escritorio la decisión —hoy los mismos botones de reserva de siempre— y la persona van a la
- * derecha, junto al deseo, como en D1. Las palabras del estado de reserva, la barra fija, la hoja
- * «¿Lo regalas tú?» y la carrera de dos reservas son T5b: aquí se conservan tal cual.
+ * En escritorio la decisión —con su estado dicho con palabras— y la persona van a la derecha,
+ * junto al deseo, como en D1; en móvil la decisión es una **barra fija al pie** que no se mueve
+ * aunque la nota y las tiendas sean largas (08 · P1, P3, P4, T5b · S16):
+ *
+ * - **Libre**: «Lo regalo yo» y «Solo tú verás «Lo regalas tú». El grupo solo verá que está
+ *   reservado.»
+ * - **Tuyo**: el aviso verde «Lo regalas tú» y «Dejar de reservarlo», que se deshace sin
+ *   confirmación. Sin fecha: el propietario descartó «Reservado el <fecha>» (S16).
+ * - **De otra persona**: «Ya lo regala otra persona», «No puedes reservarlo» y por qué —sin nombre
+ *   nunca: el estado sólo distingue «es mía» de «no lo es».
+ *
+ * Las palabras viven en `lib/wishlist/reservation.ts`; la confirmación al reservar, en
+ * `components/wishlist/ReserveConfirmSheet.tsx`, que abre la pantalla.
  */
 
 export interface WishDetailModalProps {
@@ -110,8 +121,12 @@ export function WishDetailModal({
 
     const reservationState = item.reservationState ?? 'available';
     const isReservedByMe = !isOwner && reservationState === 'reserved_by_me';
-    const isReservedByOther = !isOwner && reservationState === 'reserved_by_other';
-    const isAvailable = !isOwner && reservationState === 'available';
+
+    const panel = isOwner ? null : reservationPanel(reservationState);
+    // En la lista de un miembro del tour no hay acciones que ofrecer: reservar escribe en la base de
+    // datos y esos deseos no existen allí. El estado se sigue diciendo igual; sin botón, sin barra.
+    const accionHandler = panel?.action?.kind === 'cancel' ? onCancelReserve : onReserve;
+    const accionVisible = !!panel?.action && !!accionHandler;
 
     const nombre = person?.display_name?.trim() ?? null;
     const celebracion = celebrationLine(person, today ?? new Date());
@@ -215,51 +230,133 @@ export function WishDetailModal({
         </View>
     );
 
-    /** Las acciones de hoy, tal cual: T5b las sustituye por la barra fija con sus palabras. */
-    const acciones = isOwner ? null : (
-        <View className="mt-4 gap-3">
-            {isAvailable && onReserve ? (
-                <PrimaryButton
-                    testID="wish-detail-reserve-button"
-                    onPress={() => onReserve(item)}
-                    accessibilityLabel="Reservar deseo"
-                    className="w-full"
+    /**
+     * La decisión de la ficha (08 · P1, P3, P4): el estado con palabras, la explicación cuando no
+     * hay acción y la acción de la barra. Se pinta igual en la hoja del móvil y en la tarjeta de la
+     * columna derecha del escritorio.
+     */
+    const decision = panel ? (
+        <View testID="wish-detail-reservation" className="gap-1">
+            {panel.banner ? (
+                <View
+                    testID={isReservedByMe ? 'wish-detail-reserved-by-me' : 'wish-detail-reserved-by-other'}
+                    className={`flex-row items-center gap-2.5 rounded-[14px] border px-3 py-2 ${
+                        isReservedByMe
+                            ? 'border-accent-line bg-accent-soft'
+                            : 'border-border-strong bg-surface-container-high'
+                    }`}
                 >
-                    Reservar
-                </PrimaryButton>
-            ) : null}
-
-            {isReservedByMe && onCancelReserve ? (
-                <Pressable
-                    testID="wish-detail-cancel-reserve-button"
-                    onPress={() => onCancelReserve(item)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Cancelar reserva"
-                    className="w-full items-center justify-center rounded-full bg-surface-container-high py-3.5 active:opacity-80"
-                >
-                    <Text className="text-xs font-sans-bold uppercase tracking-widest text-ink-2">
-                        Cancelar reserva
-                    </Text>
-                </Pressable>
-            ) : null}
-
-            {isReservedByOther ? (
-                <View className="w-full items-center justify-center rounded-full bg-surface-container-low py-3.5 opacity-70">
-                    <Text className="text-xs font-sans-bold uppercase tracking-widest text-ink-2">
-                        Reservado por otro usuario
+                    <AppIcon
+                        name={isReservedByMe ? 'check' : 'lock'}
+                        size={22}
+                        className={isReservedByMe ? 'text-accent' : 'text-ink-2'}
+                    />
+                    <Text
+                        className={`min-w-0 flex-1 text-[17px] font-sans-bold leading-[1.25] ${
+                            isReservedByMe ? 'text-accent-ink' : 'text-ink'
+                        }`}
+                    >
+                        {panel.banner}
                     </Text>
                 </View>
             ) : null}
 
-            {reservationState === 'unknown' ? (
-                <View className="w-full items-center justify-center rounded-full bg-surface-container-low py-3.5 opacity-70">
-                    <Text className="text-xs font-sans-bold uppercase tracking-widest text-ink-2">
-                        Estado de reserva no disponible
-                    </Text>
+            {panel.note ? (
+                <Text
+                    testID="wish-detail-reservation-note"
+                    className="mt-0.5 text-[16.5px] leading-[1.35] font-sans text-ink-2"
+                >
+                    {panel.note}
+                </Text>
+            ) : null}
+
+            {panel.blocked ? (
+                <View testID="wish-detail-reservation-blocked" className="flex-row items-start gap-2.5">
+                    <View className="h-10 w-10 shrink-0 items-center justify-center rounded-[12px] border border-border-strong bg-surface-container-high">
+                        <AppIcon name="lock" size={21} className="text-ink-2" />
+                    </View>
+                    <View className="min-w-0 flex-1">
+                        <Text className="text-[17px] font-sans-bold leading-[1.25] text-ink">
+                            {panel.blocked.title}
+                        </Text>
+                        <Text className="mt-0.5 text-[16.5px] leading-[1.35] font-sans text-ink-2">
+                            {panel.blocked.detail}
+                        </Text>
+                    </View>
                 </View>
+            ) : null}
+
+            {accionVisible && panel.action ? (
+                <>
+                    {panel.action.kind === 'reserve' ? (
+                        <PrimaryButton
+                            testID="wish-detail-reserve-button"
+                            onPress={() => accionHandler?.(item)}
+                            accessibilityLabel={panel.action.label}
+                            className="mt-1 w-full"
+                        >
+                            {panel.action.label}
+                        </PrimaryButton>
+                    ) : (
+                        <Pressable
+                            testID="wish-detail-cancel-reserve-button"
+                            onPress={() => accionHandler?.(item)}
+                            accessibilityRole="button"
+                            accessibilityLabel={panel.action.label}
+                            className="mt-1 min-h-[52px] w-full flex-row items-center justify-center gap-2 rounded-full border-2 border-border-strong bg-surface-container-high px-5 active:bg-hover-control"
+                        >
+                            {/* El icono de deshacer del artboard: Feather no trae `undo`, así que
+                                se usa `rotate-ccw`, el mismo gesto con la misma lectura. */}
+                            <AppIcon name="rotate-ccw" size={21} className="text-ink-2" />
+                            <Text className="text-[17px] font-sans-bold text-ink">{panel.action.label}</Text>
+                        </Pressable>
+                    )}
+
+                    {panel.hint ? (
+                        <View testID="wish-detail-reservation-hint" className="mt-1.5 flex-row items-start gap-2">
+                            <AppIcon name="info" size={18} className="mt-[1px] shrink-0 text-ink-2" />
+                            <Text className="min-w-0 flex-1 text-[16px] leading-[1.3] font-sans text-ink-2">
+                                {panel.hint}
+                            </Text>
+                        </View>
+                    ) : null}
+                </>
             ) : null}
         </View>
-    );
+    ) : null;
+
+    /** La barra fija del móvil: un solo trabajo, siempre al alcance (08 · P1, P3, P4). */
+    const barraFija =
+        !isDesktop && decision && (panel?.banner || panel?.blocked || accionVisible) ? (
+            <View
+                testID="wish-detail-action-bar"
+                className="border-t border-border bg-surface px-4 pt-2.5 shadow-sh-bar"
+                style={{
+                    // En escritorio `env()` = 0px → 1rem; en un iPhone suma su barra de inicio.
+                    // Cast `any`: calc CSS de RNW fuera de `DimensionValue`.
+                    paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' as any,
+                }}
+            >
+                {decision}
+            </View>
+        ) : null;
+
+    const decisionEscritorio = isDesktop && decision ? (
+        <View className="rounded-[18px] border border-border bg-surface-container-lowest p-3.5 shadow-sh-1">
+            {/* En escritorio la decisión es una tarjeta con su encabezado (08 · D1). */}
+            {accionVisible && panel?.action?.kind === 'reserve' ? (
+                <>
+                    <Text className="text-[21px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink">
+                        Este regalo está libre
+                    </Text>
+                    <Text className="mt-1 text-[17px] leading-[1.4] font-sans text-ink-2">
+                        Resérvalo y nadie más del grupo lo comprará.
+                    </Text>
+                </>
+            ) : null}
+            <View className="gap-1">{decision}</View>
+        </View>
+    ) : null;
 
     const persona = <WishDetailPersonCard person={person} groups={personGroups} />;
     const otros = (
@@ -273,8 +370,8 @@ export function WishDetailModal({
     const columnaDerecha = isDesktop ? (
         <View className="w-[340px] shrink-0 border-l border-border">
             <ScrollView className="px-5 py-4" keyboardShouldPersistTaps="handled">
-                {acciones}
-                {nombre ? <View className="mt-4">{persona}</View> : null}
+                {decisionEscritorio}
+                {nombre ? <View className={decisionEscritorio ? 'mt-4' : ''}>{persona}</View> : null}
                 {otros}
             </ScrollView>
         </View>
@@ -305,10 +402,16 @@ export function WishDetailModal({
                         isDesktop
                             ? { maxHeight: '90dvh' as any } // fallback: la clase queda en `max-h-[90vh]`
                             : {
-                                  // Antes `pb-6` (24px) no cubría la barra de inicio de un iPhone
-                                  // (~34px). En escritorio `env()` = 0px → 1.5rem, el valor de hoy.
-                                  // Cast `any`: calc CSS de RNW fuera de `DimensionValue`.
-                                  paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))' as any,
+                                  // La barra fija del pie se lleva su propio respiro y su
+                                  // `env(safe-area-inset-bottom)`; si el contenedor sumara también
+                                  // el suyo quedaría un hueco bajo la barra. Sin barra (deseo
+                                  // propio, T5c) se conserva el respiro de siempre: antes `pb-6`
+                                  // (24px) no cubría la barra de inicio de un iPhone (~34px), y en
+                                  // escritorio `env()` = 0px → 1.5rem. Cast `any`: calc CSS de RNW
+                                  // fuera de `DimensionValue`.
+                                  paddingBottom: (barraFija
+                                      ? 0
+                                      : 'calc(1.5rem + env(safe-area-inset-bottom))') as any,
                               }
                     }
                 >
@@ -325,12 +428,14 @@ export function WishDetailModal({
                             {columnaDerecha}
                         </View>
                     ) : (
-                        <ScrollView className="px-5 pb-4" keyboardShouldPersistTaps="handled">
-                            {ficha}
-                            {nombre ? <View className="mt-4">{persona}</View> : null}
-                            {otros}
-                            {acciones}
-                        </ScrollView>
+                        <>
+                            <ScrollView className="px-5 pb-4" keyboardShouldPersistTaps="handled">
+                                {ficha}
+                                {nombre ? <View className="mt-4">{persona}</View> : null}
+                                {otros}
+                            </ScrollView>
+                            {barraFija}
+                        </>
                     )}
                 </View>
 

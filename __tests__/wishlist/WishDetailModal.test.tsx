@@ -11,8 +11,9 @@ import { WishDetailModal } from '@/components/WishDetailModal';
  * Lo que se fija aquí es el contrato de lectura del artboard: de quién es el deseo y qué se
  * celebra, la banda con el **icono** (nunca la foto), la foto dentro y ampliable, la nota entera,
  * cada tienda con su dominio, la línea del deseo sin enlace ni nota, «Para quién es» sin
- * parentesco y «Otros deseos de X» siempre que los haya. Las acciones de reserva son de T5b: se
- * conservan las de hoy, con sus testID, y eso también se comprueba.
+ * parentesco y «Otros deseos de X» siempre que los haya. Las palabras del estado de reserva
+ * (T5b) también: «Lo regalas tú», «Dejar de reservarlo», «Ya lo regala otra persona» y
+ * «No puedes reservarlo», con sus `testID`.
  */
 
 const abrirEnlace = vi.hoisted(() => vi.fn());
@@ -221,41 +222,103 @@ describe('detalle ajeno · «Otros deseos de X» (08 · P6, S16)', () => {
     });
 });
 
-describe('detalle ajeno · las acciones de reserva de hoy se conservan (T5b las rediseña)', () => {
-    it('un deseo libre ofrece reservar', () => {
+describe('detalle ajeno · el estado de la reserva dicho con palabras (08 · P1, P3, P4 · T5b)', () => {
+    it('libre: la barra fija ofrece «Lo regalo yo» con el aviso de la sorpresa', () => {
         const reservar = vi.fn();
         pintar({ item: deseo({ reservationState: 'available' }), onReserve: reservar });
+
+        expect(screen.getByText('Lo regalo yo')).toBeInTheDocument();
+        expect(
+            screen.getByText('Solo tú verás «Lo regalas tú». El grupo solo verá que está reservado.'),
+        ).toBeInTheDocument();
 
         fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
         expect(reservar).toHaveBeenCalledTimes(1);
     });
 
-    it('reservado por mí ofrece dejar de reservarlo', () => {
+    it('reservado por ti: el aviso verde «Lo regalas tú» y «Dejar de reservarlo», sin fecha', () => {
         const cancelar = vi.fn();
         pintar({ item: deseo({ reservationState: 'reserved_by_me' }), onCancelReserve: cancelar });
 
-        fireEvent.click(screen.getByTestId('wish-detail-cancel-reserve-button'));
+        const aviso = screen.getByTestId('wish-detail-reserved-by-me');
+        expect(aviso).toHaveTextContent('Lo regalas tú');
+        // El icono de deshacer del artboard (Feather no tiene `undo`: se usa `rotate-ccw`).
+        const boton = screen.getByTestId('wish-detail-cancel-reserve-button');
+        expect(boton).toHaveTextContent('Dejar de reservarlo');
+        expect(within(boton).getByText('rotate-ccw')).toBeInTheDocument();
+        expect(
+            screen.getByText('Si lo dejas libre, el deseo vuelve a estar disponible para el grupo.'),
+        ).toBeInTheDocument();
+        // El propietario descartó la fecha de reserva (S16): no hay migración ni «Reservado el …».
+        expect(screen.queryByText(/Reservado el/i)).not.toBeInTheDocument();
+
+        // Dejar de reservarlo no pide confirmación: es la acción de la barra, tal cual.
+        fireEvent.click(boton);
         expect(cancelar).toHaveBeenCalledTimes(1);
     });
 
-    it('reservado por otra persona lo dice sin nombre', () => {
-        pintar({ item: deseo({ reservationState: 'reserved_by_other' }) });
+    it('reservado por otra persona: lo dice sin nombre y explica por qué no puedes reservarlo', () => {
+        pintar({ item: deseo({ reservationState: 'reserved_by_other' }), onReserve: vi.fn() });
 
-        expect(screen.getByText('Reservado por otro usuario')).toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-reserved-by-other')).toHaveTextContent(
+            'Ya lo regala otra persona',
+        );
+        expect(
+            screen.getByText('Si esa persona cambia de idea, volverá a quedar libre.'),
+        ).toBeInTheDocument();
+        expect(screen.getByText('No puedes reservarlo')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'La app no dice quién lo ha reservado: así el regalo sigue siendo su sorpresa.',
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reserve-button')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-cancel-reserve-button')).not.toBeInTheDocument();
     });
 
     it('con el estado degradado lo dice en vez de ofrecer reservar', () => {
         pintar({ item: deseo({ reservationState: 'unknown' }), onReserve: vi.fn() });
 
-        expect(screen.getByText('Estado de reserva no disponible')).toBeInTheDocument();
+        expect(screen.getByText('No sabemos si está reservado')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'No hemos podido comprobar las reservas. Recarga la página para verlo con certeza.',
+            ),
+        ).toBeInTheDocument();
         expect(screen.queryByTestId('wish-detail-reserve-button')).not.toBeInTheDocument();
     });
 
-    it('en el deseo propio no hay acciones de reserva', () => {
+    it('la barra fija vive al pie de la hoja en móvil y en la columna de la decisión en escritorio', () => {
+        const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+        const fijarAncho = (width: number) =>
+            Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+
+        try {
+            fijarAncho(390);
+            const { unmount } = pintar({ item: deseo({ reservationState: 'available' }), onReserve: vi.fn() });
+            expect(screen.getByTestId('wish-detail-action-bar')).toBeInTheDocument();
+            unmount();
+
+            fijarAncho(1280);
+            pintar({ item: deseo({ reservationState: 'available' }), onReserve: vi.fn() });
+            // En escritorio la decisión es una tarjeta de la columna derecha (08 · D1), no una
+            // barra pegada al pie: el botón sigue ahí, con su aviso.
+            expect(screen.queryByTestId('wish-detail-action-bar')).not.toBeInTheDocument();
+            expect(screen.getByTestId('wish-detail-reserve-button')).toBeInTheDocument();
+            expect(screen.getByText('Este regalo está libre')).toBeInTheDocument();
+        } finally {
+            if (anchoOriginal) Object.defineProperty(window, 'innerWidth', anchoOriginal);
+        }
+    });
+
+    it('en el deseo propio no hay acciones ni estado de reserva', () => {
         pintar({ isOwner: true, item: deseo({ reservationState: 'available' }), onReserve: vi.fn() });
 
+        expect(screen.queryByTestId('wish-detail-action-bar')).not.toBeInTheDocument();
         expect(screen.queryByTestId('wish-detail-reserve-button')).not.toBeInTheDocument();
-        expect(screen.queryByText(/reservado por otro/i)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reserved-by-me')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reserved-by-other')).not.toBeInTheDocument();
+        expect(screen.queryByText('Lo regalo yo')).not.toBeInTheDocument();
     });
 });
 

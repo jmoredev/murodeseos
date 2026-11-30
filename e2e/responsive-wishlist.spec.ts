@@ -280,8 +280,50 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         const reserveBtn = card.getByTestId('wish-reserve-button');
         await expect(reserveBtn).toBeVisible();
         await reserveBtn.click();
+
+        // La tarjeta ya no reserva de un toque: la hoja «¿Lo regalas tú?» pide confirmación
+        // (08 · P2, S16). Cancelarla no debe reservar nada.
+        const sheet = page.getByTestId('reserve-sheet');
+        await expect(sheet).toBeVisible({ timeout: 10000 });
+        await sheet.getByTestId('reserve-sheet-cancel').click();
+        await expect(sheet).not.toBeVisible({ timeout: 10000 });
+        await expect(card.getByTestId('wish-reserve-button')).toBeVisible();
+
+        await reserveBtn.click();
+        await expect(sheet).toBeVisible({ timeout: 10000 });
+        await sheet.getByTestId('reserve-sheet-confirm').click();
+
         await expect(card.getByText(/Reservado por ti/i)).toBeVisible({ timeout: 15000 });
         await expect(card.getByTestId('wish-cancel-reserve-button')).toBeVisible();
+    });
+
+    test('el detalle dice el estado de la reserva con palabras y la deshace sin confirmar', async ({ page }) => {
+        // 08 · P1, P3, T5b: la barra fija del detalle ofrece «Lo regalo yo», la hoja confirma, y
+        // después el aviso verde dice «Lo regalas tú» con «Dejar de reservarlo» — que se deshace de
+        // un toque, sin hoja (decisión del propietario en S16).
+        const card = page.getByTestId(`wishlist-card-${createdFriendWish!.id}`);
+        await card.getByText(createdFriendWish!.title, { exact: true }).click();
+        await expect(page.getByTestId('wish-detail-modal')).toBeVisible({ timeout: 10000 });
+
+        const modal = page.getByTestId('wish-detail-modal');
+        await expect(modal.getByText('Lo regalo yo')).toBeVisible();
+        await expect(
+            modal.getByText('Solo tú verás «Lo regalas tú». El grupo solo verá que está reservado.'),
+        ).toBeVisible();
+
+        await modal.getByTestId('wish-detail-reserve-button').click();
+        await expect(page.getByTestId('reserve-sheet')).toBeVisible({ timeout: 10000 });
+        await page.getByTestId('reserve-sheet-confirm').click();
+
+        await expect(modal.getByTestId('wish-detail-reserved-by-me')).toHaveText(/Lo regalas tú/, {
+            timeout: 15000,
+        });
+        // Sin fecha de reserva: el propietario descartó «Reservado el <fecha>» (S16).
+        await expect(modal.getByText(/Reservado el/)).toHaveCount(0);
+
+        await modal.getByTestId('wish-detail-cancel-reserve-button').click();
+        await expect(page.getByTestId('reserve-sheet')).toHaveCount(0);
+        await expect(modal.getByTestId('wish-detail-reserve-button')).toBeVisible({ timeout: 15000 });
     });
 });
 
