@@ -138,7 +138,7 @@ que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-butto
   (PR #105) · commit `66cf1f5`, squash `54528d7`
 - [ ] T5a — Detalle de deseo ajeno, lectura (08 P1, P4 sin acciones, P6, D1): hoja/diálogo de dos columnas, icono
   en la banda y foto ampliable dentro, contexto «De la lista de X», nota, «Dónde comprarlo» con dominio + URL,
-  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit —
+  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit `39ebd15`
 - [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
   hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · — · rama `feat/rediseno-05b-reserva`
   (desde T5a) · commit —
@@ -334,3 +334,23 @@ pantallas; todo UI salvo la fecha de reserva, el parentesco, la categoría —T9
 Respuestas del propietario, verbatim en S16; a la primera pidió «Necesito ver de nuevo el artboard para opinar» →
 canvas abierto → «Arriba en el titulo se sigue mostrando el icono pero dentro del deseo se muestra la foto la cual
 se le puede hacer clic para ampliar». T5 partida en T5a/T5b/T5c, PRs apilados.
+
+L23 — 2026-11-30, T5a (worker). Detalle del deseo **ajeno**, de lectura (08 P1, P4 sin las acciones de reserva, P6,
+D1) sobre `components/WishDetailModal.tsx` más tres piezas nuevas en `components/wishlist/` y `lib/wishlist/detail.ts`:
+cabecera «De la lista de X» con la fecha que se acerca y los días que faltan («Su santo, 3 de diciembre · faltan 7
+días»), banda con el **icono** y el precio (la foto no va ahí), la ilusión en tercera persona, la nota entera, «Dónde
+comprarlo» con el dominio entero y la URL, la línea de P6 cuando no hay enlace ni nota, «Para quién es» (nombre, grupos
+en común —los que deja leer la RLS de `group_members`— y tallas, sin parentesco), «Otros deseos de X» siempre que los
+haya, y la foto del producto dentro de la ficha como botón que abre la ampliación (se cierra con su botón, con atrás y
+con Escape). La forma no cambia: hoja en móvil y diálogo de dos columnas de 880 px en escritorio sobre la lista, con el
+`?wish=` de los avisos y el atrás que cierra. Las acciones siguen siendo las de siempre (`wish-reserve-button` y
+`wish-cancel-reserve-button` en la tarjeta, `wish-detail-reserve-button` y `wish-detail-cancel-reserve-button` en el
+detalle): las palabras del estado, la barra fija, la hoja «¿Lo regalas tú?» y la carrera `23505` son T5b; el detalle
+propio es T5c. RED→GREEN: `__tests__/wishlist/detail-copy.test.ts` (el módulo no existía → 16/16) y
+`__tests__/wishlist/WishDetailModal.test.tsx` (16 de 24 rojos contra el modal viejo → 24/24). Checks: tsc 0, eslint 0,
+Vitest 115 ficheros / 1 236 pruebas + 1 todo; e2e locales en :8082 con config temporal no versionada (ya borrada):
+`responsive-wishlist`, `wish-edit-y-cero` y `mobile-screens` en chromium 10 verdes y 10 saltados (las capturas móviles
+no corren en chromium); `mobile-screens` y `mobile-layout` en «Mobile Chrome» 17 verdes + 1 que pasó al reintentar
+(`/reset-password` agotó los 30 s en el primer arranque del servidor, no es de este tramo). `docs/DESIGN.md` y
+`docs/DEVELOPMENT.md` al día. El `0,00 €` de `wish-edit-y-cero` pasa a comprobarse por `wish-detail-price-<id>`, porque
+el modal ya tiene más de una fila con precio (las de «Otros deseos de X»). Commit `39ebd15`.
