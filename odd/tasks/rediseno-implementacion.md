@@ -112,16 +112,16 @@ moneda» la deja vacía); editar sin precio no borra la moneda.
 - [x] T3b — Apartados «Tus datos y fechas» y «Tallas y gustos» (10 P1, P2, nombre no válido, fallo al
   guardar, guardado). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` · commit `2bfc10c` ·
   PR #103, squash `11e9bc4`
-- [ ] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
+- [x] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
   orden, tarjeta nueva, «Ya lo tengo» con confirmación, barra lateral, esqueleto). S4, S7, S12, S13 ·
   inline + worker (respaldo de contexto) · rama `feat/rediseno-04-lista` · commits `9c4de64`, S14 (tarjeta
-  sin foto) en el commit siguiente
-- [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
+  sin foto) en el commit siguiente · PR #104, squash `525120f`
+- [x] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
   worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
-  `feat/rediseno-04b-formulario` (desde T4a) · commit —
+  `feat/rediseno-04b-formulario` (desde T4a) · PR #105, squash `54528d7`
 - [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
-  (PR #105) · commit `66cf1f5`
+  (PR #105) · commit `66cf1f5`, squash `54528d7`
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -300,3 +300,10 @@ guarda moneda» reescritos por la decisión del propietario + edición conserva 
 del borrador, puesta sólo por la pantalla del enlace al leer); R3-002, A4 y R3-003 5 RED en
 `__tests__/wishlist/WishForm.test.tsx`. `docs/DESIGN.md` al día. Checks: tsc 0, eslint 0, Vitest 113 ficheros /
 1 196 + 1 todo, e2e locales de deseos (21) verdes en :8082. Assess: riesgo medio, revisión no debida.
+
+L21 — 2026-11-30. CI de #105 con T4c verde. Propietario: «Squash de #104 y luego #105 (Recomendado)» → #104
+squash `525120f` en `feat/rediseno`; #105 reapuntado a `feat/rediseno`, `origin/feat/rediseno` traído por merge
+`c054b83` (conflictos resueltos con la versión de T4b: el árbol del squash era idéntico a la punta de
+`feat/rediseno-04-lista`, ya contenida en T4b; el merge no cambió ningún fichero), CI verde, squash `54528d7`.
+`feat/rediseno` = árbol de `c054b83`. Revisión nativa del rango entero de la rama: el propietario la dejó sin
+revisar («Dejarla sin revisar (Recomendado)»). T4 cerrada; sigue T5.
