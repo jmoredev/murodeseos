@@ -140,8 +140,8 @@ que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-butto
   en la banda y foto ampliable dentro, contexto «De la lista de X», nota, «Dónde comprarlo» con dominio + URL,
   «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit `39ebd15`
 - [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
-  hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · — · rama `feat/rediseno-05b-reserva`
-  (desde T5a) · commit —
+  hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · worker · rama `feat/rediseno-05b-reserva`
+  (desde T5a) · commit d56b5af
 - [ ] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
   sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · — · rama `feat/rediseno-05c-propio` (desde T5b) · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
@@ -354,3 +354,33 @@ no corren en chromium); `mobile-screens` y `mobile-layout` en «Mobile Chrome» 
 (`/reset-password` agotó los 30 s en el primer arranque del servidor, no es de este tramo). `docs/DESIGN.md` y
 `docs/DEVELOPMENT.md` al día. El `0,00 €` de `wish-edit-y-cero` pasa a comprobarse por `wish-detail-price-<id>`, porque
 el modal ya tiene más de una fila con precio (las de «Otros deseos de X»). Commit `39ebd15`.
+
+L24 — 2026-11-30, T5b (worker). Reserva del deseo **ajeno** con palabras y confirmación (08 P2, P3, P4 · S4, S7,
+S16). Un solo módulo de copy nuevo, `lib/wishlist/reservation.ts` (`reservationPanel(state)` resuelve las palabras
+de cada estado y `reserveSheetWish` la línea del deseo con su precio), una pieza nueva
+`components/wishlist/ReserveConfirmSheet.tsx` (hoja con asa en móvil y diálogo de 520 px en escritorio, la forma de
+`ConfirmModal` pero con la línea del deseo dentro y con `useBackToClose`, que `ConfirmModal` no atiende) y el cableado
+en los tres sitios: `WishDetailModal` (aviso verde «Lo regalas tú» con check y «Dejar de reservarlo» con el icono de
+deshacer —Feather no trae `undo`: se usa `rotate-ccw`— y su aviso; «Ya lo regala otra persona» + «Si esa persona cambia
+de idea, volverá a quedar libre.» + «No puedes reservarlo / La app no dice quién lo ha reservado…», sin nombre;
+«No sabemos si está reservado» en el estado degradado; barra **fija** al pie en móvil y tarjeta de la decisión —«Este
+regalo está libre»— en la columna derecha del escritorio), `app/wishlist/[id]/index.tsx` (la reserva pasa por la hoja
+desde los dos disparadores, tarjeta y detalle) y `lib/wish-reservation.ts` (`WishAlreadyReservedError` para `23505`;
+`42501` sigue genérico, que ahí no se puede afirmar autoría). Sin fecha de reserva (no hay «Reservado el …» y no hay
+migración), sin consultas nuevas a `wishlist_reservations` (sólo el RPC de siempre) y sin leer `reserver_id`; el deseo
+propio sigue sin UI de reserva. La **carrera** de dos reservas deja el deseo como reservado por otra persona en la
+rejilla, en el detalle abierto y en la hoja, con el aviso «Ese regalo ya lo regala otra persona.», y no reintenta.
+La **tarjeta** de la lista ajena conserva sus palabras («Reservar» / «Cancelar reserva») hasta el rediseño de T6/T7 y
+sólo gana la confirmación: sus `wish-reserve-button` / `wish-cancel-reserve-button` no cambian. RED→GREEN: 4 ficheros,
+10 pruebas rojas contra el código de T5a (`reservation-copy` y `ReserveConfirmSheet` no existían → 9/9 y 8/8;
+`WishDetailModal` 5 de 6 → 6/6; `reserve-flow` 5 rojas → 6/6, incluidas la carrera `23505` con **una sola** inserción,
+cancelar la hoja sin insertar, «Dejar de reservarlo» sin hoja, el RPC como única lectura de estados y un atrás que cierra
+la hoja sin cerrar el detalle) y 2 pruebas nuevas en `wish-reservation.test.ts` (23505 → `WishAlreadyReservedError`,
+42501 → no). Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vitest run` 118 ficheros / 1 262
+pruebas + 1 todo. E2E locales en :8082 con config temporal no versionada (ya borrada): `responsive-wishlist` en chromium
+9/9 (incluye el caso nuevo «el detalle dice el estado de la reserva con palabras…»), `notification-reservation`,
+`already-have-it`, `wish-edit-y-cero`, `group-notification-preferences`, `profile` y `birthday-reminders` 7 verdes + 10
+saltados (las capturas móviles no corren en chromium), y `mobile-screens` + `mobile-layout` en «Mobile Chrome» 17 verdes
++ 1 que pasó al reintentar (`/reset-password` agotó los 30 s en el primer arranque del servidor, el mismo roce de L23).
+Documentado en `docs/DESIGN.md` (apartado nuevo «Reservar con palabras y confirmación») y `docs/DEVELOPMENT.md`.
+Commit d56b5af.
