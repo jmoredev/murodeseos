@@ -100,10 +100,19 @@ describe('moneda del deseo (T7 · S6)', () => {
         expect(insertado(c)).toMatchObject({ currency: 'USD' });
     });
 
-    it('sin precio no guarda moneda: no hay nada que denominar', async () => {
+    it('sin precio guarda igualmente la moneda elegida (S15, A2)', async () => {
         await montar({});
         fireEvent.change(screen.getByPlaceholderText(Q.title), { target: { value: 'Solo' } });
+        await elegirMoneda('USD');
         const { c } = await guardar({ id: '11', title: 'Solo', priority: 'medium' });
+        expect(insertado(c)).toMatchObject({ price_numeric: null, currency: 'USD' });
+    });
+
+    it('sin precio y con «Sin moneda» la moneda queda vacía', async () => {
+        await montar({});
+        fireEvent.change(screen.getByPlaceholderText(Q.title), { target: { value: 'Solo' } });
+        await elegirMoneda('none');
+        const { c } = await guardar({ id: '12', title: 'Solo', priority: 'medium' });
         expect(insertado(c)).toMatchObject({ price_numeric: null, currency: null });
     });
 

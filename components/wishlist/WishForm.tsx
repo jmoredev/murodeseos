@@ -18,7 +18,7 @@ import { WishPhotoField } from '@/components/wishlist/WishPhotoField';
 import type { GiftItem, Priority } from '@/components/WishlistCard';
 import { parsePriceInput } from '@/lib/format-price';
 import { useKeyboardInset } from '@/lib/use-keyboard-inset';
-import { priorityHearts, priorityWords } from '@/lib/wishlist/my-list';
+import { priorityHearts, priorityWords, visibilityLine } from '@/lib/wishlist/my-list';
 import {
     MAX_WISH_LINKS,
     WISH_PRICE_HINT,
@@ -27,6 +27,7 @@ import {
     visibilityHint,
     wishFormCanAddLink,
     wishFormLinkHost,
+    wishFormLinksForSave,
     type WishFormGroup,
 } from '@/lib/wishlist/wish-form';
 
@@ -261,6 +262,9 @@ export function WishForm({
     // que el campo exista sin tener que pulsar «Añadir otra tienda» primero.
     const filasDeEnlace = fields.links.length > 0 ? fields.links : [''];
     const enlacesEscritos = fields.links.filter((link) => link.trim() !== '');
+    // Lo que la vista previa cuenta es lo que se va a guardar (S15, R3-002): normalizado, sin
+    // repetidos y como mucho cinco, la misma regla que aplica el guardado.
+    const enlacesGuardados = wishFormLinksForSave(enlacesEscritos);
     const puedeAnadirEnlace = wishFormCanAddLink(filasDeEnlace);
 
     const escribirEnlace = (index: number, text: string) => {
@@ -296,7 +300,7 @@ export function WishForm({
     const previa: GiftItem = {
         id: 'vista-previa',
         title: fields.title || 'Tu deseo',
-        links: enlacesEscritos,
+        links: enlacesGuardados,
         imageUrl: fields.imageUrl,
         price: parsePriceInput(priceInput),
         currency: fields.currency === '' ? null : fields.currency,
@@ -711,23 +715,34 @@ export function WishForm({
                                     <Text className="mb-1.5 mt-3 text-[16px] font-sans-bold text-primary-dark">
                                         Vista previa
                                     </Text>
-                                    <MyWishCard item={previa} />
-                                    {enlacesEscritos.length >= 2 ? (
+                                    {/* La línea del ojo, como en la tarjeta de la lista (S15, A4). */}
+                                    <MyWishCard
+                                        item={previa}
+                                        visibility={visibilityLine(fields.excludedGroupIds, groups)}
+                                    />
+                                    {enlacesGuardados.length >= 2 ? (
                                         <Text
                                             testID="wish-preview-links-note"
                                             className="mt-2.5 text-[16px] leading-[1.35] text-ink-2"
                                         >
                                             En la tarjeta se ve un solo icono de enlace; al abrir el deseo se ven
-                                            los {enlacesEscritos.length} enlaces.
+                                            los {enlacesGuardados.length} enlaces.
                                         </Text>
                                     ) : null}
                                 </View>
                             </View>
                         ) : (
                             <ScrollView
+                                testID="wish-form-scroll"
                                 className="min-h-0 flex-1"
                                 keyboardShouldPersistTaps="handled"
-                                contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, paddingTop: 8 }}
+                                // La barra fija crece con el teclado (`keyboardInset`); el hueco final
+                                // crece lo mismo para que no tape los últimos campos (S15, R3-003).
+                                contentContainerStyle={{
+                                    paddingHorizontal: 16,
+                                    paddingBottom: 120 + keyboardInset,
+                                    paddingTop: 8,
+                                }}
                             >
                                 {avisoRellenado}
                                 {campos}

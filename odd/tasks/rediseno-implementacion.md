@@ -84,6 +84,14 @@ la extracción del enlace sigue rellenando la foto; la tarjeta de Mi lista (T4a)
 (`WishDetailModal`, T5) la sigue mostrando; las tarjetas de listas ajenas (`WishlistCard`) dejan de
 pintarla cuando se rediseñen en T6/T7.
 
+S15 — Avisos de T4 antes del merge (propietario, L19, verbatim): «Arreglamos los avisos antes». R3-001: el aviso
+«Rellenado a partir de …» sale sólo cuando la app ha leído el enlace (artboard 06:1100 «informa de lo que acaba de
+leer la app»), no por traer campos un borrador. R3-002: la nota de la vista previa cuenta los enlaces que se
+guardan (máx. 5, sin repetidos). R3-003: con el teclado abierto en web móvil la barra fija no tapa los últimos
+campos. A4: la vista previa de escritorio lleva la línea del ojo como la tarjeta de la lista. A2 (propietario):
+«Guardar siempre la moneda elegida (Recomendado)» — con o sin precio se guarda la moneda del selector («Sin
+moneda» la deja vacía); editar sin precio no borra la moneda.
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -112,6 +120,8 @@ pintarla cuando se rediseñen en T6/T7.
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
   worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
   `feat/rediseno-04b-formulario` (desde T4a) · commit —
+- [ ] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
+  (PR #105) · commit —
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -277,3 +287,10 @@ tras «Borrar», `getByText(título)` encuentra la tarjeta y la vista previa de 
 (líneas 201 y 213). Diagnóstico por explorador; tsc y eslint 0.
 Local (Supabase en Docker; :8081 lo ocupa el contenedor `educore-nginx-1` de otro proyecto, así que la app
 se sirvió en :8082 con una config temporal no versionada): `:67` y `:370` (antes `:368`) ×3 → 7/7 verdes.
+
+L19 — 2026-11-30. CI 4 de #105 (`ad08956`) verde; #104 verde. Propietario: «Arreglamos los avisos antes» → S15,
+T4c. Mapa del explorador: R3-001 `WishListTab.tsx:178-180` infiere «leído» de cualquier campo; R3-002
+`WishForm.tsx:715-722` cuenta la lista sin recortar; R3-003 `WishForm.tsx:730` padding fijo 120 frente a la
+barra que crece con `keyboardInset`; A4 `WishForm.tsx:714` sin `visibility`; A2 `WishListTab.tsx:396-405`
+anula la moneda sin precio (columna nullable sin default; sólo se pierde el símbolo). Propietario sobre A2:
+«Guardar siempre la moneda elegida (Recomendado)».

@@ -476,7 +476,7 @@ describe('WishListTab', () => {
             expect(chain.insert.mock.calls[0][0]).toMatchObject({ currency: 'USD' });
         });
 
-        it('sin precio no guarda moneda: no hay nada que denominar', async () => {
+        it('sin precio guarda la moneda del selector, que arranca en EUR (S15, A2)', async () => {
             savePendingDraft({});
             await act(async () => {
                 render(<WishListTab userId={userId} />);
@@ -489,7 +489,7 @@ describe('WishListTab', () => {
                 fireEvent.click(screen.getByRole('button', { name: 'Guardar deseo' }));
             });
 
-            expect(chain.insert.mock.calls[0][0]).toMatchObject({ price_numeric: null, currency: null });
+            expect(chain.insert.mock.calls[0][0]).toMatchObject({ price_numeric: null, currency: 'EUR' });
         });
 
         it('el selector arranca en EUR al abrir un deseo nuevo', async () => {

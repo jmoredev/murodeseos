@@ -32,9 +32,15 @@ export type WishDraftFields = {
     priceText?: string;
     /** Moneda ISO 4217 que trajo la extracción, si la página la declaraba. */
     currency?: string | null;
+    /**
+     * La app leyó el enlace y rellenó el borrador con lo que encontró. Es lo único que enciende
+     * el aviso «Rellenado a partir de …» (S15, R3-001): un compartir con título de página no es
+     * una lectura.
+     */
+    read?: boolean;
 };
 
-const DRAFT_FIELDS = ['title', 'notes', 'imageUrl', 'links', 'priceText', 'currency'] as const;
+const DRAFT_FIELDS = ['title', 'notes', 'imageUrl', 'links', 'priceText', 'currency', 'read'] as const;
 
 /** Guarda el compartir para el siguiente montaje del formulario. */
 export function savePendingShare(payload: SharedPayload): void {
@@ -147,6 +153,11 @@ export function takePendingDraft(): WishDraftFields | null {
         if (field === 'currency') {
             if (value === null) draft.currency = null;
             else if (typeof value === 'string') draft.currency = value;
+            continue;
+        }
+
+        if (field === 'read') {
+            if (typeof value === 'boolean') draft.read = value;
             continue;
         }
 

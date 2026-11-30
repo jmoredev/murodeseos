@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WishListTab } from '@/components/WishListTab';
 import { supabase } from '@/lib/supabase';
 import { savePendingDraft } from '@/lib/share-draft';
@@ -35,9 +35,14 @@ vi.mock('@/components/wishlist/MyWishCard', () => ({
             <div data-testid="wish-preview">
                 <span data-testid="wish-preview-title">{item.title}</span>
                 <span data-testid="wish-preview-links">{item.links.length}</span>
+                {visibility ? <span data-testid="wish-preview-visibility">{visibility}</span> : null}
             </div>
         ),
 }));
+
+// El solape del teclado en web móvil (S15, R3-003): se fija desde cada test; 0 = sin teclado.
+const teclado = vi.hoisted(() => ({ solape: 0 }));
+vi.mock('@/lib/use-keyboard-inset', () => ({ useKeyboardInset: () => teclado.solape }));
 
 vi.mock('expo-router', () => {
     function useFocusEffectEnfocado(callback: any) {
@@ -460,6 +465,71 @@ describe('varios enlaces (S13)', () => {
     });
 });
 
+describe('avisos de T4 (S15)', () => {
+    afterEach(() => {
+        teclado.solape = 0;
+    });
+
+    it('R3-002: la nota de la vista previa cuenta los enlaces que se guardan, como mucho cinco', async () => {
+        await montarEdicion({
+            links: [1, 2, 3, 4, 5, 6].map((n) => `https://tienda${n}.example/p`),
+        });
+
+        expect(screen.getByTestId('wish-preview-links')).toHaveTextContent('5');
+        expect(screen.getByTestId('wish-preview-links-note')).toHaveTextContent('se ven los 5 enlaces.');
+    });
+
+    it('R3-002: dos enlaces iguales son uno solo, y entonces no hay nota', async () => {
+        await montarEdicion({
+            links: ['https://www.amazon.es/dp/B09', 'https://www.amazon.es/dp/B09'],
+        });
+
+        expect(screen.getByTestId('wish-preview-links')).toHaveTextContent('1');
+        expect(screen.queryByTestId('wish-preview-links-note')).not.toBeInTheDocument();
+    });
+
+    it('A4: la vista previa lleva la línea del ojo cuando sólo lo ven algunos grupos', async () => {
+        await montarEdicion({ excluded_group_ids: ['g1'] });
+
+        expect(screen.getByTestId('wish-preview-visibility')).toHaveTextContent('Solo lo ve Amigos de la Uni');
+    });
+
+    it('A4: con todos los grupos la vista previa no lleva línea del ojo', async () => {
+        await montarEdicion({ excluded_group_ids: [] });
+
+        expect(screen.queryByTestId('wish-preview-visibility')).not.toBeInTheDocument();
+    });
+
+    it('R3-003: en móvil, con el teclado abierto, el hueco final crece lo mismo que la barra', async () => {
+        const descriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+        Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true, writable: true });
+        teclado.solape = 300;
+
+        try {
+            await montarNuevo();
+
+            const contenido = screen.getByTestId('wish-form-scroll').firstElementChild as HTMLElement;
+            expect(window.getComputedStyle(contenido).paddingBottom).toBe('420px');
+        } finally {
+            if (descriptor) Object.defineProperty(window, 'innerWidth', descriptor);
+        }
+    });
+
+    it('R3-003: sin teclado el hueco final sigue en 120 px', async () => {
+        const descriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+        Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true, writable: true });
+
+        try {
+            await montarNuevo();
+
+            const contenido = screen.getByTestId('wish-form-scroll').firstElementChild as HTMLElement;
+            expect(window.getComputedStyle(contenido).paddingBottom).toBe('120px');
+        } finally {
+            if (descriptor) Object.defineProperty(window, 'innerWidth', descriptor);
+        }
+    });
+});
+
 describe('la foto del producto (S14)', () => {
     it('al editar un deseo con foto se ve la vista previa, «Cambiar» y «Quitar»', async () => {
         await montarEdicion({ image_url: 'https://tienda.example/foto.jpg' });
@@ -520,6 +590,19 @@ describe('la foto del producto (S14)', () => {
         });
 
         expect(chain.update.mock.calls[0][0].image_url).toBe('');
+    });
+
+    it('editar un deseo sin precio NO borra la moneda que ya tenía (S15, A2)', async () => {
+        await montarEdicion({ price_numeric: null, currency: 'USD' });
+
+        fireEvent.change(campo.notes(), { target: { value: 'Talla M.' } });
+
+        const chain = cadenaDelGuardado({ id: '1', title: 'Auriculares', priority: 'medium' });
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        });
+
+        expect(chain.update.mock.calls[0][0]).toMatchObject({ price_numeric: null, currency: 'USD' });
     });
 
     it('guardar una edición NO borra la foto que el deseo ya tenía', async () => {
@@ -633,9 +716,22 @@ describe('aviso de rellenado (artboard 06)', () => {
             priceText: '349,00',
             currency: 'EUR',
             links: ['https://www.amazon.es/dp/B09'],
+            read: true,
         });
 
         expect(screen.getByText(/Rellenado a partir de/)).toHaveTextContent('amazon.es');
+    });
+
+    it('no aparece si el borrador trae campos pero la app no ha leído el enlace (S15, R3-001)', async () => {
+        // Un compartir con título de página, o un borrador con foto, no es una lectura: el aviso
+        // «informa de lo que acaba de leer la app» (artboard 06).
+        await montarNuevo({
+            title: 'Producto de prueba',
+            imageUrl: 'https://tienda.example/img.jpg',
+            links: ['https://www.amazon.es/dp/B09'],
+        });
+
+        expect(screen.queryByText(/Rellenado a partir de/)).not.toBeInTheDocument();
     });
 
     it('no aparece cuando el deseo se escribe a mano', async () => {

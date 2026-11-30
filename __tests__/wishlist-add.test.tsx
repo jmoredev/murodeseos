@@ -131,6 +131,7 @@ describe('pantalla del enlace del deseo', () => {
             priceText: '89,99',
             imageUrl: 'https://tienda.example/img.jpg',
             links: [LINK_NORMALIZADO],
+            read: true,
         });
         // Vuelve a la lista que ya estaba montada: `replace` sobre el índice apilaría una segunda
         // copia de la lista (dos juegos de tarjetas, de fetches y de suscripciones).
@@ -159,6 +160,8 @@ describe('pantalla del enlace del deseo', () => {
             // declara», que es distinto de no traer el campo (ahí el formulario pone EUR).
             currency: null,
             links: [LINK_NORMALIZADO],
+            // La marca de que la app leyó el enlace: es lo que enciende el aviso (S15, R3-001).
+            read: true,
         });
         expect(back).toHaveBeenCalledTimes(1);
         expect(replace).not.toHaveBeenCalled();

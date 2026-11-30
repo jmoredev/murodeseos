@@ -117,6 +117,8 @@ describe('formulario prellenado desde un compartir', () => {
         // El enlace y el título del share ya están; el resto se completará cuando llegue.
         expect(screen.getByTestId('wish-link-input-0')).toHaveValue(sharePayload.url);
         expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Producto de prueba');
+        // El título lo puso el compartir, no una lectura: todavía no hay aviso (S15, R3-001).
+        expect(screen.queryByText(/Rellenado a partir de/)).not.toBeInTheDocument();
     });
 
     it('si la extracción falla, el deseo se puede crear igual y se explica por qué', async () => {

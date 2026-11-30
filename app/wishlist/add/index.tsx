@@ -99,6 +99,7 @@ export default function WishlistAddPage() {
                     imageUrl: result.draft.imageUrl ?? '',
                     currency: result.draft.currency,
                     links: [link],
+                    read: true,
                 });
                 volverAlFormulario();
                 return;

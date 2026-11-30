@@ -173,11 +173,10 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         formSessionRef.current += 1;
         setFormSession(formSessionRef.current);
         setEditingItem(null);
-        // El aviso «Rellenado a partir de X» sólo se pinta si algo se leyó de verdad: el enlace
-        // escrito a mano no rellena nada.
-        setPrefilledFrom(
-            prefilledDomain(draft.links ?? [], Boolean(draft.title || draft.priceText || draft.imageUrl || draft.currency)),
-        );
+        // El aviso «Rellenado a partir de X» sólo se pinta si la app leyó el enlace (S15, R3-001):
+        // ni el enlace escrito a mano ni el título que trae un compartir son una lectura. Si el
+        // compartir se lee después, la extracción enciende el aviso al llegar.
+        setPrefilledFrom(prefilledDomain(draft.links ?? [], draft.read === true));
         setFormData({
             title: draft.title ?? '',
             links: draft.links ?? [],
@@ -396,12 +395,10 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 // «Sin moneda» llega como cadena vacía y **no** es lo mismo que no haber elegido
                 // nada: `''` significa «lo dejo sin moneda» y se guarda NULL; ausente es el
                 // formulario que nunca tocó el selector, y ahí sí manda el EUR por defecto.
+                // Se guarda haya precio o no (S15, A2): sin precio, la moneda elegida o la que el
+                // deseo ya tenía no se pierde, y aparece en cuanto se añada el precio.
                 currency:
-                    parsedPrice === null
-                        ? null
-                        : formData.currency === ''
-                          ? null
-                          : (toCurrencyCode(formData.currency) ?? 'EUR'),
+                    formData.currency === '' ? null : (toCurrencyCode(formData.currency) ?? 'EUR'),
                 notes: formData.notes,
                 priority: formData.priority || 'medium',
                 excluded_group_ids: formData.excludedGroupIds || []
