@@ -44,7 +44,10 @@ export default function UserWishlistPage() {
     /** El deseo cuya reserva está esperando la confirmación de la hoja «¿Lo regalas tú?». */
     const [confirmandoReserva, setConfirmandoReserva] = useState<GiftItem | null>(null);
     /** La reserva está en vuelo: la hoja no deja pedirla dos veces (seguir en vuelo no la bloquea). */
-    const [reservando, setReservando] = useState(false);
+    // Las reservas en vuelo, **por deseo**: la hoja se puede cerrar con la inserción pendiente
+    // (R3-002), así que puede abrirse la de otro deseo mientras tanto, y ni el resultado tardío del
+    // primero ni su bloqueo pueden tocar la hoja del segundo.
+    const [reservandoIds, setReservandoIds] = useState<ReadonlySet<string>>(() => new Set());
     const [reservationDegraded, setReservationDegraded] = useState(false);
     /** Los grupos de la otra persona que puedes ver: los que tenéis en común (08 · D1). */
     const [personGroups, setPersonGroups] = useState<WishDetailGroup[]>([]);
@@ -213,17 +216,21 @@ export default function UserWishlistPage() {
     /** La reserva, ya confirmada en la hoja. Se pide **una sola vez**: no hay bucle de reintentos. */
     const confirmarReserva = async () => {
         const item = confirmandoReserva;
-        if (!item || !user?.id) return;
+        if (!item || !user?.id || reservandoIds.has(item.id)) return;
 
-        setReservando(true);
+        // Al terminar sólo se cierra la hoja si sigue siendo la de **este** deseo.
+        const cerrarSiEsLaSuya = () =>
+            setConfirmandoReserva((abierta) => (abierta?.id === item.id ? null : abierta));
+
+        setReservandoIds((ids) => new Set(ids).add(item.id));
         try {
             await reserveWishlistItem(item.id, user.id);
             aplicarEstadoReserva(item.id, 'reserved_by_me');
-            setConfirmandoReserva(null);
+            cerrarSiEsLaSuya();
             showToast(RESERVED_TOAST);
         } catch (err) {
             console.error('Error reserving item:', err);
-            setConfirmandoReserva(null);
+            cerrarSiEsLaSuya();
 
             if (err instanceof WishAlreadyReservedError) {
                 // La carrera de dos reservas: la clave primaria de `wishlist_reservations.item_id`
@@ -248,7 +255,11 @@ export default function UserWishlistPage() {
 
             showToast(getWishActionErrorMessage(err, 'No se pudo reservar el regalo'), 'error');
         } finally {
-            setReservando(false);
+            setReservandoIds((ids) => {
+                const siguientes = new Set(ids);
+                siguientes.delete(item.id);
+                return siguientes;
+            });
         }
     };
 
@@ -417,7 +428,7 @@ export default function UserWishlistPage() {
                 // detalle— y el botón de confirmar sigue protegido por `busy`.
                 onClose={() => setConfirmandoReserva(null)}
                 onConfirm={confirmarReserva}
-                busy={reservando}
+                busy={!!confirmandoReserva && reservandoIds.has(confirmandoReserva.id)}
             />
 
             {/* Mobile Info Modal */}
