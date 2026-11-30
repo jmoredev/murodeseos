@@ -306,7 +306,7 @@ async function expectFormFontSizeAtLeast16(page: Page, route: string) {
  * One primary action by accessible name must be ≥ 44×44. The labels are the
  * real Spanish accessibilityLabels verified in the code: the mobile dock tabs
  * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Mis grupos' / 'Mi perfil'), the wish
- * FAB and the wish form save (`WishListTab.tsx`: 'Nuevo deseo' / 'Guardar deseo').
+ * primary action and the wish form save (`WishListTab.tsx`: 'Añadir un deseo' / 'Guardar deseo').
  */
 async function expectPrimaryActionAtLeast44(route: string, label: string, locator: Locator) {
     const count = await locator.count();
@@ -417,7 +417,7 @@ async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?t
             ? page.getByLabel('Opciones de grupo').first() // proves the groups list with its fixture loads
             : route === '/?tab=profile'
                 ? page.getByText('Elige qué quieres cambiar.') // el índice del perfil es visible directamente
-                : page.getByLabel('Nuevo deseo');
+                : page.getByLabel('Añadir un deseo');
     await expect(anchor).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Cargando/i)).not.toBeVisible();
 }
@@ -472,7 +472,7 @@ test.describe('Diseño móvil a 360px', () => {
         for (const label of dockTabs) {
             await expectPrimaryActionAtLeast44('/?tab=wishlist', label, page.getByRole('button', { name: label }));
         }
-        await expectPrimaryActionAtLeast44('/?tab=wishlist', 'Nuevo deseo', page.getByRole('button', { name: 'Nuevo deseo' }));
+        await expectPrimaryActionAtLeast44('/?tab=wishlist', 'Añadir un deseo', page.getByRole('button', { name: 'Añadir un deseo' }));
 
         // The wish form save button only exists while the form is open
         // (client state, nothing is written to the database); each test gets

@@ -61,6 +61,20 @@ vi.mock('expo-router', () => {
     };
 });
 
+// La tarjeta de Mi lista (05) se dobla: las pruebas del formulario solo necesitan poder pulsar
+// una tarjeta para editar, y las del orden, leer el orden en que se pintan los títulos.
+vi.mock('@/components/wishlist/MyWishCard', () => ({
+    MyWishCard: ({ item, onEdit }: { item: any; onEdit?: (item: any) => void }) => (
+        <div data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
+            <span>{item.title}</span>
+            <span>{item.price}</span>
+        </div>
+    ),
+}));
+
+// El esqueleto y la barra lateral se montan de verdad (se prueban en sus propios ficheros): aquí
+// lo único que se comprueba de la barra es que aparece solo en escritorio.
+
 // Mock WishlistCard to simplify testing
 vi.mock('@/components/WishlistCard', () => ({
     WishlistCard: ({ item, onClick, isOwner }: { item: any, onClick: (item: any) => void, isOwner: boolean }) => (
@@ -125,8 +139,8 @@ describe('WishListTab', () => {
     });
 
     it('renders empty state when no items', async () => {
-        // Override mock to return empty list
-        vi.mocked(supabase.from).mockImplementationOnce(() => createMockChain([]));
+        // La lista vacía, y también las demás consultas de la pantalla (los grupos).
+        (supabase.from as any).mockImplementation(() => createMockChain([]));
 
         await act(async () => {
             render(<WishListTab userId={userId} />);
@@ -136,6 +150,12 @@ describe('WishListTab', () => {
             expect(screen.getByText('Tu lista está vacía')).toBeInTheDocument();
             expect(screen.getByTestId('wishlist-empty-icon')).toBeInTheDocument();
         });
+
+        // El vacío del artboard no repite la acción principal: solo hay un «Añadir un deseo».
+        expect(screen.getAllByLabelText('Añadir un deseo')).toHaveLength(1);
+        expect(
+            screen.getByText('Apunta lo primero que te gustaría recibir: así tu familia acertará.'),
+        ).toBeInTheDocument();
     });
 
     it('fetches and displays items', async () => {
@@ -144,24 +164,49 @@ describe('WishListTab', () => {
         });
 
         await waitFor(() => {
-            expect(screen.getByText('Deseos')).toBeInTheDocument();
+            expect(screen.getByText('Mi lista')).toBeInTheDocument();
             expect(screen.getByText('Item 1')).toBeInTheDocument();
             expect(screen.getByText('Item 2')).toBeInTheDocument();
-            expect(screen.getAllByTestId('wishlist-card')).toHaveLength(2);
+            expect(screen.getAllByTestId(/^wishlist-card-/)).toHaveLength(2);
         });
+
+        // La cabecera cuenta los deseos y dice quién los ve.
+        expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+            '2 deseos · aún no estás en ningún grupo',
+        );
     });
 
-    it('el «+» lleva a la pantalla del enlace en vez de abrir el formulario', async () => {
+    it('«Añadir un deseo» lleva a la pantalla del enlace en vez de abrir el formulario', async () => {
         await act(async () => {
             render(<WishListTab userId={userId} />);
         });
 
-        fireEvent.click(screen.getByLabelText('Nuevo deseo'));
+        fireEvent.click(screen.getByLabelText('Añadir un deseo'));
 
         // El formulario no se abre acá: la pantalla del enlace decide **si hay enlace** y qué se
         // pudo leer antes de abrirlo.
         expect(push).toHaveBeenCalledWith('/wishlist/add');
         expect(screen.queryByPlaceholderText('¿Qué deseas?')).not.toBeInTheDocument();
+    });
+
+    it('mientras carga pinta el esqueleto de la lista y no afirma que esté vacía', async () => {
+        // Una consulta que no responde: es el único estado en el que se ve el esqueleto.
+        const pendiente: any = {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            order: vi.fn().mockReturnThis(),
+            then: () => new Promise(() => {}),
+        };
+        (supabase.from as any).mockImplementation((tabla: string) =>
+            tabla === 'wishlist_items' ? pendiente : createMockChain([]),
+        );
+
+        render(<WishListTab userId={userId} />);
+
+        expect(screen.getByTestId('wishlist-loading')).toBeInTheDocument();
+        // Un solo anuncio, y oculto: los bloques son decorativos.
+        expect(screen.getByRole('status')).toHaveTextContent('Cargando tu lista');
+        expect(screen.queryByText('Tu lista está vacía')).not.toBeInTheDocument();
     });
 
     it('adds a new wish successfully', async () => {
@@ -266,11 +311,12 @@ describe('WishListTab', () => {
         });
 
         // Verify ConfirmModal appears
-        expect(screen.getByText('Eliminar deseo')).toBeInTheDocument();
-        expect(screen.getByText(/¿Estás seguro de que quieres eliminar este deseo?/)).toBeInTheDocument();
+        expect(screen.getByText('¿Borrar «Item 1» para siempre?')).toBeInTheDocument();
+        expect(screen.getByText('Se quitará de tu lista y dejarán de verlo tus grupos.')).toBeInTheDocument();
+        expect(screen.getByText('No se puede deshacer.')).toBeInTheDocument();
 
         // Click confirm in modal
-        const confirmBtn = screen.getByRole('button', { name: 'Eliminar' });
+        const confirmBtn = screen.getByRole('button', { name: 'Borrar' });
         await act(async () => {
             fireEvent.click(confirmBtn);
         });
@@ -283,14 +329,30 @@ describe('WishListTab', () => {
         expect(vi.mocked(supabase.from).mock.calls.map(([table]) => table)).not.toContain('notifications');
     });
 
-    it('should sort items by priority', async () => {
-        // Mock items with different priorities
-        vi.mocked(supabase.from).mockImplementation((table: string) => {
+    it('cancelar la confirmación deja el deseo donde estaba', async () => {
+        await act(async () => {
+            render(<WishListTab userId={userId} />);
+        });
+
+        fireEvent.click(screen.getByText('Item 1'));
+        await act(async () => {
+            fireEvent.click(screen.getByLabelText('Eliminar deseo'));
+        });
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+        });
+
+        expect(screen.getByText('Item 1')).toBeInTheDocument();
+    });
+
+    it('ordena por «Más ilusión» y deja cambiar el orden', async () => {
+        (supabase.from as any).mockImplementation((table: string) => {
             if (table === 'wishlist_items') {
                 return createMockChain([
-                    { id: '1', title: 'A_Low', priority: 'low' },
-                    { id: '2', title: 'B_High', priority: 'high' },
-                    { id: '3', title: 'C_Medium', priority: 'medium' }
+                    { id: '1', title: 'A', priority: 'low', price_numeric: 12, created_at: '2026-11-03T10:00:00Z' },
+                    { id: '2', title: 'B', priority: 'high', price_numeric: 30, created_at: '2026-11-01T10:00:00Z' },
+                    { id: '3', title: 'C', priority: 'medium', price_numeric: 5, created_at: '2026-11-02T10:00:00Z' },
                 ]);
             }
             return createMockChain([]);
@@ -300,25 +362,59 @@ describe('WishListTab', () => {
             render(<WishListTab userId={userId} />);
         });
 
-        // Initial render (by name A, B, C)
-        const items = screen.getAllByTestId('wishlist-card');
-        expect(items[0]).toHaveTextContent('A_Low');
-        expect(items[1]).toHaveTextContent('B_High');
-        expect(items[2]).toHaveTextContent('C_Medium');
+        const orden = () =>
+            screen
+                .getAllByTestId(/^wishlist-card-/)
+                .map((tarjeta) => (tarjeta.textContent ?? '').replace(/\d+/g, ''));
 
-        // Click sort by priority
-        const sortBtn = screen.getByLabelText('Ordenar por prioridad');
+        // Por defecto, «Más ilusión»: Alta > Media > Baja.
+        await waitFor(() => expect(orden()).toEqual(['B', 'C', 'A']));
+        expect(screen.getByTestId('wishlist-sort')).toHaveAttribute(
+            'aria-label',
+            'Ordenar los deseos: Ordenar: Más ilusión primero',
+        );
+
+        fireEvent.click(screen.getByTestId('wishlist-sort'));
+        fireEvent.click(screen.getByTestId('wishlist-sort-option-recientes'));
+
+        // Lo último creado, primero.
+        await waitFor(() => expect(orden()).toEqual(['A', 'C', 'B']));
+
+        fireEvent.click(screen.getByTestId('wishlist-sort'));
+        fireEvent.click(screen.getByTestId('wishlist-sort-option-precio'));
+
+        // De menor a mayor precio: 5, 12 y 30.
+        await waitFor(() => expect(orden()).toEqual(['C', 'A', 'B']));
+    });
+
+    it('en escritorio monta la barra lateral «Quién ve tu lista»', async () => {
         await act(async () => {
-            fireEvent.click(sortBtn);
+            render(<WishListTab userId={userId} />);
         });
 
-        // Expect High > Medium > Low
-        await waitFor(() => {
-            const sortedItems = screen.getAllByTestId('wishlist-card');
-            expect(sortedItems[0]).toHaveTextContent('B_High');
-            expect(sortedItems[1]).toHaveTextContent('C_Medium');
-            expect(sortedItems[2]).toHaveTextContent('A_Low');
-        });
+        // jsdom mide 1024 px de ancho: la pantalla está en su forma de escritorio.
+        expect(screen.getByTestId('wishlist-sidebar')).toBeInTheDocument();
+        expect(screen.getByText('Quién ve tu lista')).toBeInTheDocument();
+        expect(screen.getByText('Tus tallas y gustos')).toBeInTheDocument();
+    });
+
+    it('en móvil no monta la barra lateral', async () => {
+        const descriptor = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+        Object.defineProperty(window, 'innerWidth', { value: 400, configurable: true, writable: true });
+
+        try {
+            await act(async () => {
+                render(<WishListTab userId={userId} />);
+            });
+
+            expect(screen.queryByTestId('wishlist-sidebar')).not.toBeInTheDocument();
+            // Y la pista del enlace, que en escritorio no se pinta.
+            expect(
+                screen.getByText('Pega el enlace de la tienda o escríbelo tú'),
+            ).toBeInTheDocument();
+        } finally {
+            if (descriptor) Object.defineProperty(window, 'innerWidth', descriptor);
+        }
     });
 
     describe('la moneda del precio (T7)', () => {

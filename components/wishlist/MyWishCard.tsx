@@ -1,0 +1,156 @@
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { AppIcon } from '@/components/ui/AppIcon';
+import { FilledHeart } from '@/components/wishlist/FilledHeart';
+import type { GiftItem } from '@/components/WishlistCard';
+import { formatPrice } from '@/lib/format-price';
+import { openWishLink } from '@/lib/wish-link-utils';
+import { priorityHearts, priorityWords, storeLinkLabel } from '@/lib/wishlist/my-list';
+
+/**
+ * La tarjeta de un deseo **propio** en «Mi lista» (artboard 05 · `.wish`).
+ *
+ * Es otra pieza que `WishlistCard` a propósito: aquella es la tarjeta de los deseos de **otros**
+ * (reservar, reservado, no disponible) y la usan el detalle y las listas de grupo, que se
+ * rediseñan en sus tramos. Esta no reserva nada y no insinúa quién ha reservado qué: la sorpresa
+ * se protege no pintando ningún hueco para ello.
+ *
+ * - Banda de arriba: siempre un icono (la foto del producto sólo se ve en el detalle y en el
+ *   formulario, S14) y el precio a la derecha. El nombre de la categoría irá debajo del precio cuando exista (T9); hoy no hay nada
+ *   que pintar ahí.
+ * - Título y, a su lado, el botón redondo de la tienda (48 px) que abre el primer enlace.
+ * - La ilusión con corazones y palabras: el color nunca es el único portador del dato.
+ * - La nota, en su bloque, recortada a tres líneas.
+ * - El ojo, sólo cuando el deseo no lo ven todos tus grupos.
+ * - «Editar» y «Ya lo tengo».
+ */
+export interface MyWishCardProps {
+    item: GiftItem;
+    /** La línea del ojo ya calculada (`visibilityLine`); `null` = lo ven todos. */
+    visibility?: string | null;
+    /** Sin `onEdit` ni `onAlreadyHave` la tarjeta es de sólo lectura (datos del tour). */
+    onEdit?: (item: GiftItem) => void;
+    onAlreadyHave?: (item: GiftItem) => void;
+    /** El enlace no se pudo abrir: la pantalla lo cuenta con su aviso. */
+    onLinkError?: (message: string) => void;
+}
+
+function Corazones({ llenos }: { llenos: number }) {
+    return (
+        <View className="flex-row gap-px" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {/* Llenos dibujados (Feather sólo trae el contorno) y vacíos con el contorno gris del
+                artboard (`.hearts .off`). */}
+            {[1, 2, 3].map((n) =>
+                n <= llenos ? (
+                    <FilledHeart key={n} size={17} testID="wish-heart-filled" />
+                ) : (
+                    <AppIcon key={n} name="heart" size={17} className="text-muted" testID="wish-heart-empty" />
+                ),
+            )}
+        </View>
+    );
+}
+
+export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onLinkError }: MyWishCardProps) {
+    const priceText = formatPrice(item.price, item.currency);
+    const enlace = item.links[0];
+    const soloLectura = !onEdit && !onAlreadyHave;
+
+    const abrirTienda = async () => {
+        if (!enlace) return;
+        const result = await openWishLink(enlace);
+        if (!result.ok) onLinkError?.(result.message);
+    };
+
+    return (
+        <View
+            testID={`wishlist-card-${item.id}`}
+            className="h-full rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-ambient"
+        >
+            <View className="h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] bg-primary-soft px-3">
+                {/* La foto del producto no se pinta al listar (S14): aquí va siempre el icono, el de
+                    su categoría cuando llegue T9. La foto se ve en el detalle y en el formulario. */}
+                <View testID={`wish-card-icon-${item.id}`}>
+                    <AppIcon name="gift" size={36} className="text-primary-dark" />
+                </View>
+                <View className="min-w-0 shrink items-end">
+                    <Text
+                        testID={`wish-price-${item.id}`}
+                        numberOfLines={1}
+                        className={
+                            priceText
+                                ? 'text-[18px] font-display-extrabold tracking-tight text-ink'
+                                : 'text-[17px] font-sans-bold text-ink-2'
+                        }
+                    >
+                        {priceText ?? 'Sin precio'}
+                    </Text>
+                </View>
+            </View>
+
+            <View className="mt-2 flex-row items-start gap-2">
+                <Text className="min-w-0 flex-1 pt-[3px] text-[18px] font-display-extrabold leading-[1.24] text-ink">
+                    {item.title}
+                </Text>
+                {enlace ? (
+                    <Pressable
+                        testID={`wish-link-${item.id}`}
+                        onPress={abrirTienda}
+                        accessibilityRole="link"
+                        accessibilityLabel={storeLinkLabel(enlace, item.title)}
+                        className="-mb-1.5 -mr-1.5 -mt-1 h-12 w-12 shrink-0 items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface-container-lowest active:bg-primary-soft"
+                    >
+                        <AppIcon name="link" size={20} className="text-primary-dark" />
+                    </Pressable>
+                ) : null}
+            </View>
+
+            <View className="mt-1.5 flex-row items-center gap-[7px]">
+                <Corazones llenos={priorityHearts(item.priority)} />
+                <Text testID={`wish-priority-${item.id}`} className="text-[17px] font-sans text-ink-2">
+                    {priorityWords(item.priority)}
+                </Text>
+            </View>
+
+            {item.notes ? (
+                <View className="mt-2 rounded-xl border-l-[3px] border-border-strong bg-surface px-3 py-2">
+                    <Text numberOfLines={3} className="text-[17px] leading-[1.4] text-ink-2 font-sans">
+                        <Text className="font-display-extrabold text-ink">Nota </Text>
+                        {item.notes}
+                    </Text>
+                </View>
+            ) : null}
+
+            {visibility ? (
+                <View testID={`wish-visibility-${item.id}`} className="mt-1.5 flex-row items-start gap-1.5">
+                    <AppIcon name="eye" size={18} className="mt-0.5 text-ink-2" />
+                    <Text className="min-w-0 flex-1 text-[17px] leading-[1.3] text-ink-2 font-sans">{visibility}</Text>
+                </View>
+            ) : null}
+
+            {soloLectura ? null : (
+                <View className="mt-2 flex-row gap-2">
+                    <Pressable
+                        testID="wish-edit"
+                        onPress={() => onEdit?.(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Editar: ${item.title}`}
+                        className="min-h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-full border-2 border-border-strong bg-surface-container-lowest px-2 py-2.5 active:bg-hover-control"
+                    >
+                        <Text className="text-[17px] font-sans-bold text-ink">Editar</Text>
+                    </Pressable>
+                    <Pressable
+                        testID="wish-already-have"
+                        onPress={() => onAlreadyHave?.(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ya lo tengo: ${item.title}`}
+                        className="min-h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-full border-2 border-primary-line-strong bg-primary-soft px-2 py-2.5 active:bg-active-soft"
+                    >
+                        <AppIcon name="check" size={20} className="text-primary-dark" />
+                        <Text className="text-[17px] font-sans-bold text-primary-dark">Ya lo tengo</Text>
+                    </Pressable>
+                </View>
+            )}
+        </View>
+    );
+}

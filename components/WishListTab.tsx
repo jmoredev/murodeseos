@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef, useTransition, useCallback } from 'react'
-import { View, Text, Pressable, TextInput, Modal, ActivityIndicator, ScrollView, Platform, Image, KeyboardAvoidingView, BackHandler } from 'react-native'
+import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { View, Text, Pressable, TextInput, Modal, ScrollView, Platform, Image, KeyboardAvoidingView, BackHandler } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useRouter, useFocusEffect } from 'expo-router'
 import { supabase } from '@/lib/supabase'
@@ -14,14 +14,25 @@ import { requestProductDraft } from '@/lib/extract-product-client'
 import { useKeyboardInset } from '@/lib/use-keyboard-inset'
 import { useIsDesktop } from '@/lib/use-is-desktop'
 import { useBackToClose } from '@/lib/use-back-to-close'
-import { WishlistCard, GiftItem, Priority } from './WishlistCard'
+import type { GiftItem, Priority } from './WishlistCard'
 import { AppIcon, type AppIconName } from '@/components/ui/AppIcon'
 import { notifyWishAdded } from '@/lib/notification-utils'
 import { ConfirmModal } from './ConfirmModal'
 import { useTourTarget } from '@/components/tour/TourTargetProvider'
 import { useToast } from './Toast'
-import { comparePriceValues, filterPriceInputText, formatPrice, parsePriceInput, toCurrencyCode, toPriceNumber } from '@/lib/format-price'
+import { filterPriceInputText, formatPrice, parsePriceInput, toCurrencyCode, toPriceNumber } from '@/lib/format-price'
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
+import { ProfileSelect } from '@/components/profile/ProfileSelect'
+import { MyWishCard } from '@/components/wishlist/MyWishCard'
+import { MyListSkeleton } from '@/components/wishlist/MyListSkeleton'
+import { MyListSidebar } from '@/components/wishlist/MyListSidebar'
+import {
+    MY_LIST_SORT_OPTIONS,
+    myListSubtitle,
+    sortMyWishes,
+    visibilityLine,
+    type MyListSort,
+} from '@/lib/wishlist/my-list'
 
 /**
  * Las monedas que ofrece el formulario. La última **borra** la moneda: el precio se pinta como
@@ -97,7 +108,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [editingItem, setEditingItem] = useState<GiftItem | null>(null);
     const [isSaving, setIsSaving] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
-    const [sortBy, setSortBy] = useState<'name' | 'price' | 'priority'>('name');
+    const [sortBy, setSortBy] = useState<MyListSort>('ilusion');
     const [userGroups, setUserGroups] = useState<{ id: string; name: string; icon: string }[]>([]);
     const isDesktop = useIsDesktop();
     const router = useRouter();
@@ -115,7 +126,6 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [priceError, setPriceError] = useState<string | null>(null);
     const { showToast, ToastComponent } = useToast();
     const [itemToDelete, setItemToDelete] = useState<GiftItem | null>(null);
-    const [isPending, startTransition] = useTransition();
     const webImageInputRef = useRef<HTMLInputElement | null>(null);
     // La **sesión del formulario**: sube cada vez que se abre uno. Sirve para saber a qué
     // formulario pertenece una respuesta que llega tarde —la extracción de un compartir puede
@@ -186,7 +196,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     currency: toCurrencyCode(item.currency),
                     notes: item.notes,
                     priority: item.priority as Priority,
-                    excludedGroupIds: item.excluded_group_ids || []
+                    excludedGroupIds: item.excluded_group_ids || [],
+                    // La fecha de alta la usa el orden «Más recientes» de Mi lista.
+                    createdAt: item.created_at ?? undefined,
                 }));
 
                 setItems(mappedItems);
@@ -323,21 +335,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [userId]));
 
-    const sortedItems = [...items].sort((a, b) => {
-        if (sortBy === 'name') {
-            return a.title.localeCompare(b.title);
-        } else if (sortBy === 'price') {
-            // El precio ya es un número: `comparePriceValues` manda los ausentes al
-            // final y es un **orden total** —nunca devuelve `NaN`, tampoco con dos
-            // precios ausentes—.
-            return comparePriceValues(a.price, b.price);
-        } else {
-            const priorityValues = { high: 3, medium: 2, low: 1 };
-            const priorityA = priorityValues[a.priority || 'medium'] || 2;
-            const priorityB = priorityValues[b.priority || 'medium'] || 2;
-            return priorityB - priorityA;
-        }
-    });
+    // El orden de la lista vive en `lib/wishlist/my-list.ts`: la pantalla no reimplementa el
+    // contrato («Más ilusión» por defecto, y cada orden desempata por título).
+    const sortedItems = sortMyWishes(items, sortBy);
 
     const openForm = (item?: GiftItem) => {
         // Un deseo nuevo arranca igual que uno que llega compartido, solo que sin borrador.
@@ -478,7 +478,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     price: toPriceNumber(data.price_numeric),
                     currency: toCurrencyCode(data.currency),
                     notes: data.notes,
-                    priority: data.priority as Priority
+                    priority: data.priority as Priority,
+                    createdAt: data.created_at ?? undefined,
                 };
                 setItems([newItem, ...items]);
                 notifyWishAdded(userId, data.id, formData.excludedGroupIds || []);
@@ -515,144 +516,191 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         }
     };
 
-    // «Cargando deseos…» es un estado de la **lista**. Con un compartir recién abierto el
-    // usuario está mirando el formulario, y taparlo con el cargando lo dejaría sin ver lo que
-    // acaba de compartir; fuera de ese caso la puerta no cambia. Con datos de demostración tampoco
-    // hay cargando: no hay ninguna consulta a la que esperar.
+    // El esqueleto es un estado de la **lista** (S13: «el esqueleto de T2a se conecta en la carga
+    // de la lista»), con la forma de la cabecera y las tarjetas. Con un compartir recién abierto el
+    // usuario está mirando el formulario, y taparlo con la carga lo dejaría sin ver lo que acaba de
+    // compartir; fuera de ese caso la puerta no cambia. Con datos de demostración tampoco hay
+    // carga: no hay ninguna consulta a la que esperar.
     if (loading && !isFormOpen && !demoWishes) {
-        return (
-            <View className="flex-1 items-center justify-center p-20">
-                <ActivityIndicator size="large" color="#B93D12" />
-                <Text className="mt-4 text-on-surface/70 font-sans-medium">Cargando deseos...</Text>
-            </View>
-        );
+        return <MyListSkeleton isDesktop={isDesktop} />;
     }
 
-    return (
-        <View className="flex-1 w-full max-w-full self-stretch p-4 pb-20">
-            <View className="flex-row justify-between items-end mb-8 px-2">
-                <View>
-                    <Text className="text-3xl font-display text-on-background tracking-tight">Deseos</Text>
-                    <Text className="text-on-surface/70 font-sans-bold uppercase text-xs tracking-widest mt-2">¿Qué te gustaría recibir?</Text>
-                </View>
-                {/* `PrimaryButton` no reenvía `ref`, así que el objetivo se registra en un `View`
-                    envolvente: mide exactamente la misma caja (el botón es `w-12 h-12`) y no cambia
-                    ninguna clase. */}
-                <View {...objetivoAgregar}>
-                    <PrimaryButton
-                        // El «+» no abre el formulario: va a la pantalla del enlace, que decide si
-                        // hay enlace (y lo lee) o si el deseo se escribe a mano.
-                        onPress={() => router.push('/wishlist/add' as any)}
-                        accessibilityLabel="Nuevo deseo"
-                        variant="icon"
-                        className="w-12 h-12 rounded-2xl"
-                        textClassName="text-on-primary font-sans-bold text-2xl leading-none"
-                    >
-                        +
-                    </PrimaryButton>
-                </View>
+    /** «Mi lista» y su subtítulo: cuántos deseos hay y qué grupos los ven (05). */
+    const cabecera = (
+        <>
+            <Text
+                accessibilityRole="header"
+                className="text-[29px] font-display-extrabold leading-[1.14] tracking-[-0.02em] text-ink"
+            >
+                Mi lista
+            </Text>
+            <Text testID="wishlist-subtitle" className="mt-1 text-[17px] leading-[1.3] text-ink-2">
+                {myListSubtitle(demoWishes ? demoWishes.length : items.length, userGroups)}
+            </Text>
+        </>
+    );
+
+    // La acción principal de la pestaña, en las dos formas del artboard: ancho completo debajo del
+    // título en móvil, a la derecha del título en escritorio. Sigue llevando a la pantalla del
+    // enlace (`/wishlist/add`), que decide si hay enlace y lo lee.
+    const botonAgregar = (
+        <PrimaryButton
+            onPress={() => router.push('/wishlist/add' as any)}
+            accessibilityLabel="Añadir un deseo"
+            testID="wishlist-add"
+            className={isDesktop ? 'w-[228px]' : 'rounded-full'}
+            textClassName="text-on-primary font-sans-bold text-[17px]"
+        >
+            <View className="flex-row items-center justify-center gap-2">
+                <AppIcon
+                    name="plus"
+                    size={20}
+                    className="text-on-primary"
+                    accessibilityElementsHidden
+                    importantForAccessibility="no"
+                />
+                <Text className="text-[17px] font-sans-bold text-on-primary">Añadir un deseo</Text>
             </View>
+        </PrimaryButton>
+    );
 
-            {items.length > 0 ? (
-                <View
-                    className="mb-8 px-2"
-                    style={{
-                        flexDirection: 'row',
-                        width: '100%',
-                        maxWidth: '100%',
-                        gap: 6,
-                        opacity: isPending ? 0.7 : 1,
-                    }}
-                >
-                    {(['name', 'price', 'priority'] as const).map((type) => (
-                        <Pressable
-                            key={type}
-                            onPress={() => {
-                                startTransition(() => {
-                                    setSortBy(type as any);
-                                });
-                            }}
-                            accessibilityLabel={type === 'name' ? 'Ordenar por nombre' : type === 'price' ? 'Ordenar por precio' : 'Ordenar por prioridad'}
-                            style={{ flex: 1, minWidth: 0 }}
-                            className={`px-2 py-2.5 rounded-full items-center justify-center ${sortBy === type ? 'bg-primary shadow-ambient' : 'bg-surface-container-low'}`}
-                        >
-                            <Text
-                                className={`text-center font-sans-bold uppercase ${isDesktop ? 'text-xs tracking-wider' : 'text-xs tracking-wide'} ${sortBy === type ? 'text-on-primary' : 'text-on-surface/70'}`}
-                                numberOfLines={1}
-                            >
-                                {isDesktop
-                                    ? type === 'name'
-                                        ? 'Por Nombre'
-                                        : type === 'price'
-                                          ? 'Por Precio'
-                                          : 'Por Prioridad'
-                                    : type === 'name'
-                                      ? 'Nombre'
-                                      : type === 'price'
-                                        ? 'Precio'
-                                        : 'Prioridad'}
-                            </Text>
-                        </Pressable>
-                    ))}
-                </View>
-            ) : null}
-
-            <View className="w-full" {...objetivoLista}>
-                {demoWishes ? (
-                    /* Datos de demostración del tour (S4, D1). Se pintan con la tarjeta de siempre y
-                       no se tocan: sin `onClick` la tarjeta no abre el formulario, y sin ser
-                       propietario no renderiza «Ya lo tengo» ni «Reservar», que son los dos únicos
-                       controles que escribirían. `pointerEvents` cierra lo que la tarjeta sí trae
-                       por dentro (el toque para abrir el detalle). */
-                    <View
-                        testID="tour-demo-wishes"
-                        style={{ pointerEvents: 'none' }}
-                        className={`grid auto-rows-fr gap-4 ${isDesktop ? 'grid-cols-3' : 'grid-cols-2'}`}
-                    >
-                        {demoWishes.map(item => (
-                            <WishlistCard key={item.id} item={item} isOwner={false} />
-                        ))}
-                    </View>
-                ) : sortedItems.length > 0 ? (
-                    <View className={`grid auto-rows-fr gap-4 ${isDesktop ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                        {/* Rejilla con **filas iguales** (`auto-rows-fr`: `grid-auto-rows`
-                            `1fr`): todas las filas miden lo que la tarjeta más alta, así que las
-                            tarjetas quedan a la misma altura aunque unas tengan descripción y
-                            otras no, y aunque el título ocupe más o menos líneas. Con
-                            `flex-wrap` eso no se puede: en flex cada **línea** mide lo suyo, y
-                            de ahí venía el desorden. Las guías pasan de márgenes negativos a
-                            `gap-4`, que es la forma de una rejilla.
-
-                            (Este comentario va **dentro** del `View` a propósito: un comentario
-                            JSX solo vale como hijo de un elemento, no en las ramas de un
-                            ternario `? ( … ) : ( … )`, donde solo cabe un elemento. Y ojo con
-                            la secuencia de cierre dentro de un comentario: la cierra antes de
-                            tiempo. Me pasó aquí mismo, escribiéndola.) */}
-                        {sortedItems.map(item => (
-                            <WishlistCard
-                                key={item.id}
-                                item={item}
-                                onClick={openForm}
-                                isOwner={true}
-                                onDelete={(i) => setItemToDelete(i)}
-                            />
-                        ))}
-                    </View>
-                ) : loading ? (
-                    // La lista todavía no llegó y el formulario ya está abierto (un compartir):
-                    // decir «Tu lista está vacía» sería afirmar algo que no se sabe.
-                    <View className="items-center justify-center py-20">
-                        <ActivityIndicator size="large" color="#B93D12" />
-                    </View>
-                ) : (
-                    <View className="items-center justify-center py-20 text-center">
-                        <View className="w-24 h-24 bg-surface-container-low rounded-full items-center justify-center mb-6">
-                            <AppIcon name="gift" size={40} className="text-on-surface/70" testID="wishlist-empty-icon" />
+    return (
+        <View className="flex-1 w-full max-w-full self-stretch">
+            <View
+                className={
+                    isDesktop
+                        ? 'w-full flex-row items-start gap-6 px-4 pb-20 pt-4'
+                        : 'w-full px-4 pb-20 pt-1'
+                }
+            >
+                <View className="min-w-0 flex-1">
+                    {isDesktop ? (
+                        <View className="flex-row items-start justify-between gap-6">
+                            <View className="min-w-0 flex-1">{cabecera}</View>
+                            {/* `PrimaryButton` no reenvía `ref`, así que el objetivo del tour se
+                                registra en un `View` envolvente: mide la misma caja que el botón. */}
+                            <View {...objetivoAgregar} className="shrink-0 pt-0.5">
+                                {botonAgregar}
+                            </View>
                         </View>
-                        <Text className="text-2xl font-display text-on-background mb-2">Tu lista está vacía</Text>
-                        <Text className="text-on-surface/70 font-sans-medium">Añade cosas que te ilusionen.</Text>
+                    ) : (
+                        <View>
+                            {cabecera}
+                            <View {...objetivoAgregar} className="mt-2.5">
+                                {botonAgregar}
+                            </View>
+                            <Text className="mt-1 text-[16px] leading-[1.3] text-ink-2">
+                                Pega el enlace de la tienda o escríbelo tú
+                            </Text>
+                        </View>
+                    )}
+
+                    {/* El aviso de sorpresa: lo que la lista **no** va a enseñar nunca. */}
+                    <View className="mt-2.5 flex-row items-start gap-[9px] rounded-[14px] bg-accent-soft px-3 py-2">
+                        <AppIcon
+                            name="info"
+                            size={20}
+                            className="mt-0.5 text-accent"
+                            accessibilityElementsHidden
+                            importantForAccessibility="no"
+                        />
+                        <Text className="min-w-0 flex-1 text-[17px] leading-[1.32] text-accent-ink">
+                            Tus regalos son sorpresa: no verás quién ha reservado qué.
+                        </Text>
                     </View>
-                )}
+
+                    {items.length > 0 ? (
+                        <View className={isDesktop ? 'mt-3.5 w-[330px]' : 'mt-2.5'}>
+                            <ProfileSelect
+                                label="Ordenar los deseos"
+                                hideLabel
+                                value={sortBy}
+                                options={MY_LIST_SORT_OPTIONS}
+                                onChange={(value) => setSortBy(value as MyListSort)}
+                                testID="wishlist-sort"
+                            />
+                        </View>
+                    ) : null}
+
+                    <View className={isDesktop ? 'mt-3.5' : 'mt-2.5'} {...objetivoLista}>
+                        {demoWishes ? (
+                            /* Datos de demostración del tour (S4, D1). La tarjeta propia se pinta
+                               **sin manejadores**, así que es de sólo lectura: no hay «Editar» ni
+                               «Ya lo tengo», que son los dos controles que escribirían, y
+                               `pointerEvents` cierra lo que queda por dentro (el botón de la
+                               tienda). */
+                            <View
+                                testID="tour-demo-wishes"
+                                style={{ pointerEvents: 'none' }}
+                                className={isDesktop ? 'grid auto-rows-fr grid-cols-1 gap-3.5' : 'grid gap-3'}
+                            >
+                                {demoWishes.map(item => (
+                                    <MyWishCard key={item.id} item={item} />
+                                ))}
+                            </View>
+                        ) : sortedItems.length > 0 ? (
+                            /* Una columna en móvil (la tarjeta mide lo que su contenido) y dos en
+                               escritorio, con **filas iguales** (`auto-rows-fr`): las tarjetas de
+                               una misma fila quedan a la misma altura aunque unas tengan nota y
+                               otras no. */
+                            <View
+                                className={
+                                    isDesktop ? 'grid auto-rows-fr grid-cols-2 gap-3.5' : 'grid gap-3'
+                                }
+                            >
+                                {sortedItems.map(item => (
+                                    <MyWishCard
+                                        key={item.id}
+                                        item={item}
+                                        visibility={visibilityLine(item.excludedGroupIds, userGroups)}
+                                        onEdit={openForm}
+                                        onAlreadyHave={setItemToDelete}
+                                        onLinkError={(message) => showToast(message, 'error')}
+                                    />
+                                ))}
+                            </View>
+                        ) : loading ? (
+                            // La lista todavía no llegó y el formulario ya está abierto (un
+                            // compartir): decir «Tu lista está vacía» sería afirmar algo que no se
+                            // sabe.
+                            <MyListSkeleton isDesktop={isDesktop} />
+                        ) : (
+                            /* El vacío del artboard: la tarjeta con su tile, el título y la pista.
+                               **Sin** un segundo botón de añadir: la acción principal de la lista
+                               es la de la cabecera. */
+                            <View
+                                testID="wishlist-empty"
+                                className="rounded-[22px] border border-border-strong bg-surface-container-lowest p-4 shadow-sh-1"
+                            >
+                                <View className="flex-row items-center gap-3">
+                                    <View className="h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-primary-soft">
+                                        <AppIcon
+                                            name="gift"
+                                            size={28}
+                                            className="text-primary-dark"
+                                            testID="wishlist-empty-icon"
+                                        />
+                                    </View>
+                                    <Text
+                                        accessibilityRole="header"
+                                        className="min-w-0 flex-1 text-[21px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink"
+                                    >
+                                        Tu lista está vacía
+                                    </Text>
+                                </View>
+                                <Text className="mt-2.5 text-[17px] leading-[1.4] text-ink-2">
+                                    Apunta lo primero que te gustaría recibir: así tu familia acertará.
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+                </View>
+
+                {/* La barra lateral es de escritorio y de la cuenta: con los datos del tour no se
+                    pinta, porque preguntaría por un perfil que no existe (S4, D1). */}
+                {isDesktop && !demoWishes ? (
+                    <MyListSidebar userId={userId} groups={userGroups} />
+                ) : null}
             </View>
 
             {/* Form Modal */}
@@ -973,9 +1021,14 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 isOpen={!!itemToDelete}
                 onClose={() => setItemToDelete(null)}
                 onConfirm={executeDelete}
-                title="Eliminar deseo"
-                message={`¿Estás seguro de que quieres eliminar este deseo?`}
-                confirmText="Eliminar"
+                title={
+                    itemToDelete
+                        ? `¿Borrar «${itemToDelete.title}» para siempre?`
+                        : '¿Borrar este deseo para siempre?'
+                }
+                message="Se quitará de tu lista y dejarán de verlo tus grupos."
+                note="No se puede deshacer."
+                confirmText="Borrar"
                 isDestructive={true}
             />
 

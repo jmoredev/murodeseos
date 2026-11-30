@@ -5,8 +5,8 @@ Lleva a la app el diseño cerrado en `design/rediseno-muro/` (ficha de diseño:
 integración `feat/rediseno`; al final, un único merge a `main` y un tag.
 
 **Rama de integración:** `feat/rediseno` (sale de `design/rediseno-muro`) · **Estado:** abierta; T1 integrado
-(`bc75133`, #100), T2a (`907a048`, #101) y T2b (`1ece1b2`, #102) integrados; T3 en
-`feat/rediseno-03-perfil`.
+(`bc75133`, #100), T2a (`907a048`, #101), T2b (`1ece1b2`, #102) y T3 (`11e9bc4`, #103) integrados;
+T4a en `feat/rediseno-04-lista`.
 
 ## Specs
 
@@ -58,6 +58,32 @@ sigue pasando por `lib/sign-out`; el santo se guarda con año fijo 2000 (bisiest
 y solo se muestra día y mes; «Ver el tour otra vez» relanza el tour sin borrar el registro de que ya
 se hizo; sin migraciones; el esqueleto de T2a se conecta en la carga del perfil.
 
+S12 — Alcance de T4 (decisiones del propietario, L13): «Ya lo tengo» «Igual que hoy: borrar con
+confirmación (Recomendado)»; visibilidad «Radios del artboard en todas las plataformas (Recomendado)»;
+entrega «Dos PRs: T4a tarjeta+lista y T4b formulario (Recomendado)». La foto la decide S14 (L15), que
+sustituye a «Quitarla del formulario (Recomendado)» (L13).
+
+S13 — Límites técnicos de T4 (L13): sin migraciones; Recibidos, segmentado Pendientes/Recibidos,
+«Deshacer», «Volver a pedirlo» y el selector de categoría son T9; la banda de categoría de la tarjeta
+muestra siempre un icono genérico, nunca la foto (S14; T9 añade la categoría);
+«Ya lo tengo» confirma con «¿Borrar «X» para siempre?»; orden «Más ilusión» (por defecto), «Más
+recientes», «Precio»; ilusión en palabras «Un detalle / Me gustaría / Me hace mucha ilusión» sobre
+`priority`; escritorio en dos columnas con barra «Quién ve tu lista» y «Tus tallas y gustos»; el
+esqueleto de T2a se conecta en la carga de la lista; la visibilidad se sigue guardando en
+`excluded_group_ids` (un grupo nuevo ve el deseo salvo exclusión); varios enlaces sobre `links`, como
+máximo 5 y sin repetidos; `/wishlist/add` sigue siendo la ruta del alta; la columna y el almacenamiento de
+imágenes no se tocan; ids del tour y `?tab=wishlist` siguen funcionando (S7).
+
+S14 — Fotos de producto (propietario, L15, verbatim): «Una nueva moficación que quiero incluir es que se
+sigan permitiendo imágenes de los productos (tanto adjuntarlas mediante enlace como desde la galería y que
+se sigan extrayendo dell screping) pero que no aparezcan a la hora de listar el producto, ahí seguimos
+usando el icono por categoría, sino que se muestre dentro en el detalle del producto». Límites técnicos:
+el formulario (T4b) vuelve a ofrecer la foto por URL y desde la galería (web: selector de archivos) sobre
+`image_url` y el almacenamiento `wishlist-images` de siempre, con vista previa, «Cambiar» y «Quitar»;
+la extracción del enlace sigue rellenando la foto; la tarjeta de Mi lista (T4a) no la pinta; el detalle
+(`WishDetailModal`, T5) la sigue mostrando; las tarjetas de listas ajenas (`WishlistCard`) dejan de
+pintarla cuando se rediseñen en T6/T7.
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -72,13 +98,20 @@ se hizo; sin migraciones; el esqueleto de T2a se conecta en la carga del perfil.
   correo enviado, límite de enlaces, nueva contraseña con un campo y «Mostrar», contraseña cambiada,
   enlace caducado. S4, S7, S8, S9 · worker · rama `feat/rediseno-02b-acceso` · commits `c48e25a`,
   `d19e7fb`, `bdac48b`, `d2bc57a` · PR #102, squash `1ece1b2`
-- [ ] T3a — Perfil índice (10 P3, hoja de avatar, confirmar cerrar sesión, filas Novedades y tour,
+- [x] T3a — Perfil índice (10 P3, hoja de avatar, confirmar cerrar sesión, filas Novedades y tour,
   escritorio en dos columnas, esqueleto). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` ·
-  commit —
-- [ ] T3b — Apartados «Tus datos y fechas» y «Tallas y gustos» (10 P1, P2, nombre no válido, fallo al
-  guardar, guardado). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` · commit —
-- [ ] T4 — Mi lista y formulario de deseo (05, 06; varios enlaces, «¿Quién puede verlo?»). S4, S7 · — ·
-  commit —
+  commits `18ee007`, `e0e6223`, `2889e32`, `603cb36` · PR #103, squash `11e9bc4`
+- [x] T3b — Apartados «Tus datos y fechas» y «Tallas y gustos» (10 P1, P2, nombre no válido, fallo al
+  guardar, guardado). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` · commit `2bfc10c` ·
+  PR #103, squash `11e9bc4`
+- [ ] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
+  orden, tarjeta nueva, «Ya lo tengo» con confirmación, barra lateral, esqueleto). S4, S7, S12, S13 ·
+  inline + worker (respaldo de contexto) · rama `feat/rediseno-04-lista` · commits `9c4de64`, S14 (tarjeta
+  sin foto) en el commit siguiente
+- [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
+  enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
+  worker · rama
+  `feat/rediseno-04b-formulario` (desde T4a) · commit —
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -155,3 +188,53 @@ pasa de formulario largo a índice + dos apartados; sin migración (las columnas
 Respuestas (ask_user_question): tallas «Lista corta + «Otra…» para lo que no esté (Recomendado)»;
 fechas «Cumpleaños con año; santo solo día y mes (Recomendado)»; filas nuevas ««Novedades» para
 abrirlas a mano», ««Ver el tour otra vez»»; entrega «Un PR con dos commits (Recomendado)».
+
+L11 — 2026-11-28/29, T3: commits `18ee007` (índice), `2bfc10c` (apartados), `e0e6223` (avisos: no
+anunciar un guardado que no ocurrió, conservar el correo, volver al índice), `2889e32` (solo la última
+lectura cierra la carga del perfil) y `603cb36` (CI: tipo de la hoja fija web y nombre guardado en la
+tarjeta). Verificador independiente PASS. Revisión nativa: T3b aprobada, T3a abandonada por el
+propietario, correcciones aprobadas. PR #103 con CI en verde. Propietario 2026-11-29: «Merge con
+squash y seguir con T4» → squash `11e9bc4` en `feat/rediseno`; T4 arranca en `feat/rediseno-04-lista`.
+Pendientes menores: datos viejos en los apartados del perfil al cambiar de cuenta y tras una recarga
+fallida (se suman a los de L9).
+
+L12 — 2026-11-29, mapa del explorador para T4: lista y formulario viven juntos en
+`components/WishListTab.tsx` (986 líneas; formulario modal `:560-932`), tarjeta en
+`components/WishlistCard.tsx`, alta en `app/wishlist/add/index.tsx` (parada del tour `nuevo-deseo-form`).
+Datos: `wishlist_items.links text[]` ya admite varios enlaces y `excluded_group_ids` (RLS) ya da la
+visibilidad por deseo (modelo «excluir», hoy solo en web); faltan `category` y `received_at` → T9
+(segmentado Pendientes/Recibidos, banda de categoría, «Volver a pedirlo», deshacer). El 06 no tiene
+bloque de foto. `__tests__/skeleton.test.tsx:110-120` fija que la lista NO usa el esqueleto (se invierte
+en T4). Muchos tests y e2e fijan textos viejos («¿Qué deseas?», «Eliminar deseo», «Ordenar por …»,
+pastillas de moneda, «Abrir enlace: …», 3 columnas). Tamaño ~1 400–1 900 líneas; la tarjeta la
+comparten lista y vista previa del formulario.
+
+L13 — 2026-11-29, respuestas (ask_user_question): «Ya lo tengo» «Igual que hoy: borrar con confirmación
+(Recomendado)»; foto «Quitarla del formulario (Recomendado)»; visibilidad «Radios del artboard en todas
+las plataformas (Recomendado)»; entrega «Dos PRs: T4a tarjeta+lista y T4b formulario (Recomendado)».
+Decisiones técnicas (agente): foto antigua en la banda de la tarjeta, orden por defecto «Más ilusión»,
+máximo 5 enlaces, se conserva `/wishlist/add`. T4a y T4b dependen entre sí (la vista previa usa la
+tarjeta) → se hacen inline, uno detrás de otro.
+
+L14 — 2026-11-29, T4a: el runtime rechazó el primer worker; el padre escribe inline
+`lib/wishlist/my-list.ts` (+13 pruebas) y `components/wishlist/MyWishCard.tsx` (tarjeta propia, aparte
+de `WishlistCard`, que sigue siendo la de los deseos ajenos) y, al llegar al respaldo de contexto, un
+worker termina la lista (cabecera, aviso, orden, esqueleto, vacío, barra lateral de escritorio,
+confirmación «¿Borrar «X» para siempre?») y los tests/e2e. Se amplían sus rutas a
+`__tests__/wish-share-prefill.test.tsx`, `e2e/helpers/nuevo-deseo.ts` y `e2e/wish-edit-y-cero.spec.ts`
+(fijaban la tarjeta y la etiqueta «Nuevo deseo»). Commit `9c4de64`: tsc 0 (sin `.expo/types`), eslint 0,
+Vitest 108 ficheros / 1 132 pruebas + 1 todo, `expo export -p web` OK; e2e sin ejecutar (sin Supabase
+local) → CI. Assess `ccaaaf1..9c4de64`: riesgo medio, revisión no debida (`under_budget`), sin
+verificador. Desvíos del artboard: sin segmentado, categoría ni «Deshacer» (T9); barra lateral sin
+número de participantes (no hay consulta que lo traiga); botón de escritorio de ancho fijo 228 px.
+
+L15 — 2026-11-29, propietario (cambio de requisito, verbatim): «Una nueva moficación que quiero incluir es
+que se sigan permitiendo imágenes de los productos (tanto adjuntarlas mediante enlace como desde la galería
+y que se sigan extrayendo dell screping) pero que no aparezcan a la hora de listar el producto, ahí
+seguimos usando el icono por categoría, sino que se muestre dentro en el detalle del producto». Se añade
+S14, se reescriben S12 y S13 y se reabren T4a (tarjeta sin foto) y T4b (foto de vuelta en el formulario).
+Estado de T4b en ese momento: verificador independiente PASS (riesgo 2, visibilidad) y aviso A1 arreglado;
+la revisión nativa de `1619443..d3f59b5` no entró en el presupuesto (`lens_context_budget_exceeded`, sin
+linaje) y el propietario eligió «Partir af6d084 en commits encadenados y revisarlos (Recomendado)»: T4b
+queda en `ec99c4b` (reglas), `6ebd9b3` (formulario + visibilidad), `e4e3d78` (tests), `4c48c9f` (pantalla
+del enlace), `4ca559b` (e2e y docs), mismo árbol que antes de partir.

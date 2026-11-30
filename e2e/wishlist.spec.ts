@@ -18,6 +18,12 @@ async function getCardIndex(page: Page, title: string): Promise<number> {
         title);
 }
 
+/** Elige un orden en el selector de Mi lista (`05`, S13). */
+async function elegirOrden(page: Page, opcion: 'ilusion' | 'recientes' | 'precio'): Promise<void> {
+    await page.getByTestId('wishlist-sort').click();
+    await page.getByTestId(`wishlist-sort-option-${opcion}`).click();
+}
+
 test.describe('Funcionalidad de Lista de Deseos', () => {
     test.setTimeout(60000);
 
@@ -28,13 +34,13 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         // Esperar a que la vista de wishlist esté lista.
         // En RN Web el texto del logout no siempre es consistente entre viewports,
         // así que validamos por un elemento estable de la pantalla.
-        await expect(page.getByLabel('Nuevo deseo')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByLabel('Añadir un deseo')).toBeVisible({ timeout: 15000 });
 
-        // Esperar a que termine de cargar el spinner si existe
+        // Esperar a que termine de cargar el esqueleto si existe
         await expect(page.getByText(/Cargando/i)).not.toBeVisible();
 
         // Verificar que estamos en la vista de lista (en RN Web suele no haber "heading" por roles)
-        await expect(page.getByLabel('Nuevo deseo')).toBeVisible();
+        await expect(page.getByLabel('Añadir un deseo')).toBeVisible();
     });
 
     test.afterEach(async () => {
@@ -125,13 +131,10 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
 
         await expect(page.getByPlaceholder('¿Qué deseas?')).not.toBeVisible();
 
-        // --- 3. Probar Ordenación por Nombre ---
-        // Se compara el ORDEN RELATIVO EN EL DOM (no la posición geométrica):
-        // el mosaico de 4 columnas del Desktop Chrome pone ambas tarjetas en la misma fila.
-        // Las etiquetas de accesibilidad del selector de orden son estables
-        // en cualquier viewport (el copy visible «Por …» solo existe en escritorio).
-        await page.getByLabel('Ordenar por nombre').click();
-        // La reordenación es asíncrona: se espera con una expectativa acotada, no con un sleep fijo.
+        // --- 3. Orden por defecto: «Más ilusión» (Alta antes que Baja) ---
+        // Se compara el ORDEN RELATIVO EN EL DOM (no la posición geométrica): en escritorio las dos
+        // tarjetas comparten fila. El orden se elige en el selector de la lista (`05`, S13) y sus
+        // opciones se localizan por testID, sin depender del copy de cada una.
         await expect
             .poll(async () => {
                 const anotherIdx = await getCardIndex(page, anotherItem.title);
@@ -139,38 +142,39 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
                 // Ambas tarjetas deben existir: un índice -1 falla como tarjeta faltante.
                 expect(anotherIdx, `Tarjeta "${anotherItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
                 expect(testIdx, `Tarjeta "${testItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
-                return anotherIdx < testIdx;
-            })
-            .toBe(true);
-
-        // --- 4. Probar Ordenación por Precio ---
-        await page.getByLabel('Ordenar por precio').click();
-        await expect
-            .poll(async () => {
-                const anotherIdx = await getCardIndex(page, anotherItem.title);
-                const testIdx = await getCardIndex(page, testItem.title);
-                expect(anotherIdx, `Tarjeta "${anotherItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
-                expect(testIdx, `Tarjeta "${testItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
-                return anotherIdx < testIdx;
-            })
-            .toBe(true);
-
-        // --- 5. Probar Ordenación por Prioridad ---
-        await page.getByLabel('Ordenar por prioridad').click();
-        // "Alta" (testItem) debe quedar antes en el DOM que "Baja" (anotherItem)
-        await expect
-            .poll(async () => {
-                const anotherIdx = await getCardIndex(page, anotherItem.title);
-                const testIdx = await getCardIndex(page, testItem.title);
-                expect(anotherIdx, `Tarjeta "${anotherItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
-                expect(testIdx, `Tarjeta "${testItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
                 return testIdx < anotherIdx;
             })
             .toBe(true);
 
+        // --- 4. Probar «Más recientes» ---
+        await elegirOrden(page, 'recientes');
+        // El segundo deseo se creó después: va primero.
+        await expect
+            .poll(async () => {
+                const anotherIdx = await getCardIndex(page, anotherItem.title);
+                const testIdx = await getCardIndex(page, testItem.title);
+                expect(anotherIdx, `Tarjeta "${anotherItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
+                expect(testIdx, `Tarjeta "${testItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
+                return anotherIdx < testIdx;
+            })
+            .toBe(true);
+
+        // --- 5. Probar «Precio, de menor a mayor» ---
+        await elegirOrden(page, 'precio');
+        // 10 € (segundo deseo) antes que 99,99 € (primero).
+        await expect
+            .poll(async () => {
+                const anotherIdx = await getCardIndex(page, anotherItem.title);
+                const testIdx = await getCardIndex(page, testItem.title);
+                expect(anotherIdx, `Tarjeta "${anotherItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
+                expect(testIdx, `Tarjeta "${testItem.title}" no encontrada en el DOM`).toBeGreaterThanOrEqual(0);
+                return anotherIdx < testIdx;
+            })
+            .toBe(true);
+
         // --- 6. Eliminar los items creados ---
-        // Eliminar primero
-        await page.getByText(testItem.title, { exact: true }).first().click();
+        // En Mi lista la tarjeta ya no se pulsa entera: se edita con su botón «Editar».
+        await page.getByLabel(`Editar: ${testItem.title}`).click();
 
         // Esperar a que el modal de edición esté abierto
         await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
@@ -180,15 +184,17 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         const deleteBtn1 = page.getByLabel('Eliminar deseo');
         await deleteBtn1.click();
 
-        // Interaction with ConfirmModal
-        const confirmBtn = page.getByRole('button', { name: 'Eliminar' });
+        // La confirmación dice qué se borra y que no se puede deshacer (S13).
+        await expect(page.getByText(`¿Borrar «${testItem.title}» para siempre?`)).toBeVisible();
+        await expect(page.getByText('No se puede deshacer.')).toBeVisible();
+        const confirmBtn = page.getByRole('button', { name: 'Borrar' });
         await expect(confirmBtn).toBeVisible();
         await confirmBtn.click();
 
         await expect(page.getByText(testItem.title)).not.toBeVisible();
 
         // Eliminar segundo
-        await page.getByText(anotherItem.title, { exact: true }).first().click();
+        await page.getByLabel(`Editar: ${anotherItem.title}`).click();
 
         await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
         await page.waitForTimeout(500);
@@ -196,7 +202,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         const deleteBtn2 = page.getByLabel('Eliminar deseo');
         await deleteBtn2.click();
 
-        await page.getByRole('button', { name: 'Eliminar' }).click();
+        await page.getByRole('button', { name: 'Borrar' }).click();
 
         await expect(page.getByText(anotherItem.title)).not.toBeVisible();
     });
@@ -333,7 +339,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
 
         // 2) El enlace es un botón con el dominio, con objetivo táctil de 44px, y no
         //    pinta la URL.
-        const enlace = page.getByRole('link', { name: /Abrir enlace: tienda-online-muy-larga\.example\.es/ }).first();
+        const enlace = page.getByRole('link', { name: /Abrir en la tienda \(tienda-online-muy-larga\.example\.es\)/ }).first();
         await expect(enlace).toBeVisible();
         await expect(enlace).not.toHaveText(/https?:\/\//);
         const altoEnlace = await enlace.evaluate((el) => el.getBoundingClientRect().height);

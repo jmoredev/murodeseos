@@ -59,10 +59,11 @@ test.describe('Editar un deseo y el cero en el modal', () => {
         const deseo = await sembrarDeseo(userId, { price_numeric: 10, notes: 'antes' });
 
         await page.goto('/?tab=wishlist');
-        await expect(page.getByLabel('Nuevo deseo')).toBeVisible({ timeout: 20000 });
+        await expect(page.getByLabel('Añadir un deseo')).toBeVisible({ timeout: 20000 });
 
-        // En la lista propia, abrir la tarjeta abre el formulario **en modo edición**.
-        await page.getByText(deseo.title, { exact: true }).first().click();
+        // En la lista propia, el botón «Editar» de la tarjeta abre el formulario **en modo
+        // edición**: la tarjeta ya no se pulsa entera (`05`, T4a).
+        await page.getByLabel(`Editar: ${deseo.title}`).click();
         await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
         await expect(page.getByPlaceholder('¿Qué deseas?')).toHaveValue(deseo.title);
 

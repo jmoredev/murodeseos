@@ -136,7 +136,7 @@ test.describe('capturas móviles (con sesión)', () => {
 
     test('08 · formulario de deseo nuevo', async ({ page }, testInfo) => {
         await page.goto('/?tab=wishlist');
-        await expect(page.getByLabel('Nuevo deseo')).toBeVisible({ timeout: 20000 });
+        await expect(page.getByLabel('Añadir un deseo')).toBeVisible({ timeout: 20000 });
 
         // El helper ya espera al campo de título: el formulario está montado.
         await abrirFormularioDeDeseo(page);
@@ -146,10 +146,11 @@ test.describe('capturas móviles (con sesión)', () => {
     test('09 · formulario de edición', async ({ page }, testInfo) => {
         await page.goto('/?tab=wishlist');
 
-        // En la lista propia la tarjeta abre el formulario ya precargado.
+        // En la lista propia la tarjeta lleva su propio botón «Editar», que abre el formulario
+        // precargado (la tarjeta ya no se pulsa entera).
         const primeraTarjeta = page.locator('[data-testid^="wishlist-card-"]').first();
         await expect(primeraTarjeta).toBeVisible({ timeout: 20000 });
-        await primeraTarjeta.click();
+        await primeraTarjeta.getByRole('button', { name: /^Editar: / }).click();
 
         await expect(page.getByText('Editar deseo')).toBeVisible({ timeout: 10000 });
         await captura(page, testInfo, '09-editar-deseo');

@@ -185,7 +185,25 @@ export function ResponsiveLayout({
                         alignItems: 'center',
                     }}
                 >
-                    <View className={`w-full self-stretch ${isDesktop ? 'max-w-5xl px-10 pt-10' : 'max-w-full'}`}>{children}</View>
+                    {/*
+                     * El bloque de contenido se **centra** y tiene un ancho máximo. Antes llevaba
+                     * `self-stretch`, que gana a la alineación del contenedor (`alignItems: center`
+                     * del `ScrollView`): el bloque quedaba pegado al borde izquierdo en cualquier
+                     * pantalla, con la mitad derecha vacía en un monitor grande, y su `max-w-5xl`
+                     * (1024 px) era además más estrecho que el marco de escritorio del artboard.
+                     *
+                     * Ahora son 1 280 px de caja con 40 px de aire a cada lado: **1 200 px de
+                     * contenido**, el ancho del bloque de escritorio de los artboards
+                     * (`design/rediseno-muro/05-mi-lista.html`, `.ml-dt-main{width:1200px}`; el de
+                     * 06 mide lo mismo) y el que ya suponía `ProfileTab` (`max-w-[1180px]`). Por
+                     * debajo de ese ancho el bloque sigue ocupando todo lo que hay.
+                     */}
+                    <View
+                        testID="app-content"
+                        className={`w-full self-center ${isDesktop ? 'max-w-[1280px] px-10 pt-10' : 'max-w-full'}`}
+                    >
+                        {children}
+                    </View>
                 </ScrollView>
             </SafeAreaView>
 
