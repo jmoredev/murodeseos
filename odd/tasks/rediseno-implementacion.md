@@ -390,3 +390,34 @@ contra Supabase local con dos clientes: la segunda inserción da `23505`, la pro
 `reserver_id`. Aviso: la hoja no dice «otra persona», se cierra (corregido en `docs/DESIGN.md` y L24). Sus casos
 límite (42501 sin afirmar autoría, doble toque = una inserción, Escape cierra sólo la hoja, línea del deseo con
 precio) quedan como tests en `__tests__/wishlist/reserve-flow.test.tsx` (10/10).
+
+L26 — 2026-11-30. Avisos de la revisión nativa de T5b (`review-a8a190711bd957c5`, APROBADA, sin bloqueantes).
+Propietario: «Sí, los tres ahora (Recomendado)» → se arreglan los tres, test-first (un RED por regla, observado).
+**R3-001** (geometría del diálogo): en el diálogo de escritorio los dos botones de la hoja «¿Lo regalas tú?» pedían
+`w-full` dentro de un `flex-row`, y con el `flexShrink: 0` por defecto de React Native «Ahora no» se salía de la caja y
+se montaba sobre «Sí, lo regalo yo» → `reserveSheetActionClassName(desktop)` en
+`components/wishlist/ReserveConfirmSheet.tsx`: `w-full` en la hoja del móvil y, en el diálogo, ajustado a su texto con
+`px-5` y alineado a la derecha como `components/ConfirmModal.tsx`. RED: en
+`__tests__/wishlist/reserve-sheet-layout.test.tsx` 2 de 3 (el helper no existía) y el e2e nuevo a 1 280 px con el
+`w-full` de escritorio puesto otra vez —«Ahora no» se sale por la izquierda del diálogo: `left` −78 px frente a los
+379,5 px de la caja—; GREEN 3/3 y el e2e en verde.
+**R3-002 / R4-001** (la hoja siempre se puede cerrar): `app/wishlist/[id]/index.tsx:401` ignoraba todo cierre mientras
+`reservando`, así que una petición colgada encerraba al usuario → `onClose` cierra siempre; cerrar no cancela ni repite
+la inserción (sigue habiendo un solo `insert` y ningún `delete`) y, cuando la respuesta llega, la rejilla y el detalle
+aplican el resultado real sin reabrir la hoja; `busy` sigue protegiendo el botón de confirmar contra una segunda
+inserción. RED: 2 casos nuevos en `__tests__/wishlist/reserve-flow.test.tsx` («Ahora no» y Escape con la reserva en
+vuelo, con éxito y con error) → GREEN (15/15 el fichero).
+**R1 / R3-003 / R4-002** (un `23505` no es siempre «otra persona»): `lib/wish-reservation.ts:80-82` y
+`app/wishlist/[id]/index.tsx:227-234` pintaban cualquier `23505` como reservado por otra persona, también cuando la
+reserva que chocaba era la propia (otra pestaña, otro dispositivo, una respuesta perdida) → tras el `23505` se relee el
+estado **de ese deseo** con `getWishlistReservationStatesSafe` (el RPC de siempre: ninguna consulta nueva a
+`wishlist_reservations` y `reserver_id` sin leer): reserva mía → «Lo regalas tú» con «Dejar de reservarlo» y el aviso
+«Ya lo tenías reservado.» (`ALREADY_RESERVED_BY_ME_TOAST`); otra persona → «Ya lo regala otra persona» con «Ese regalo
+ya lo regala otra persona.»; relectura fallida → el mapa de siempre (otra persona). RED: el caso «el RPC dice que es
+mía» en rojo contra la lógica anterior (una lectura del RPC, esperadas dos) → GREEN; los otros dos casos (el RPC dice
+que es de otra persona, el RPC falla) nacen verdes y quedan como guardas.
+`docs/DESIGN.md` (apartado «Reservar con palabras y confirmación») y `docs/DEVELOPMENT.md` (reserva y carrera) al día.
+Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vitest run` 119 ficheros / 1 274 pruebas + 1
+todo (+8: 5 en `reserve-flow`, 3 en `reserve-sheet-layout`). E2E locales en :8082 con config temporal no versionada (ya
+borrada): `responsive-wishlist` (10, con el caso nuevo de geometría) + `notification-reservation` (1) en chromium, 11
+verdes. Commit c5e31f5.
