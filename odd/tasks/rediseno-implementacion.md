@@ -421,3 +421,13 @@ Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vites
 todo (+8: 5 en `reserve-flow`, 3 en `reserve-sheet-layout`). E2E locales en :8082 con config temporal no versionada (ya
 borrada): `responsive-wishlist` (10, con el caso nuevo de geometría) + `notification-reservation` (1) en chromium, 11
 verdes. Commit c5e31f5.
+
+L27 — 2026-11-30, verificación independiente de `c5e31f5` (riesgo 4): R3-001 PASS, R3-003 PASS (relectura sólo por el
+RPC; carrera propia reproducida contra Supabase local: misma persona → `23505`, RPC `reserved_by_me: true`), R3-002
+FAIL (bloqueante, causado por el arreglo): con la hoja cerrable en vuelo se podía abrir la de otro deseo, y el
+resultado tardío del primero la cerraba sola; con la primera inserción colgada, `busy` global bloqueaba cualquier
+otra reserva. Arreglo inline en `3107425`: reservas en vuelo por deseo (`reservandoIds`), la hoja sólo se cierra si sigue siendo
+la de ese deseo y `busy` mira sólo el deseo abierto. Sondas del verificador como tests en
+`__tests__/wishlist/reserve-flow-two-wishes.test.tsx` (RED 2/7 → GREEN 7/7). Propietario: «Después de esta tarea
+guarda que tengo que apagar» → pausa tras el commit; queda pendiente la revisión nativa debida (riesgo alto, item 4)
+del tramo `294c8e9..` con los arreglos, después T5c.
