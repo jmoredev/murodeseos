@@ -92,6 +92,20 @@ campos. A4: la vista previa de escritorio lleva la línea del ojo como la tarjet
 «Guardar siempre la moneda elegida (Recomendado)» — con o sin precio se guarda la moneda del selector («Sin
 moneda» la deja vacía); editar sin precio no borra la moneda.
 
+S16 — Alcance de T5, artboard 08 (propietario, L22, verbatim): foto — «Arriba en el titulo se sigue mostrando el
+icono pero dentro del deseo se muestra la foto la cual se le puede hacer clic para ampliar»; fecha de reserva —
+«No, solo «Lo regalas tú» (Recomendado)» (sin migraciones); deseo propio — «Sí, como una parte más de T5
+(Recomendado)»; confirmación — «En el detalle y en la tarjeta (Recomendado)» (hoja «¿Lo regalas tú?» también al
+reservar desde la tarjeta); forma — «Hoja/diálogo como hoy, con contenido nuevo (Recomendado)» (hoja en móvil,
+diálogo de dos columnas en escritorio; se conservan el atrás que cierra y el `?wish=` de los avisos); «Para quién
+es» — «Nombre, grupos, santo/cumple y tallas (Recomendado)» (sin parentesco); «Otros deseos de X» — «Siempre que
+haya otros deseos (Recomendado)»; entrega — «3 PRs apilados: ajeno, reserva y propio (Recomendado)».
+Por defecto del agente (el propietario puede cambiarlo): «Dejar de reservarlo» sin confirmación, como hoy; P4 dice
+que si esa persona cambia de idea volverá a quedar libre, sin prometer aviso (eso es T8). Límites: sin migraciones
+ni consultas nuevas a `wishlist_reservations` (sólo el RPC `get_wishlist_reservation_states`); la carrera de dos
+reservas (`23505`) deja el deseo como reservado por otra persona y lo dice; se conservan o sustituyen los testID
+que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-button`, `wish-cancel-reserve-button`).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -122,7 +136,14 @@ moneda» la deja vacía); editar sin precio no borra la moneda.
   `feat/rediseno-04b-formulario` (desde T4a) · PR #105, squash `54528d7`
 - [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
   (PR #105) · commit `66cf1f5`, squash `54528d7`
-- [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
+- [ ] T5a — Detalle de deseo ajeno, lectura (08 P1, P4 sin acciones, P6, D1): hoja/diálogo de dos columnas, icono
+  en la banda y foto ampliable dentro, contexto «De la lista de X», nota, «Dónde comprarlo» con dominio + URL,
+  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit —
+- [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
+  hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · — · rama `feat/rediseno-05b-reserva`
+  (desde T5a) · commit —
+- [ ] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
+  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · — · rama `feat/rediseno-05c-propio` (desde T5b) · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
@@ -307,3 +328,9 @@ squash `525120f` en `feat/rediseno`; #105 reapuntado a `feat/rediseno`, `origin/
 `feat/rediseno-04-lista`, ya contenida en T4b; el merge no cambió ningún fichero), CI verde, squash `54528d7`.
 `feat/rediseno` = árbol de `c054b83`. Revisión nativa del rango entero de la rama: el propietario la dejó sin
 revisar («Dejarla sin revisar (Recomendado)»). T4 cerrada; sigue T5.
+
+L22 — 2026-11-30. Propietario: «adelante» (empezar T5). Mapa del explorador del artboard 08 frente al código (8
+pantallas; todo UI salvo la fecha de reserva, el parentesco, la categoría —T9— y el aviso de reserva retirada —T8).
+Respuestas del propietario, verbatim en S16; a la primera pidió «Necesito ver de nuevo el artboard para opinar» →
+canvas abierto → «Arriba en el titulo se sigue mostrando el icono pero dentro del deseo se muestra la foto la cual
+se le puede hacer clic para ampliar». T5 partida en T5a/T5b/T5c, PRs apilados.
