@@ -120,8 +120,8 @@ moneda» la deja vacía); editar sin precio no borra la moneda.
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
   worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
   `feat/rediseno-04b-formulario` (desde T4a) · commit —
-- [ ] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
-  (PR #105) · commit —
+- [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
+  (PR #105) · commit `66cf1f5`
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -294,3 +294,9 @@ T4c. Mapa del explorador: R3-001 `WishListTab.tsx:178-180` infiere «leído» de
 barra que crece con `keyboardInset`; A4 `WishForm.tsx:714` sin `visibility`; A2 `WishListTab.tsx:396-405`
 anula la moneda sin precio (columna nullable sin default; sólo se pierde el símbolo). Propietario sobre A2:
 «Guardar siempre la moneda elegida (Recomendado)».
+
+L20 — 2026-11-30, T4c en `66cf1f5` (inline, RED→GREEN por aviso): A2 3 RED (2 tests que fijaban «sin precio no
+guarda moneda» reescritos por la decisión del propietario + edición conserva `USD`); R3-001 4 RED (marca `read`
+del borrador, puesta sólo por la pantalla del enlace al leer); R3-002, A4 y R3-003 5 RED en
+`__tests__/wishlist/WishForm.test.tsx`. `docs/DESIGN.md` al día. Checks: tsc 0, eslint 0, Vitest 113 ficheros /
+1 196 + 1 todo, e2e locales de deseos (21) verdes en :8082. Assess: riesgo medio, revisión no debida.
