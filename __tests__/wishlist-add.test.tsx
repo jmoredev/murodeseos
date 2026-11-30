@@ -108,7 +108,8 @@ describe('pantalla del enlace del deseo', () => {
         expect(requestProductDraftMock).toHaveBeenCalledTimes(1);
         expect(requestProductDraftMock).toHaveBeenCalledWith(LINK_NORMALIZADO);
         // Mientras lee se ve qué está pasando y no se puede disparar nada más.
-        expect(screen.getByText(/Leyendo/)).toBeInTheDocument();
+        // El estado de lectura del artboard: qué está pasando y qué se está rellenando.
+        expect(screen.getByTestId('wish-add-reading')).toHaveTextContent('Leyendo la página…');
         expect(screen.getByLabelText('Aceptar')).toHaveAttribute('aria-disabled', 'true');
         expect(screen.getByLabelText('No tengo enlace')).toHaveAttribute('aria-disabled', 'true');
         expect(back).not.toHaveBeenCalled();
@@ -130,6 +131,7 @@ describe('pantalla del enlace del deseo', () => {
             priceText: '89,99',
             imageUrl: 'https://tienda.example/img.jpg',
             links: [LINK_NORMALIZADO],
+            read: true,
         });
         // Vuelve a la lista que ya estaba montada: `replace` sobre el índice apilaría una segunda
         // copia de la lista (dos juegos de tarjetas, de fetches y de suscripciones).
@@ -158,6 +160,8 @@ describe('pantalla del enlace del deseo', () => {
             // declara», que es distinto de no traer el campo (ahí el formulario pone EUR).
             currency: null,
             links: [LINK_NORMALIZADO],
+            // La marca de que la app leyó el enlace: es lo que enciende el aviso (S15, R3-001).
+            read: true,
         });
         expect(back).toHaveBeenCalledTimes(1);
         expect(replace).not.toHaveBeenCalled();
@@ -180,7 +184,7 @@ describe('pantalla del enlace del deseo', () => {
         expect(replace).not.toHaveBeenCalled();
         expect(sessionStorage.getItem('murodeseos:pending-wish-draft')).toBeNull();
 
-        fireEvent.click(screen.getByLabelText('Continuar a mano'));
+        fireEvent.click(screen.getByLabelText('Rellenar a mano'));
 
         expect(takePendingDraft()).toEqual({ links: [LINK_NORMALIZADO] });
         expect(back).toHaveBeenCalledTimes(1);

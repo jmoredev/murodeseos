@@ -12,11 +12,21 @@ import { requestProductDraft } from '@/lib/extract-product-client';
 // su `onEdit`, que es lo que llama a `openForm(item)` en modo edición. Es la tarjeta de Mi lista
 // (`components/wishlist/MyWishCard.tsx`), no la de los deseos de otras personas.
 vi.mock('@/components/wishlist/MyWishCard', () => ({
-    MyWishCard: ({ item, onEdit }: any) => (
-        <button type="button" data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
-            {item.title}
-        </button>
-    ),
+    // El formulario (06) pinta los mismos corazones que la tarjeta: sin este export, montarlo
+    // falla. Aquí sólo hace falta que exista.
+    WishHearts: () => null,
+    MyWishCard: ({ item, onEdit }: any) =>
+        onEdit ? (
+            <button type="button" data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
+                {item.title}
+            </button>
+        ) : (
+            // La vista previa del formulario (06) es la tarjeta **sin** manejadores: es donde se
+            // ve lo que se está escribiendo, incluida la foto que trajo la extracción.
+            <div data-testid="wish-preview" data-image={item.imageUrl ?? ''}>
+                {item.title}
+            </div>
+        ),
 }));
 
 // El pendiente se dobla por el módulo (lo escribe la ruta `/compartir`, que no está en juego
@@ -35,12 +45,14 @@ const takePendingShareMock = vi.mocked(takePendingShare);
 const requestProductDraftMock = vi.mocked(requestProductDraft);
 
 const QUERY = {
-    title: '¿Qué deseas?',
+    title: '¿Qué te gustaría?',
     price: '0,00',
-    image: 'URL de la foto (opcional)',
     link: 'https://tienda.com/articulo',
-    notes: 'Talla, color, detalles...',
+    notes: 'Talla, color, detalles…',
 };
+
+/** La foto que trae la extracción se ve en el bloque de la foto y en la vista previa (S14). */
+const previewImage = () => screen.getByTestId('wish-preview').getAttribute('data-image');
 
 const sharePayload = {
     url: 'https://www.amazon.es/dp/B09B8X9RGM',
@@ -88,8 +100,8 @@ describe('formulario prellenado desde un compartir', () => {
 
         await waitFor(() => expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Lámpara de pie'));
         expect(screen.getByPlaceholderText(QUERY.price)).toHaveValue('89,99');
-        expect(screen.getByPlaceholderText(QUERY.link)).toHaveValue(sharePayload.url);
-        expect(screen.getByPlaceholderText(QUERY.image)).toHaveValue('https://tienda.example/img.jpg');
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue(sharePayload.url);
+        expect(previewImage()).toBe('https://tienda.example/img.jpg');
         // La descripción de la página no es una nota: las notas las escribe el usuario.
         expect(screen.getByPlaceholderText(QUERY.notes)).toHaveValue('');
         expect(requestProductDraftMock).toHaveBeenCalledWith(sharePayload.url);
@@ -103,8 +115,10 @@ describe('formulario prellenado desde un compartir', () => {
         render(<WishListTab userId="user-1" />);
 
         // El enlace y el título del share ya están; el resto se completará cuando llegue.
-        expect(screen.getByPlaceholderText(QUERY.link)).toHaveValue(sharePayload.url);
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue(sharePayload.url);
         expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Producto de prueba');
+        // El título lo puso el compartir, no una lectura: todavía no hay aviso (S15, R3-001).
+        expect(screen.queryByText(/Rellenado a partir de/)).not.toBeInTheDocument();
     });
 
     it('si la extracción falla, el deseo se puede crear igual y se explica por qué', async () => {
@@ -115,7 +129,7 @@ describe('formulario prellenado desde un compartir', () => {
 
         render(<WishListTab userId="user-1" />);
 
-        expect(screen.getByPlaceholderText(QUERY.link)).toHaveValue(sharePayload.url);
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue(sharePayload.url);
         await waitFor(() => expect(screen.getByText(/no pudimos leer/i)).toBeInTheDocument());
         expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Producto de prueba');
     });
@@ -208,7 +222,7 @@ describe('formulario prellenado desde un compartir', () => {
         expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Auriculares viejos');
         expect(screen.getByPlaceholderText(QUERY.notes)).toHaveValue('Notas propias');
         expect(screen.getByPlaceholderText(QUERY.price)).toHaveValue('');
-        expect(screen.getByPlaceholderText(QUERY.image)).toHaveValue('');
+        expect(previewImage()).toBe('');
     });
 
     it('sin compartir pendiente no abre nada ni llama a la extracción', async () => {
@@ -228,7 +242,7 @@ describe('formulario prellenado desde un compartir', () => {
         render(<WishListTab userId="user-1" />);
 
         expect(screen.getByPlaceholderText(QUERY.title)).toHaveValue('Una lámpara');
-        expect(screen.getByPlaceholderText(QUERY.link)).toHaveValue('');
+        expect(screen.getByTestId('wish-link-input-0')).toHaveValue('');
         expect(requestProductDraftMock).not.toHaveBeenCalled();
     });
 

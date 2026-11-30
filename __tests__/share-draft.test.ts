@@ -266,3 +266,15 @@ describe('aplicar la extracción sin pisar al usuario', () => {
         expect(merged.links).toEqual(['https://tienda.example/p/1']);
     });
 });
+
+describe('marca de lectura del borrador (S15, R3-001)', () => {
+    it('`read: true` sobrevive al viaje por sessionStorage', () => {
+        savePendingDraft({ title: 'Lámpara', links: ['https://tienda.example/p/1'], read: true });
+        expect(takePendingDraft()).toMatchObject({ read: true });
+    });
+
+    it('una marca que no es booleana se descarta', () => {
+        sessionStorage.setItem(PENDING_DRAFT_KEY, JSON.stringify({ title: 'X', read: 'sí' }));
+        expect(takePendingDraft()).toEqual({ title: 'X' });
+    });
+});

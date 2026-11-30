@@ -2,7 +2,12 @@ import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { supabaseAdmin } from './supabase-admin';
-import { abrirFormularioDeDeseo } from './helpers/nuevo-deseo';
+import {
+    CAMPO_NOTA_DEL_DESEO,
+    CAMPO_TITULO_DEL_DESEO,
+    abrirFormularioDeDeseo,
+    botonGuardarDelDeseo,
+} from './helpers/nuevo-deseo';
 const createdIds = new Set<string>();
 
 /**
@@ -63,19 +68,21 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         const timestamp = Date.now();
         // El precio se guarda como número y se teclea y se pinta en formato español.
         const toPriceText = (value: number) => value.toFixed(2).replace('.', ',');
+        // El bloque de la foto (S14) se deja vacío a propósito: el alta sin foto y la tarjeta de la
+        // lista, que usa el icono en vez de la imagen, son lo que fija este recorrido. La subida y
+        // el enlace de la foto tienen sus propias pruebas en Vitest.
         const testItem = {
             title: `Deseo E2E ${timestamp}`,
             price: 99.99,
-            notes: 'Este es un deseo de prueba con imagen y prioridad alta',
+            notes: 'Este es un deseo de prueba con prioridad alta',
             link: 'https://example.com/producto-e2e',
-            imageUrl: 'https://placehold.co/600x400/png',
-            priority: 'Alta'
+            priority: 'Me hace mucha ilusión',
         };
 
         const anotherItem = {
             title: `A-Z Item Especial ${timestamp}`,
             price: 10,
-            priority: 'Baja'
+            priority: 'Un detalle',
         };
 
         // --- 1. Crear Primer Item ---
@@ -83,12 +90,11 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         // formulario abierto, que es el punto de partida de siempre.
         await abrirFormularioDeDeseo(page);
 
-        await page.getByPlaceholder('¿Qué deseas?').fill(testItem.title);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(testItem.title);
         await page.getByPlaceholder('0,00').fill(toPriceText(testItem.price));
-        await page.getByPlaceholder('https://tienda.com/articulo').fill(testItem.link);
-        await page.getByPlaceholder('Talla, color, detalles...').fill(testItem.notes);
-        await page.getByPlaceholder('URL de la foto (opcional)').fill(testItem.imageUrl);
-        await page.getByText(testItem.priority, { exact: true }).first().click();
+        await page.getByTestId('wish-link-input-0').fill(testItem.link);
+        await page.getByPlaceholder(CAMPO_NOTA_DEL_DESEO).fill(testItem.notes);
+        await page.getByRole('radio', { name: testItem.priority }).click();
 
         // Interceptar respuesta para sacar el ID (PostgREST de Supabase)
         const responsePromise = page.waitForResponse(r =>
@@ -96,13 +102,13 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
             r.url().includes('wishlist_items') &&
             r.status() === 201
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
         const response = await responsePromise;
         const body = await response.json();
         if (body.id) createdIds.add(body.id);
 
         // Esperar a que el modal se cierre
-        await expect(page.getByPlaceholder('¿Qué deseas?')).not.toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).not.toBeVisible();
 
         // Verificar que aparece en la lista (anclado por título único)
         const title1 = page.getByText(testItem.title, { exact: true }).first();
@@ -110,26 +116,27 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         // El precio vive en la columna numérica y la app lo pinta con dos decimales
         // y coma (`99,99 €`): `lib/format-price.ts`, formato español.
         await expect(page.getByText(`${toPriceText(testItem.price)} €`).first()).toBeVisible();
-        await expect(page.getByText(/Prioridad Alta/i).first()).toBeVisible();
+        // La ilusión se dice con palabras (06) y la tarjeta de Mi lista las repite.
+        await expect(page.getByText('Me hace mucha ilusión').first()).toBeVisible();
         await expect(page.getByRole('link', { name: /example\.com/i }).first()).toBeVisible();
 
         // --- 2. Crear Segundo Item (para probar ordenación) ---
         await abrirFormularioDeDeseo(page);
-        await page.getByPlaceholder('¿Qué deseas?').fill(anotherItem.title);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(anotherItem.title);
         await page.getByPlaceholder('0,00').fill(toPriceText(anotherItem.price));
-        await page.getByText(anotherItem.priority, { exact: true }).first().click();
+        await page.getByRole('radio', { name: anotherItem.priority }).click();
 
         const responsePromise2 = page.waitForResponse(r =>
             r.request().method() === 'POST' &&
             r.url().includes('wishlist_items') &&
             r.status() === 201
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
         const response2 = await responsePromise2;
         const body2 = await response2.json();
         if (body2.id) createdIds.add(body2.id);
 
-        await expect(page.getByPlaceholder('¿Qué deseas?')).not.toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).not.toBeVisible();
 
         // --- 3. Orden por defecto: «Más ilusión» (Alta antes que Baja) ---
         // Se compara el ORDEN RELATIVO EN EL DOM (no la posición geométrica): en escritorio las dos
@@ -177,40 +184,41 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await page.getByLabel(`Editar: ${testItem.title}`).click();
 
         // Esperar a que el modal de edición esté abierto
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible();
         await page.waitForTimeout(500);
 
-        // Clic en eliminar y luego confirmar en el modal personalizado
-        const deleteBtn1 = page.getByLabel('Eliminar deseo');
-        await deleteBtn1.click();
+        // «Borrar este deseo» son las palabras del artboard (sólo al editar), y luego se confirma
+        // en la hoja de confirmación.
+        await page.getByRole('button', { name: 'Borrar este deseo' }).click();
 
         // La confirmación dice qué se borra y que no se puede deshacer (S13).
         await expect(page.getByText(`¿Borrar «${testItem.title}» para siempre?`)).toBeVisible();
         await expect(page.getByText('No se puede deshacer.')).toBeVisible();
-        const confirmBtn = page.getByRole('button', { name: 'Borrar' });
+        const confirmBtn = page.getByRole('button', { name: 'Borrar', exact: true });
         await expect(confirmBtn).toBeVisible();
         await confirmBtn.click();
 
-        await expect(page.getByText(testItem.title)).not.toBeVisible();
+        // Por la tarjeta y no por el texto: hasta que el DELETE responde, el título también está
+        // en la vista previa del formulario de escritorio, y `getByText` encontraría dos.
+        await expect(page.getByTestId(`wishlist-card-${body.id}`)).toHaveCount(0);
 
         // Eliminar segundo
         await page.getByLabel(`Editar: ${anotherItem.title}`).click();
 
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible();
         await page.waitForTimeout(500);
 
-        const deleteBtn2 = page.getByLabel('Eliminar deseo');
-        await deleteBtn2.click();
+        await page.getByRole('button', { name: 'Borrar este deseo' }).click();
 
-        await page.getByRole('button', { name: 'Borrar' }).click();
+        await page.getByRole('button', { name: 'Borrar', exact: true }).click();
 
-        await expect(page.getByText(anotherItem.title)).not.toBeVisible();
+        await expect(page.getByTestId(`wishlist-card-${body2.id}`)).toHaveCount(0);
     });
 
     test('debe validar las entradas del formulario', async ({ page }) => {
         await abrirFormularioDeDeseo(page);
-        await page.getByText('Guardar', { exact: true }).last().click();
-        await expect(page.getByPlaceholder('¿Qué deseas?')).toBeVisible();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible();
     });
 
     test('el campo de precio sólo admite un número decimal', async ({ page }) => {
@@ -228,7 +236,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await price.pressSequentially('1,2,3');
         await expect(price).toHaveValue('1,23');
 
-        await page.getByPlaceholder('¿Qué deseas?').fill(`Deseo precio ${Date.now()}`);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(`Deseo precio ${Date.now()}`);
         await price.fill('');
         await price.pressSequentially('99,99');
 
@@ -242,7 +250,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
             r.url().includes('wishlist_items') &&
             r.status() === 201
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
 
         const payload = (await requestPromise).postDataJSON();
         // El número va a la columna numérica con su valor, y la de texto no se toca.
@@ -265,7 +273,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await price.fill('1.234,56');
         await expect(price).toHaveValue('1.234,56');
 
-        await page.getByPlaceholder('¿Qué deseas?').fill(`Deseo millares ${Date.now()}`);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(`Deseo millares ${Date.now()}`);
 
         const requestPromise = page.waitForRequest(r =>
             r.method() === 'POST' && r.url().includes('wishlist_items')
@@ -275,7 +283,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
             r.url().includes('wishlist_items') &&
             r.status() === 201
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
 
         const payload = (await requestPromise).postDataJSON();
         expect(payload.price_numeric).toBe(1234.56);
@@ -295,12 +303,12 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await page.reload();
 
         await abrirFormularioDeDeseo(page);
-        await page.getByPlaceholder('¿Qué deseas?').fill(titulo);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(titulo);
         await page.getByPlaceholder('0,00').fill('9999999999,99');
         // Un dominio LARGO a propósito: si el enlace es corto, la fila no queda apretada
         // y la prueba pasaría sin probar nada. Con este, el enlace por sí solo no cabe
         // junto al precio, así que la fila tiene que elegir: envolver, o recortar el dato.
-        await page.getByPlaceholder('https://tienda.com/articulo').fill(
+        await page.getByTestId('wish-link-input-0').fill(
             'https://www.tienda-online-muy-larga.example.es/producto'
         );
 
@@ -309,10 +317,10 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
             r.url().includes('wishlist_items') &&
             r.status() === 201
         );
-        await page.getByText('Guardar', { exact: true }).last().click();
+        await botonGuardarDelDeseo(page, 'nuevo').click();
         const body = await (await responsePromise).json();
         if (body?.id) createdIds.add(body.id);
-        await expect(page.getByPlaceholder('¿Qué deseas?')).not.toBeVisible();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).not.toBeVisible();
 
         // 1) El precio, **medido**. Y se miden los DOS ejes: según cómo recorte cada
         //    plataforma, un texto con `numberOfLines={1}` desborda a lo ancho (elipsis)
@@ -359,52 +367,111 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         );
     });
 
-    test('el control de imagen no se recorta y no compite con Guardar', async ({ page }) => {
-        // La causa que se pudo afirmar leyendo el código es la de **jerarquía**: el
-        // selector usaba `PrimaryButton`, el mismo relleno de la acción principal.
-        // Aquí se comprueba midiendo: el control de imagen no lleva el relleno
-        // `primary` y el de Guardar sí, así que la app dice cuál es la acción principal.
-        // Desde el rediseño «Personas primero» ese relleno es plano (`bg-primary`,
-        // `sistema-nuevo.md` §10.1), no un degradado; el token se lee de
-        // `tailwind.config.cjs`, como en `pwa.spec.ts`, en vez de repetir el hex.
+    test('la barra de guardado es la única acción principal y no se mueve', async ({ page }) => {
+        // Sustituye al antiguo «el control de imagen no compite con Guardar»: desde T4b (06) el
+        // bloque de la foto volvió al formulario (S14), así que lo que hay que fijar es que sus
+        // acciones son **secundarias** —contorno, nunca el relleno de la acción principal— y que
+        // la barra fija del artboard sigue siendo la única acción principal y no se mueve al
+        // recorrer el formulario.
+        //
+        // El relleno `primary` es plano (`bg-primary`, `sistema-nuevo.md` §10.1); el token se lee
+        // de `tailwind.config.cjs`, como en `pwa.spec.ts`, en vez de repetir el hex.
         const config = readFileSync(path.resolve(__dirname, '..', 'tailwind.config.cjs'), 'utf8');
         const primario = config.match(/(?:^|\n)\s*primary:\s*'(#[0-9a-fA-F]{6})'/)?.[1];
         if (!primario) throw new Error('No se encontró el token `primary` en tailwind.config.cjs.');
         const rgbPrimario = `rgb(${[1, 3, 5].map((i) => parseInt(primario.slice(i, i + 2), 16)).join(', ')})`;
+
         await page.setViewportSize({ width: 360, height: 800 });
         await page.reload();
         await abrirFormularioDeDeseo(page);
 
-        const anadir = page.getByRole('button', { name: 'Añadir foto del deseo' });
-        await expect(anadir).toBeVisible();
+        // 1) El bloque de la foto (S14) está y no compite con la barra: sus acciones llevan
+        //    contorno y superficie clara, no el relleno `primary`.
+        const anadirFoto = page.getByLabel('Añadir foto del deseo');
+        await expect(anadirFoto).toBeVisible();
+        await expect(page.getByLabel('Enlace de la foto (opcional)')).toBeVisible();
+        const accionFoto = await anadirFoto.evaluate((el) => ({
+            alto: el.getBoundingClientRect().height,
+            fondo: getComputedStyle(el).backgroundColor,
+        }));
+        expect(accionFoto.alto, 'la acción de la foto no llega a 44px').toBeGreaterThanOrEqual(44);
+        expect(
+            accionFoto.fondo,
+            'la acción de la foto lleva el relleno de la acción principal'
+        ).not.toBe(rgbPrimario);
 
-        const medida = await anadir.evaluate((el) => ({
+        // 2) La acción principal es la de la barra: 44 px de alto, sin recortes y con el relleno
+        //    `primary` (que no vive en el `Pressable` exterior sino en un hijo con `bg-primary`
+        //    dentro de `PrimaryButton`).
+        const guardar = botonGuardarDelDeseo(page, 'nuevo');
+        await expect(guardar).toBeVisible();
+
+        const medida = await guardar.evaluate((el) => ({
             ancho: el.scrollWidth - el.clientWidth,
             alto: el.scrollHeight - el.clientHeight,
             caja: el.getBoundingClientRect().height,
         }));
+        expect(medida.ancho, `el botón se recorta a lo ancho (${medida.ancho}px)`).toBeLessThanOrEqual(1);
+        expect(medida.alto, `el botón se recorta a lo alto (${medida.alto}px)`).toBeLessThanOrEqual(1);
+        expect(medida.caja, 'el botón de guardar no llega a 44px').toBeGreaterThanOrEqual(44);
 
-        // Ni el texto ni el icono pueden desbordar el control: eso es lo que se ve
-        // como «cortado».
-        expect(medida.ancho, `el control se recorta a lo ancho (${medida.ancho}px)`).toBeLessThanOrEqual(1);
-        expect(medida.alto, `el control se recorta a lo alto (${medida.alto}px)`).toBeLessThanOrEqual(1);
-        expect(medida.caja, 'el control no llega a 44px').toBeGreaterThanOrEqual(44);
-
-        // El relleno no vive en el `Pressable` exterior sino en un hijo (`View` con
-        // `bg-primary` dentro de `PrimaryButton`). Mirar solo el elemento exterior daría
-        // «sin relleno» para la propia acción principal, así que se busca en el botón y
-        // en sus descendientes.
         const tieneRellenoPrimario = (el: Element, rgb: string): boolean =>
             [el, ...Array.from(el.querySelectorAll('*'))].some(
                 (nodo) => getComputedStyle(nodo).backgroundColor === rgb
             );
+        expect(
+            await guardar.evaluate(tieneRellenoPrimario, rgbPrimario),
+            'Guardar es la acción principal y lleva el relleno primary'
+        ).toBe(true);
 
-        const guardar = page.getByRole('button', { name: 'Guardar deseo' });
-        const [rellenoImagen, rellenoGuardar] = await Promise.all([
-            anadir.evaluate(tieneRellenoPrimario, rgbPrimario),
-            guardar.evaluate(tieneRellenoPrimario, rgbPrimario),
-        ]);
-        expect(rellenoImagen, 'el control de imagen no debe llevar el relleno principal').toBe(false);
-        expect(rellenoGuardar, 'Guardar es la acción principal y lleva el relleno primary').toBe(true);
+        // Y es **la única**: ningún otro control del formulario lleva ese relleno (era lo que
+        // hacía que la foto pareciera la acción principal). Los corazones de ilusión se pintan
+        // rellenos de `primary` (`FilledHeart`, artboard 05/06), pero son decorativos
+        // (`aria-hidden`), no acciones: sus piezas quedan fuera de la cuenta.
+        const dialogo = page.getByRole('dialog');
+        const conRellenoPrimario = await dialogo.evaluate(
+            (el, rgb) =>
+                [el, ...Array.from(el.querySelectorAll('*'))].filter(
+                    (nodo) =>
+                        getComputedStyle(nodo).backgroundColor === rgb &&
+                        !nodo.closest('[data-testid="wish-heart-part"]')
+                ).length,
+            rgbPrimario
+        );
+        expect(
+            conRellenoPrimario,
+            'hay más de un elemento con el relleno de la acción principal en el formulario'
+        ).toBe(1);
+
+        // 3) La barra está pegada al borde inferior (ancho completo, con su línea) y no se mueve al
+        //    recorrer el formulario: es lo que promete el dibujo.
+        const barra = page.getByTestId('wish-form-bar');
+        const medirBarra = async () => {
+            const caja = await barra.boundingBox();
+            if (!caja) throw new Error('La barra de guardado no se puede medir.');
+            return caja;
+        };
+
+        const antes = await medirBarra();
+        expect(antes.width, 'la barra no ocupa el ancho de la pantalla').toBeGreaterThanOrEqual(360 - 1);
+        expect(
+            antes.y + antes.height,
+            'la barra no está pegada al borde inferior'
+        ).toBeGreaterThanOrEqual(800 - 2);
+        expect(
+            await barra.evaluate((el) => getComputedStyle(el).borderTopWidth),
+            'la barra no lleva la línea superior del artboard'
+        ).not.toBe('0px');
+
+        // El puntero al centro del formulario: la rueda va al elemento que hay debajo, y en la
+        // esquina superior izquierda solo hay cabecera.
+        await page.mouse.move(180, 420);
+        await page.mouse.wheel(0, 600);
+        await page.waitForTimeout(300);
+        const despues = await medirBarra();
+        expect(
+            Math.abs(despues.y - antes.y),
+            'la barra se movió al recorrer el formulario'
+        ).toBeLessThanOrEqual(1);
     });
 });

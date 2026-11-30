@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { E2E_CONFIG } from './config';
 import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate } from '../lib/updates'
 import { supabaseAdmin } from './supabase-admin';
-import { abrirFormularioDeDeseo } from './helpers/nuevo-deseo';
+import { CAMPO_TITULO_DEL_DESEO, abrirFormularioDeDeseo } from './helpers/nuevo-deseo';
 
 test.describe('Visibilidad de Deseos por Grupo', () => {
     // El usuario E2E ya está logueado por auth.setup.ts
@@ -18,21 +18,25 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         // Crear Regalo Público
         // El «+» pasa primero por la pantalla del enlace; el helper elige «No tengo enlace».
         await abrirFormularioDeDeseo(page);
-        await page.fill('input[placeholder="¿Qué deseas?"]', publicTitle);
-        const saveBtn1 = page.getByText('Guardar', { exact: true }).last();
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(publicTitle);
+        const saveBtn1 = page.getByRole('button', { name: 'Guardar deseo' });
         await saveBtn1.evaluate((el) => (el as HTMLElement).click());
         await expect(page.locator(`text=${publicTitle}`)).toBeVisible();
 
         // Crear Regalo Secreto (Excluido de E2E Test Group)
         await abrirFormularioDeDeseo(page);
-        await page.fill('input[placeholder="¿Qué deseas?"]', secretTitle);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(secretTitle);
 
-        // Marcar exclusión para E2E Test Group
-        const groupCheckbox = page.locator('label', { hasText: E2E_CONFIG.group.name }).locator('input[type="checkbox"]');
-        await expect(groupCheckbox).toBeVisible({ timeout: 10000 });
-        await groupCheckbox.check();
+        // La visibilidad son los radios del artboard (S12) en todas las plataformas: «Solo
+        // algunos grupos» abre la lista de grupos, y cada uno dice «Lo verá» o «No lo verá».
+        await page.getByRole('radio', { name: 'Solo algunos grupos' }).click();
+        const verGrupo = page.getByRole('checkbox', { name: new RegExp(E2E_CONFIG.group.name) });
+        await expect(verGrupo).toBeVisible({ timeout: 10000 });
+        await expect(verGrupo).toHaveAttribute('aria-checked', 'true');
+        await verGrupo.click();
+        await expect(verGrupo).toHaveAttribute('aria-checked', 'false');
 
-        const saveBtn2 = page.getByText('Guardar', { exact: true }).last();
+        const saveBtn2 = page.getByRole('button', { name: 'Guardar deseo' });
         await saveBtn2.evaluate((el) => (el as HTMLElement).click());
         await expect(page.locator(`text=${secretTitle}`)).toBeVisible();
 

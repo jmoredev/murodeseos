@@ -84,6 +84,14 @@ la extracción del enlace sigue rellenando la foto; la tarjeta de Mi lista (T4a)
 (`WishDetailModal`, T5) la sigue mostrando; las tarjetas de listas ajenas (`WishlistCard`) dejan de
 pintarla cuando se rediseñen en T6/T7.
 
+S15 — Avisos de T4 antes del merge (propietario, L19, verbatim): «Arreglamos los avisos antes». R3-001: el aviso
+«Rellenado a partir de …» sale sólo cuando la app ha leído el enlace (artboard 06:1100 «informa de lo que acaba de
+leer la app»), no por traer campos un borrador. R3-002: la nota de la vista previa cuenta los enlaces que se
+guardan (máx. 5, sin repetidos). R3-003: con el teclado abierto en web móvil la barra fija no tapa los últimos
+campos. A4: la vista previa de escritorio lleva la línea del ojo como la tarjeta de la lista. A2 (propietario):
+«Guardar siempre la moneda elegida (Recomendado)» — con o sin precio se guarda la moneda del selector («Sin
+moneda» la deja vacía); editar sin precio no borra la moneda.
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -110,8 +118,10 @@ pintarla cuando se rediseñen en T6/T7.
   sin foto) en el commit siguiente
 - [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
-  worker · rama
+  worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
   `feat/rediseno-04b-formulario` (desde T4a) · commit —
+- [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
+  (PR #105) · commit `66cf1f5`
 - [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -238,3 +248,55 @@ la revisión nativa de `1619443..d3f59b5` no entró en el presupuesto (`lens_con
 linaje) y el propietario eligió «Partir af6d084 en commits encadenados y revisarlos (Recomendado)»: T4b
 queda en `ec99c4b` (reglas), `6ebd9b3` (formulario + visibilidad), `e4e3d78` (tests), `4c48c9f` (pantalla
 del enlace), `4ca559b` (e2e y docs), mismo árbol que antes de partir.
+
+L16 — 2026-11-29, S14 aplicado: en T4a `5a827e8` (la tarjeta de Mi lista pinta siempre el icono; RED→GREEN
+con `__tests__/wishlist/MyWishCard-photo.test.tsx`); T4b rebasado sobre T4a (`276cc41` reglas, `10de90a`
+formulario + visibilidad, `aa22b71` tests, `e31d9ec` pantalla del enlace, `04467f6` e2e y docs) y
+`f7e8afd` (worker: bloque «Foto del producto» con vista previa, «Cambiar»/«Quitar», URL y galería →
+`wishlist-images`; RED 8 → GREEN). Checks en `f7e8afd`: tsc 0, eslint 0, Vitest 112 ficheros / 1 180 + 1
+todo; e2e sin ejecutar (sin Supabase local) → CI. Revisión nativa de `10de90a` (riesgo 2, lentes
+riesgo y fiabilidad) APROBADA `review-fcff8fba59290c35`, con avisos no bloqueantes: R3-001 el aviso
+«Rellenado a partir de …» sale con cualquier borrador con enlace, no sólo con una extracción; R3-002 la
+nota de la vista previa cuenta más de cinco enlaces aunque al guardar se recortan; R3-003 en web móvil la
+barra fija puede tapar los últimos campos con el teclado abierto (padding fijo de 120 px). Assess de
+`f7e8afd`: riesgo medio, revisión no debida. Pendientes menores de T4 (además de R3-001..003): la vista
+previa de escritorio no muestra la línea del ojo (A4 del verificador); al editar un deseo sin precio la
+moneda se guarda NULL (A2, ya pasaba antes).
+
+L17 — 2026-11-29, publicación y ajustes del propietario. Propietario: «Push de las dos ramas y 2 PRs apilados
+(Recomendado)» → PR #104 (T4a → `feat/rediseno`) y PR #105 (T4b → `feat/rediseno-04-lista`). CI 1: e2e rojo;
+`1193d57` (el nombre accesible del botón de la tienda lleva el dominio entero) y `3e225b5` (selector exacto de
+«Borrar»). CI 2: #104 verde; #105 rojo en `e2e/wishlist.spec.ts:67` (tras borrar, `getByText(título)` encuentra
+2 elementos: el título sigue en otro sitio, probablemente la vista previa del formulario) → PENDIENTE.
+Propietario: «Un detalle que estoy viendo ahora que lo pruebo es que los corazones de prioridad no están
+rellenos, cambian de color a rojo pero solo el borde, no rellenos» → `11c2c94` (`FilledHeart` dibujado; Feather
+sólo trae contorno). Propietario: «Otro detalle es que en la vista de ordenador está todo pegado a la izquierda,
+no se aprovecha bien el espacio. Al menos en mi pantall de 27'. Puedes utilizar ego-browser para lanzar la
+aplicación y verlo» → ego-browser no está instalado (enlace roto); con Playwright + Supabase local: causa en
+`components/ResponsiveLayout.tsx:188` (`self-stretch max-w-5xl` dentro de un contenedor que centra) →
+`318e397` marco centrado de 1280 px, con e2e que lo fija; capturas en `test-results/t4a-layout/`. Ambos
+arreglos llevados a T4b por merge (`ba0037b`), sin force-push.
+
+L18 — 2026-11-30, CI 3 de #105 (`426d4d3`): #104 verde; #105 rojo en dos e2e, ambos del test. (a)
+`e2e/wishlist.spec.ts:368` falla 3/3: cuenta todo lo que lleva el relleno `primary` dentro del diálogo y
+espera 1, pero desde `11c2c94` los 6 corazones de las tarjetas de ilusión del formulario son `FilledHeart`
+(3 piezas `bg-primary` cada uno) → 19. Arreglo: excluir las piezas `wish-heart-part` (decorativas,
+`aria-hidden`); la afirmación «Guardar es la única acción principal» se mantiene. (b) `:67` inestable:
+tras «Borrar», `getByText(título)` encuentra la tarjeta y la vista previa de escritorio del formulario
+(`WishForm.tsx:714`) hasta que el DELETE responde. Arreglo: comprobar la tarjeta por `wishlist-card-<id>`
+(líneas 201 y 213). Diagnóstico por explorador; tsc y eslint 0.
+Local (Supabase en Docker; :8081 lo ocupa el contenedor `educore-nginx-1` de otro proyecto, así que la app
+se sirvió en :8082 con una config temporal no versionada): `:67` y `:370` (antes `:368`) ×3 → 7/7 verdes.
+
+L19 — 2026-11-30. CI 4 de #105 (`ad08956`) verde; #104 verde. Propietario: «Arreglamos los avisos antes» → S15,
+T4c. Mapa del explorador: R3-001 `WishListTab.tsx:178-180` infiere «leído» de cualquier campo; R3-002
+`WishForm.tsx:715-722` cuenta la lista sin recortar; R3-003 `WishForm.tsx:730` padding fijo 120 frente a la
+barra que crece con `keyboardInset`; A4 `WishForm.tsx:714` sin `visibility`; A2 `WishListTab.tsx:396-405`
+anula la moneda sin precio (columna nullable sin default; sólo se pierde el símbolo). Propietario sobre A2:
+«Guardar siempre la moneda elegida (Recomendado)».
+
+L20 — 2026-11-30, T4c en `66cf1f5` (inline, RED→GREEN por aviso): A2 3 RED (2 tests que fijaban «sin precio no
+guarda moneda» reescritos por la decisión del propietario + edición conserva `USD`); R3-001 4 RED (marca `read`
+del borrador, puesta sólo por la pantalla del enlace al leer); R3-002, A4 y R3-003 5 RED en
+`__tests__/wishlist/WishForm.test.tsx`. `docs/DESIGN.md` al día. Checks: tsc 0, eslint 0, Vitest 113 ficheros /
+1 196 + 1 todo, e2e locales de deseos (21) verdes en :8082. Assess: riesgo medio, revisión no debida.

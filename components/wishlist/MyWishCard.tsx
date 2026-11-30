@@ -35,7 +35,14 @@ export interface MyWishCardProps {
     onLinkError?: (message: string) => void;
 }
 
-function Corazones({ llenos }: { llenos: number }) {
+/**
+ * Los tres corazones de la ilusión, llenos hasta `llenos`.
+ *
+ * Se exporta porque el formulario del deseo (06) pinta exactamente el mismo dato en sus tres
+ * tarjetas de radio: dos dibujos distintos de «cuánta ilusión» en la misma app serían dos formas
+ * de contar lo mismo.
+ */
+export function WishHearts({ llenos }: { llenos: number }) {
     return (
         <View className="flex-row gap-px" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {/* Llenos dibujados (Feather sólo trae el contorno) y vacíos con el contorno gris del
@@ -106,7 +113,7 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onL
             </View>
 
             <View className="mt-1.5 flex-row items-center gap-[7px]">
-                <Corazones llenos={priorityHearts(item.priority)} />
+                <WishHearts llenos={priorityHearts(item.priority)} />
                 <Text testID={`wish-priority-${item.id}`} className="text-[17px] font-sans text-ink-2">
                     {priorityWords(item.priority)}
                 </Text>
