@@ -245,3 +245,58 @@ describe('el atrás de la hoja no cierra el detalle a la vez (S16, forma)', () =
         expect(insertar).not.toHaveBeenCalled();
     });
 });
+
+// Casos límite del verificador independiente de T5b (S16).
+describe('reservar: casos límite (S16)', () => {
+    it('42501 dice «ya no está disponible» y NO «otra persona»', async () => {
+        insertar.mockResolvedValue({
+            error: { code: '42501', message: 'new row violates row-level security policy for table "wishlist_reservations"', details: null, hint: null },
+        });
+        const tarjeta = await abrirLista();
+        fireEvent.click(within(tarjeta).getByTestId('wish-reserve-button'));
+        await screen.findByTestId('reserve-sheet');
+        await act(async () => {
+            fireEvent.click(screen.getByTestId('reserve-sheet-confirm'));
+        });
+        expect(insertar).toHaveBeenCalledTimes(1);
+        expect(await screen.findByText('Este regalo ya no está disponible.')).toBeInTheDocument();
+        expect(screen.queryByText('Ese regalo ya lo regala otra persona.')).not.toBeInTheDocument();
+        expect(within(tarjeta).getByTestId('wish-reserve-button')).toBeInTheDocument();
+    });
+
+    it('dos toques en «Sí, lo regalo yo» insertan una sola vez', async () => {
+        let resolver: (v: any) => void = () => {};
+        insertar.mockImplementation(() => new Promise((res) => { resolver = res; }));
+        const tarjeta = await abrirLista();
+        fireEvent.click(within(tarjeta).getByTestId('wish-reserve-button'));
+        const confirmar = await screen.findByTestId('reserve-sheet-confirm');
+        fireEvent.click(confirmar);
+        fireEvent.click(confirmar);
+        await act(async () => {
+            resolver({ error: null });
+        });
+        expect(insertar).toHaveBeenCalledTimes(1);
+    });
+
+    it('Escape cierra la hoja y deja el detalle abierto', async () => {
+        const tarjeta = await abrirLista();
+        fireEvent.click(within(tarjeta).getByText(DESEO.title));
+        await screen.findByTestId('wish-detail-modal');
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await screen.findByTestId('reserve-sheet');
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        });
+        await waitFor(() => expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument());
+        expect(screen.getByTestId('wish-detail-modal')).toBeInTheDocument();
+        expect(insertar).not.toHaveBeenCalled();
+    });
+
+    it('la hoja muestra el título y el precio del deseo', async () => {
+        const tarjeta = await abrirLista();
+        fireEvent.click(within(tarjeta).getByTestId('wish-reserve-button'));
+        const hoja = await screen.findByTestId('reserve-sheet-wish');
+        expect(within(hoja).getByText(DESEO.title)).toBeInTheDocument();
+        expect(hoja.textContent).toMatch(/25,00\s*€/);
+    });
+});

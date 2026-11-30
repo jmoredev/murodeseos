@@ -369,7 +369,7 @@ desde los dos disparadores, tarjeta y detalle) y `lib/wish-reservation.ts` (`Wis
 `42501` sigue genérico, que ahí no se puede afirmar autoría). Sin fecha de reserva (no hay «Reservado el …» y no hay
 migración), sin consultas nuevas a `wishlist_reservations` (sólo el RPC de siempre) y sin leer `reserver_id`; el deseo
 propio sigue sin UI de reserva. La **carrera** de dos reservas deja el deseo como reservado por otra persona en la
-rejilla, en el detalle abierto y en la hoja, con el aviso «Ese regalo ya lo regala otra persona.», y no reintenta.
+rejilla y en el detalle abierto (la hoja se cierra), con el aviso «Ese regalo ya lo regala otra persona.», y no reintenta.
 La **tarjeta** de la lista ajena conserva sus palabras («Reservar» / «Cancelar reserva») hasta el rediseño de T6/T7 y
 sólo gana la confirmación: sus `wish-reserve-button` / `wish-cancel-reserve-button` no cambian. RED→GREEN: 4 ficheros,
 10 pruebas rojas contra el código de T5a (`reservation-copy` y `ReserveConfirmSheet` no existían → 9/9 y 8/8;
@@ -384,3 +384,9 @@ saltados (las capturas móviles no corren en chromium), y `mobile-screens` + `mo
 + 1 que pasó al reintentar (`/reset-password` agotó los 30 s en el primer arranque del servidor, el mismo roce de L23).
 Documentado en `docs/DESIGN.md` (apartado nuevo «Reservar con palabras y confirmación») y `docs/DEVELOPMENT.md`.
 Commit d56b5af.
+
+L25 — 2026-11-30, verificación independiente de T5b (riesgo 4, concurrencia): PASS en S4, S7 y S16. Carrera real
+contra Supabase local con dos clientes: la segunda inserción da `23505`, la propia `42501`, el RPC nunca devuelve
+`reserver_id`. Aviso: la hoja no dice «otra persona», se cierra (corregido en `docs/DESIGN.md` y L24). Sus casos
+límite (42501 sin afirmar autoría, doble toque = una inserción, Escape cierra sólo la hoja, línea del deseo con
+precio) quedan como tests en `__tests__/wishlist/reserve-flow.test.tsx` (10/10).
