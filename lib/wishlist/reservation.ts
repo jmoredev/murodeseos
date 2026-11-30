@@ -61,6 +61,11 @@ export const RESERVED_TOAST = 'Regalo reservado';
 export const CANCELED_TOAST = 'Reserva cancelada';
 /** La carrera de dos reservas: se dice lo que pasó de verdad, y no se invita a reintentar. */
 export const ALREADY_RESERVED_TOAST = 'Ese regalo ya lo regala otra persona.';
+/**
+ * El `23505` que resulta ser la reserva **propia**: otra pestaña, otro dispositivo o una respuesta
+ * que se perdió por el camino. No es un fallo y no se cuenta como «otra persona».
+ */
+export const ALREADY_RESERVED_BY_ME_TOAST = 'Ya lo tenías reservado.';
 
 /** La decisión de la ficha, resuelta en palabras y en una sola acción. */
 export interface ReservationPanel {

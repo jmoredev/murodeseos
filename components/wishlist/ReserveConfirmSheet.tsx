@@ -27,10 +27,29 @@ import {
  *   delante el detalle) y con Escape en web.
  * - Mientras la reserva está en vuelo, confirmar está deshabilitado: la carrera de dos reservas no
  *   se arregla reintentando, se arregla pidiéndola una sola vez.
+ * - Cerrar **no** se deshabilita nunca, tampoco con la reserva en vuelo (R3-002): el vuelo sólo
+ *   protege el botón de confirmar. Quien decide qué hacer al cerrar es la pantalla que la abre.
+ * - En la hoja del móvil los dos botones ocupan la fila entera; en el diálogo de escritorio se
+ *   ajustan a su texto (`reserveSheetActionClassName`), porque con `w-full` dentro de la fila
+ *   «Ahora no» se salía de la caja (R3-001).
  *
  * La pinta la pantalla que la abre (`app/wishlist/[id]/index.tsx`), porque la comparten la tarjeta
  * de la lista y la barra fija del detalle: dos disparadores, una sola confirmación.
  */
+
+/**
+ * El tamaño de los dos botones de la hoja, que **no** es el mismo en las dos formas.
+ *
+ * En la hoja del móvil van uno debajo del otro y ocupan la fila entera (`w-full`). En el **diálogo
+ * de escritorio** comparten una fila (`flex-row justify-end`), y ahí `w-full` es pedir el ancho
+ * completo de la fila para cada uno: como en React Native el `flexShrink` por defecto es `0`, los
+ * dos botones se salían de la caja y «Ahora no» se montaba sobre «Sí, lo regalo yo» (R3-001). En el
+ * diálogo se ajustan a su texto con su propio relleno y se alinean a la derecha, como los de
+ * `components/ConfirmModal.tsx`.
+ */
+export function reserveSheetActionClassName(desktop: boolean): string {
+    return desktop ? 'min-h-[48px] px-5 py-2.5' : 'min-h-[52px] w-full px-5';
+}
 
 export interface ReserveConfirmSheetProps {
     visible: boolean;
@@ -69,7 +88,7 @@ export function ReserveConfirmSheet({ visible, wish, onClose, onConfirm, busy = 
             accessibilityRole="button"
             accessibilityLabel={RESERVE_SHEET_CONFIRM}
             accessibilityState={{ disabled: busy }}
-            className={`min-h-[52px] w-full items-center justify-center rounded-full bg-primary px-5 shadow-sh-cta active:bg-primary-dark ${
+            className={`${reserveSheetActionClassName(isDesktop)} items-center justify-center rounded-full bg-primary shadow-sh-cta active:bg-primary-dark ${
                 busy ? 'opacity-60' : ''
             }`}
         >
@@ -83,7 +102,7 @@ export function ReserveConfirmSheet({ visible, wish, onClose, onConfirm, busy = 
             onPress={onClose}
             accessibilityRole="button"
             accessibilityLabel={RESERVE_SHEET_CANCEL}
-            className="min-h-[52px] w-full items-center justify-center rounded-full border-2 border-border-strong bg-surface px-5 active:bg-hover-control"
+            className={`${reserveSheetActionClassName(isDesktop)} items-center justify-center rounded-full border-2 border-border-strong bg-surface active:bg-hover-control`}
         >
             <Text className="text-[17px] font-sans-bold text-ink">{RESERVE_SHEET_CANCEL}</Text>
         </Pressable>

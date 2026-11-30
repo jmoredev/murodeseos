@@ -246,6 +246,161 @@ describe('el atrás de la hoja no cierra el detalle a la vez (S16, forma)', () =
     });
 });
 
+// R1 / R3-003 / R4-002: un 23505 no siempre es «otra persona».
+describe('un 23505 se contrasta con el estado real del deseo (R3-003)', () => {
+    it('si el RPC dice que la reserva es mía, el deseo queda como mío con su mensaje honesto', async () => {
+        insertar.mockResolvedValue({
+            error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+        });
+
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+
+        // La reserva que choca es **mía** (otra pestaña, otra sesión, una respuesta perdida).
+        rpc.mockResolvedValue({ data: [{ item_id: DESEO.id, reserved_by_me: true }], error: null });
+
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await act(async () => {
+            fireEvent.click(await screen.findByTestId('reserve-sheet-confirm'));
+        });
+
+        // Una sola inserción, y el estado se vuelve a preguntar por el RPC de siempre: ninguna
+        // consulta nueva a `wishlist_reservations` y ninguna autoría.
+        expect(insertar).toHaveBeenCalledTimes(1);
+        const lecturas = () =>
+            rpc.mock.calls.filter(([nombre]) => nombre === 'get_wishlist_reservation_states');
+        await waitFor(() => expect(lecturas()).toHaveLength(2));
+        expect(lecturas()[1]).toEqual(['get_wishlist_reservation_states', { owner_uuid: 'u-2' }]);
+        expect(tablasLeidas).not.toContain('wishlist_reservations');
+
+        // «Lo regalas tú», con «Dejar de reservarlo» y un mensaje que no miente.
+        await waitFor(() =>
+            expect(screen.getByTestId('wish-detail-reserved-by-me')).toHaveTextContent('Lo regalas tú'),
+        );
+        expect(screen.getByTestId('wish-detail-cancel-reserve-button')).toHaveTextContent(
+            'Dejar de reservarlo',
+        );
+        expect(await screen.findByText('Ya lo tenías reservado.')).toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reserved-by-other')).not.toBeInTheDocument();
+        expect(screen.queryByText('Ese regalo ya lo regala otra persona.')).not.toBeInTheDocument();
+    });
+
+    it('si el RPC dice que la reserva es de otra persona, se cuenta como hoy', async () => {
+        insertar.mockResolvedValue({
+            error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+        });
+
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+
+        rpc.mockResolvedValue({ data: [{ item_id: DESEO.id, reserved_by_me: false }], error: null });
+
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await act(async () => {
+            fireEvent.click(await screen.findByTestId('reserve-sheet-confirm'));
+        });
+
+        await waitFor(() =>
+            expect(screen.getByTestId('wish-detail-reserved-by-other')).toHaveTextContent(
+                'Ya lo regala otra persona',
+            ),
+        );
+        expect(screen.getByText('No puedes reservarlo')).toBeInTheDocument();
+        expect(await screen.findByText('Ese regalo ya lo regala otra persona.')).toBeInTheDocument();
+        expect(screen.queryByText('Ya lo tenías reservado.')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-cancel-reserve-button')).not.toBeInTheDocument();
+    });
+
+    it('si el RPC falla, se queda el mapa de hoy: reservado por otra persona', async () => {
+        insertar.mockResolvedValue({
+            error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+        });
+
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+
+        rpc.mockRejectedValue(new Error('la lectura de estados se cayó'));
+
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await act(async () => {
+            fireEvent.click(await screen.findByTestId('reserve-sheet-confirm'));
+        });
+
+        await waitFor(() =>
+            expect(screen.getByTestId('wish-detail-reserved-by-other')).toHaveTextContent(
+                'Ya lo regala otra persona',
+            ),
+        );
+        expect(await screen.findByText('Ese regalo ya lo regala otra persona.')).toBeInTheDocument();
+        expect(screen.queryByText('Ya lo tenías reservado.')).not.toBeInTheDocument();
+        expect(within(tarjeta).queryByTestId('wish-reserve-button')).not.toBeInTheDocument();
+    });
+});
+
+// R3-002 / R4-001: la hoja no puede atrapar a nadie mientras la reserva está en vuelo.
+describe('la hoja se puede cerrar con la reserva en vuelo (R3-002)', () => {
+    it('«Ahora no» la cierra, no cancela ni repite la inserción, y el resultado llega después', async () => {
+        let resolver: (v: any) => void = () => {};
+        insertar.mockImplementation(() => new Promise((res) => { resolver = res; }));
+
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await screen.findByTestId('reserve-sheet');
+
+        fireEvent.click(screen.getByTestId('reserve-sheet-confirm'));
+        expect(insertar).toHaveBeenCalledTimes(1);
+
+        // Con la inserción en vuelo, «Ahora no» sigue cerrando: nadie se queda encerrado si la
+        // petición se cuelga.
+        fireEvent.click(screen.getByTestId('reserve-sheet-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument());
+
+        // Cerrar no cancela la petición (no hay delete) ni la repite.
+        expect(borrar).not.toHaveBeenCalled();
+        expect(insertar).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolver({ error: null });
+        });
+
+        // El resultado real llega a la lista y al detalle, y la hoja no se reabre sola.
+        await waitFor(() =>
+            expect(screen.getByTestId('wish-detail-reserved-by-me')).toHaveTextContent('Lo regalas tú'),
+        );
+        expect(await screen.findByText('Regalo reservado')).toBeInTheDocument();
+        expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-cancel-reserve-button')).toBeInTheDocument();
+        expect(within(tarjeta).getByTestId('wish-cancel-reserve-button')).toBeInTheDocument();
+    });
+
+    it('Escape también la cierra en vuelo, y el fallo posterior cuenta su aviso sin reabrirla', async () => {
+        let resolver: (v: any) => void = () => {};
+        insertar.mockImplementation(() => new Promise((res) => { resolver = res; }));
+
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await screen.findByTestId('reserve-sheet');
+
+        fireEvent.click(screen.getByTestId('reserve-sheet-confirm'));
+        await act(async () => {
+            window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        });
+        await waitFor(() => expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument());
+
+        await act(async () => {
+            resolver({ error: { code: '42501', message: 'row-level security', details: null, hint: null } });
+        });
+
+        expect(await screen.findByText('Este regalo ya no está disponible.')).toBeInTheDocument();
+        expect(insertar).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument();
+        // El deseo sigue libre: el fallo no inventa un estado.
+        expect(screen.getByTestId('wish-detail-reserve-button')).toBeInTheDocument();
+    });
+});
+
 // Casos límite del verificador independiente de T5b (S16).
 describe('reservar: casos límite (S16)', () => {
     it('42501 dice «ya no está disponible» y NO «otra persona»', async () => {

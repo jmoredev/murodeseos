@@ -11,6 +11,7 @@ import { WishlistCard, GiftItem, Priority } from '@/components/WishlistCard';
 import { WishDetailModal } from '@/components/WishDetailModal';
 import { ReserveConfirmSheet } from '@/components/wishlist/ReserveConfirmSheet';
 import {
+    ALREADY_RESERVED_BY_ME_TOAST,
     ALREADY_RESERVED_TOAST,
     CANCELED_TOAST,
     RESERVED_TOAST,
@@ -42,7 +43,7 @@ export default function UserWishlistPage() {
     const [selectedItem, setSelectedItem] = useState<GiftItem | null>(null);
     /** El deseo cuya reserva está esperando la confirmación de la hoja «¿Lo regalas tú?». */
     const [confirmandoReserva, setConfirmandoReserva] = useState<GiftItem | null>(null);
-    /** La reserva está en vuelo: la hoja no deja pedirla dos veces. */
+    /** La reserva está en vuelo: la hoja no deja pedirla dos veces (seguir en vuelo no la bloquea). */
     const [reservando, setReservando] = useState(false);
     const [reservationDegraded, setReservationDegraded] = useState(false);
     /** Los grupos de la otra persona que puedes ver: los que tenéis en común (08 · D1). */
@@ -226,8 +227,20 @@ export default function UserWishlistPage() {
 
             if (err instanceof WishAlreadyReservedError) {
                 // La carrera de dos reservas: la clave primaria de `wishlist_reservations.item_id`
-                // rechazó la segunda inserción (`23505`), así que el deseo **ya lo regala otra
-                // persona**. Dejarlo como libre era mentir; se dice lo que pasó.
+                // rechazó la segunda inserción (`23505`). Pero un `23505` **no siempre es otra
+                // persona**: la reserva que choca puede ser la mía (otra pestaña, otro dispositivo,
+                // una respuesta que se perdió). Se vuelve a preguntar por el estado **de ese deseo**
+                // con el RPC de siempre —nunca con una consulta a `wishlist_reservations`, y sin
+                // leer jamás `reserver_id`— y se cuenta lo que dice.
+                const { states, degraded } = await getWishlistReservationStatesSafe(targetUserId);
+                if (!degraded && states.get(item.id) === true) {
+                    aplicarEstadoReserva(item.id, 'reserved_by_me');
+                    showToast(ALREADY_RESERVED_BY_ME_TOAST, 'info');
+                    return;
+                }
+
+                // Si el RPC dice que no es mía —o si la relectura falla y no se puede afirmar
+                // nada— se queda el mapa de siempre: reservado por otra persona, dicho sin autoría.
                 aplicarEstadoReserva(item.id, 'reserved_by_other');
                 showToast(ALREADY_RESERVED_TOAST, 'error');
                 return;
@@ -398,9 +411,11 @@ export default function UserWishlistPage() {
             <ReserveConfirmSheet
                 visible={!!confirmandoReserva}
                 wish={confirmandoReserva ? reserveSheetWish(confirmandoReserva) : null}
-                onClose={() => {
-                    if (!reservando) setConfirmandoReserva(null);
-                }}
+                // La hoja se cierra **siempre**, también con la reserva en vuelo (R3-002/R4-001):
+                // si la petición se cuelga, el usuario no puede quedarse encerrado. Cerrar no
+                // cancela la inserción ni la repite —la respuesta sigue llegando a la lista y al
+                // detalle— y el botón de confirmar sigue protegido por `busy`.
+                onClose={() => setConfirmandoReserva(null)}
                 onConfirm={confirmarReserva}
                 busy={reservando}
             />
