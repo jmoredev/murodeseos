@@ -198,7 +198,9 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await expect(confirmBtn).toBeVisible();
         await confirmBtn.click();
 
-        await expect(page.getByText(testItem.title)).not.toBeVisible();
+        // Por la tarjeta y no por el texto: hasta que el DELETE responde, el título también está
+        // en la vista previa del formulario de escritorio, y `getByText` encontraría dos.
+        await expect(page.getByTestId(`wishlist-card-${body.id}`)).toHaveCount(0);
 
         // Eliminar segundo
         await page.getByLabel(`Editar: ${anotherItem.title}`).click();
@@ -210,7 +212,7 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
 
         await page.getByRole('button', { name: 'Borrar', exact: true }).click();
 
-        await expect(page.getByText(anotherItem.title)).not.toBeVisible();
+        await expect(page.getByTestId(`wishlist-card-${body2.id}`)).toHaveCount(0);
     });
 
     test('debe validar las entradas del formulario', async ({ page }) => {
@@ -423,12 +425,16 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         ).toBe(true);
 
         // Y es **la única**: ningún otro control del formulario lleva ese relleno (era lo que
-        // hacía que la foto pareciera la acción principal).
+        // hacía que la foto pareciera la acción principal). Los corazones de ilusión se pintan
+        // rellenos de `primary` (`FilledHeart`, artboard 05/06), pero son decorativos
+        // (`aria-hidden`), no acciones: sus piezas quedan fuera de la cuenta.
         const dialogo = page.getByRole('dialog');
         const conRellenoPrimario = await dialogo.evaluate(
             (el, rgb) =>
                 [el, ...Array.from(el.querySelectorAll('*'))].filter(
-                    (nodo) => getComputedStyle(nodo).backgroundColor === rgb
+                    (nodo) =>
+                        getComputedStyle(nodo).backgroundColor === rgb &&
+                        !nodo.closest('[data-testid="wish-heart-part"]')
                 ).length,
             rgbPrimario
         );

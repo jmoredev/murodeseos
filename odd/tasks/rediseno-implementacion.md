@@ -266,3 +266,14 @@ aplicación y verlo» → ego-browser no está instalado (enlace roto); con Play
 `components/ResponsiveLayout.tsx:188` (`self-stretch max-w-5xl` dentro de un contenedor que centra) →
 `318e397` marco centrado de 1280 px, con e2e que lo fija; capturas en `test-results/t4a-layout/`. Ambos
 arreglos llevados a T4b por merge (`ba0037b`), sin force-push.
+
+L18 — 2026-11-30, CI 3 de #105 (`426d4d3`): #104 verde; #105 rojo en dos e2e, ambos del test. (a)
+`e2e/wishlist.spec.ts:368` falla 3/3: cuenta todo lo que lleva el relleno `primary` dentro del diálogo y
+espera 1, pero desde `11c2c94` los 6 corazones de las tarjetas de ilusión del formulario son `FilledHeart`
+(3 piezas `bg-primary` cada uno) → 19. Arreglo: excluir las piezas `wish-heart-part` (decorativas,
+`aria-hidden`); la afirmación «Guardar es la única acción principal» se mantiene. (b) `:67` inestable:
+tras «Borrar», `getByText(título)` encuentra la tarjeta y la vista previa de escritorio del formulario
+(`WishForm.tsx:714`) hasta que el DELETE responde. Arreglo: comprobar la tarjeta por `wishlist-card-<id>`
+(líneas 201 y 213). Diagnóstico por explorador; tsc y eslint 0.
+Local (Supabase en Docker; :8081 lo ocupa el contenedor `educore-nginx-1` de otro proyecto, así que la app
+se sirvió en :8082 con una config temporal no versionada): `:67` y `:370` (antes `:368`) ×3 → 7/7 verdes.
