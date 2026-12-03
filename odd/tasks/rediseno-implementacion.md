@@ -460,3 +460,12 @@ pinta en absoluto sobre un hueco reservado. El detalle se guarda por id y se lee
 1 293 pruebas + 1 todo. E2E locales en :8082 con config temporal (ya borrada): mobile-screens (con el nuevo 09b),
 already-have-it, wishlist, card-heights y responsive-wishlist en chromium + Mobile Chrome → 50 verdes, 11 saltados (las
 capturas sólo móviles en chromium). `docs/DESIGN.md` y `docs/DEVELOPMENT.md` al día. Commit 5425c44.
+
+L31 — 2026-12-03, verificación independiente de T5c (`5425c44` + `7e4d1f3`, riesgo 3): S4, S7, S14, S16 e ítem 3
+PASS (el detalle ajeno sin cambios; la tarjeta sin botones anidados; geometría del botón de la tienda idéntica en web,
+medida). En vitest, un fallo intermitente ajeno al cambio (`__tests__/login.test.tsx:243`, que pasa 13/13 en aislado).
+Avisos: (1) sin el icono de lápiz en «Editar» del artboard (la tarjeta tampoco lo lleva; queda como trabajo posterior);
+(2) en nativo, Yoga cuenta el padding del padre en el posicionamiento absoluto → arreglado en fc60d59: el botón se ancla a
+un contenedor sin padding (`top-[68px] -right-1.5`). Checks: tsc 0; eslint 0; MyWishCard 15/15; e2e locales en :8082
+(mobile-screens, wishlist, card-heights, already-have-it; chromium + Mobile Chrome) 32 verdes, 11 saltados. Sondas del
+verificador no recuperables (el scratch ya no estaba). Siguiente: revisión nativa del tramo `688246d..`.
