@@ -479,3 +479,12 @@ comprueba la ausencia de `wish-detail-reservation`); R3-001 (WARNING, mismo fich
 `wish-detail-empty` es vacía porque el ejemplo tiene nota; falta el caso del deseo propio sin enlace ni nota); R3-002
 (WARNING, `__tests__/WishListTab.test.tsx:361`: «sin reservas» sólo mira `from('wishlist_reservations')`, no el RPC
 `get_wishlist_reservation_states`).
+
+L33 — 2026-12-03, propietario: «Arreglar los 4 avisos de T5c y después los PR». R2-001: guarda e2e en
+`e2e/wishlist.spec.ts` (360 px): el botón de la tienda cae sobre su hueco `wish-link-slot-<id>` con ±1 px en x, y,
+ancho y alto. R2-002: el caso de escritorio del detalle propio, con `reserved_by_me` y manejadores de reserva, comprueba
+que no hay decisión ni barra. R3-001: caso nuevo «sin enlace ni nota» con la persona presente → el componente ya no pinta
+«pregúntale a X» en el deseo propio (`!isOwner`). R3-002: Mi lista vigila también el RPC
+`get_wishlist_reservation_states`. Lápiz (`edit-2`) en «Editar» del detalle, como en el artboard. RED 2 (lápiz,
+pregúntale) → GREEN. Checks: tsc 0; eslint 0; vitest 120 ficheros / 1 294 + 1 todo; e2e locales en :8082 (wishlist +
+mobile-screens; chromium + Mobile Chrome) 24 verdes, 11 saltados. Commit 6fea7c2.
