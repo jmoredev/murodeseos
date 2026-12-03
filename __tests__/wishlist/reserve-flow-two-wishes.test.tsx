@@ -98,7 +98,7 @@ describe('P1 · R3-002: una respuesta tardia de A no debe tocar la hoja de B', (
         expect(screen.queryByTestId('reserve-sheet'), 'la hoja de B se cerro sola con la respuesta de A').toBeInTheDocument();
     });
 
-    it('con la insercion de A colgada, el usuario no puede confirmar la reserva de B', async () => {
+    it('con la insercion de A colgada, el usuario sigue pudiendo confirmar la reserva de B', async () => {
         insertar.mockImplementationOnce(() => new Promise(() => {}));
         await abrirLista();
         fireEvent.click(botonReservarA());
@@ -181,6 +181,30 @@ describe('P2 · R3-003: el 23505 se contrasta por el RPC del deseo correcto', ()
         await waitFor(() => expect(screen.getByTestId('wish-detail-reserved-by-other')).toBeInTheDocument());
         expect(await screen.findByText('Ese regalo ya lo regala otra persona.')).toBeInTheDocument();
         expect(screen.queryByText('Ya lo tenías reservado.')).not.toBeInTheDocument();
+    });
+});
+
+describe('R4-001: la hoja reabierta durante la relectura del 23505', () => {
+    it('se cierra al llegar la relectura y no deja confirmar otra vez un deseo ya resuelto', async () => {
+        insertar.mockResolvedValue({ error: { code: '23505', message: 'duplicate key' } });
+        await abrirLista();
+        let resolverRpc: (v: any) => void = () => {};
+        rpc.mockImplementationOnce(() => new Promise((res) => { resolverRpc = res; }));
+
+        fireEvent.click(botonReservarA());
+        await screen.findByTestId('reserve-sheet');
+        await act(async () => { fireEvent.click(screen.getByTestId('reserve-sheet-confirm')); });
+        await waitFor(() => expect(screen.queryByTestId('reserve-sheet')).not.toBeInTheDocument());
+
+        // Mientras la relectura sigue en vuelo, el usuario vuelve a abrir la hoja del mismo deseo.
+        fireEvent.click(botonReservarA());
+        await screen.findByTestId('reserve-sheet');
+
+        await act(async () => { resolverRpc({ data: [{ item_id: A.id, reserved_by_me: true }], error: null }); });
+
+        await waitFor(() => expect(screen.queryByTestId('reserve-sheet'), 'la hoja reabierta sigue abierta sobre un deseo ya resuelto').not.toBeInTheDocument());
+        expect(screen.getByTestId(`wishlist-card-${A.id}`).querySelector('[data-testid="wish-cancel-reserve-button"]')).not.toBeNull();
+        expect(insertar).toHaveBeenCalledTimes(1);
     });
 });
 

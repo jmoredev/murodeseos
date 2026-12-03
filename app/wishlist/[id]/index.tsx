@@ -240,6 +240,9 @@ export default function UserWishlistPage() {
                 // con el RPC de siempre —nunca con una consulta a `wishlist_reservations`, y sin
                 // leer jamás `reserver_id`— y se cuenta lo que dice.
                 const { states, degraded } = await getWishlistReservationStatesSafe(targetUserId);
+                // Durante la relectura se puede haber vuelto a abrir la hoja de este deseo: ya está
+                // resuelto, así que se cierra otra vez para no dejar «Confirmar» activo sobre él.
+                cerrarSiEsLaSuya();
                 if (!degraded && states.get(item.id) === true) {
                     aplicarEstadoReserva(item.id, 'reserved_by_me');
                     showToast(ALREADY_RESERVED_BY_ME_TOAST, 'info');
