@@ -141,6 +141,9 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
             testID={`wishlist-card-${item.id}`}
             className="h-full rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-ambient"
         >
+            {/* El ancla del botón de la tienda es este contenedor **sin padding**: así su posición
+                absoluta es la misma en web (CSS) y en nativo (Yoga, que cuenta el padding del padre). */}
+            <View className="relative">
             {onOpen ? (
                 <Pressable
                     testID={`wish-open-${item.id}`}
@@ -162,11 +165,12 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
                     onPress={abrirTienda}
                     accessibilityRole="link"
                     accessibilityLabel={storeLinkLabel(enlace, item.title)}
-                    className="absolute right-1.5 top-[80px] h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface-container-lowest active:bg-primary-soft"
+                    className="absolute -right-1.5 top-[68px] h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface-container-lowest active:bg-primary-soft"
                 >
                     <AppIcon name="link" size={20} className="text-primary-dark" />
                 </Pressable>
             ) : null}
+            </View>
 
             {soloLectura ? null : (
                 <View className="mt-2 flex-row gap-2">
