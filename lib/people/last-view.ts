@@ -57,14 +57,17 @@ export function readLastView(store: LastViewStore | null | undefined): PersonasV
 
 /**
  * Recuerda la vista elegida. No lanza: recordar dónde estabas no puede impedir cambiar de vista.
+ * Devuelve si quedó guardada, para que quien la cambia sepa si tiene que recordársela él.
  */
-export function writeLastView(store: LastViewStore | null | undefined, view: PersonasView): void {
-    if (!store?.setItem) return;
+export function writeLastView(store: LastViewStore | null | undefined, view: PersonasView): boolean {
+    if (!store?.setItem) return false;
 
     try {
         store.setItem(LAST_VIEW_STORAGE_KEY, view);
+        return true;
     } catch {
         // Un almacenamiento lleno o prohibido deja la pestaña funcionando, sólo que sin memoria.
+        return false;
     }
 }
 
@@ -80,6 +83,13 @@ export function writeLastView(store: LastViewStore | null | undefined, view: Per
  * el valor cambia desde fuera (otra pestaña del navegador, una prueba que limpia el almacenamiento).
  */
 const oyentes = new Set<() => void>();
+
+/**
+ * La vista elegida que el dispositivo no dejó guardar (R3-001). Sin ella, la instantánea volvería a
+ * leer el almacenamiento sin cambios y el selector no cambiaría de vista. Vive mientras dura la
+ * página; en cuanto una vista se guarda bien, manda otra vez el almacenamiento.
+ */
+let vistaSinGuardar: PersonasView | null = null;
 
 function almacenamientoDelDispositivo(): LastViewStore | null {
     if (typeof window === 'undefined') return null;
@@ -103,13 +113,14 @@ function suscribir(oyente: () => void): () => void {
 export function useLastView(): PersonasView {
     return useSyncExternalStore(
         suscribir,
-        () => readLastView(almacenamientoDelDispositivo()),
+        () => vistaSinGuardar ?? readLastView(almacenamientoDelDispositivo()),
         () => DEFAULT_PERSONAS_VIEW,
     );
 }
 
 /** Cambia la vista y la recuerda en el dispositivo; el cambio se ve al instante. */
 export function setLastView(view: PersonasView): void {
-    writeLastView(almacenamientoDelDispositivo(), view);
+    const guardada = writeLastView(almacenamientoDelDispositivo(), view);
+    vistaSinGuardar = guardada ? null : view;
     for (const oyente of oyentes) oyente();
 }
