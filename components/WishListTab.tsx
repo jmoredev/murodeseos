@@ -32,10 +32,12 @@ import {
 import {
     MY_LIST_SORT_OPTIONS,
     myListSubtitle,
+    ownWishVisibility,
     sortMyWishes,
     visibilityLine,
     type MyListSort,
 } from '@/lib/wishlist/my-list'
+import { WishDetailModal } from './WishDetailModal'
 
 export interface WishListTabProps {
     userId: string;
@@ -75,6 +77,10 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const [priceError, setPriceError] = useState<string | null>(null);
     const { showToast, ToastComponent } = useToast();
     const [itemToDelete, setItemToDelete] = useState<GiftItem | null>(null);
+    // El detalle del deseo propio (T5c) se guarda por id y se lee de `items`: así refleja lo
+    // guardado y desaparece solo si el deseo se borra.
+    const [detalleId, setDetalleId] = useState<string | null>(null);
+    const detalle = detalleId ? items.find((i) => i.id === detalleId) ?? null : null;
     // El dominio del que se acaba de leer el deseo, para el aviso «Rellenado a partir de X»
     // (artboard 06). `null` = no se acaba de leer nada.
     const [prefilledFrom, setPrefilledFrom] = useState<string | null>(null);
@@ -606,6 +612,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                                         key={item.id}
                                         item={item}
                                         visibility={visibilityLine(item.excludedGroupIds, userGroups)}
+                                        onOpen={(deseo) => setDetalleId(deseo.id)}
                                         onEdit={openForm}
                                         onAlreadyHave={setItemToDelete}
                                         onLinkError={(message) => showToast(message, 'error')}
@@ -698,6 +705,26 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                           }
                         : undefined
                 }
+            />
+
+            {/* El detalle del deseo propio (08 · P5, D2, T5c): sin reservas, con quién lo ve y sus
+                dos acciones. Cada acción cierra el detalle antes de abrir lo suyo. */}
+            <WishDetailModal
+                visible={!!detalle}
+                item={detalle}
+                onClose={() => setDetalleId(null)}
+                isOwner
+                ownerVisibility={
+                    detalle ? ownWishVisibility(detalle.excludedGroupIds, userGroups) : null
+                }
+                onEdit={(deseo) => {
+                    setDetalleId(null);
+                    openForm(deseo);
+                }}
+                onAlreadyHave={(deseo) => {
+                    setDetalleId(null);
+                    setItemToDelete(deseo);
+                }}
             />
 
             <ConfirmModal

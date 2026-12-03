@@ -112,6 +112,42 @@ export function visibilityLine(
     return `Solo lo ${verbo} ${joinSpanish(loVen.map((g) => g.name))}`;
 }
 
+/** Lo que dice «¿Quién puede verlo?» en el detalle de un deseo propio (08 · P5, D2). */
+export interface OwnWishVisibility {
+    /** Quién lo ve: «Solo lo ve Familia Martín», «Lo ven Familia Martín y Amigos de la Uni»… */
+    line: string;
+    /** Quién no lo ve, cuando lo ve alguien pero no todos: «Amigos de la Uni no lo ve.». */
+    notSeen: string | null;
+}
+
+/**
+ * «¿Quién puede verlo?» del detalle propio. A diferencia de la línea del ojo de la tarjeta
+ * (`visibilityLine`), aquí siempre hay algo que decir —también cuando lo ven todos— y, si lo ven
+ * sólo algunos, se nombra aparte a quién no lo ve. Un grupo excluido del que ya no eres miembro no
+ * cuenta.
+ */
+export function ownWishVisibility(
+    excludedGroupIds: readonly string[] | undefined,
+    groups: readonly MyListGroup[],
+): OwnWishVisibility {
+    if (groups.length === 0) return { line: 'Aún no estás en ningún grupo', notSeen: null };
+
+    const excluidos = new Set(excludedGroupIds ?? []);
+    const loVen = groups.filter((g) => !excluidos.has(g.id));
+    const noLoVen = groups.filter((g) => excluidos.has(g.id));
+    const verbo = (n: number) => (n === 1 ? 've' : 'ven');
+
+    if (loVen.length === 0) return { line: 'No lo ve ningún grupo', notSeen: null };
+    if (noLoVen.length === 0) {
+        return { line: `Lo ${verbo(loVen.length)} ${joinSpanish(loVen.map((g) => g.name))}`, notSeen: null };
+    }
+
+    return {
+        line: `Solo lo ${verbo(loVen.length)} ${joinSpanish(loVen.map((g) => g.name))}`,
+        notSeen: `${joinSpanish(noLoVen.map((g) => g.name))} no lo ${verbo(noLoVen.length)}.`,
+    };
+}
+
 /**
  * Nombre accesible del botón de la tienda: el dominio **entero** y el deseo, nunca la URL entera.
  * El recorte por el medio de `wishLinkHost` es para el texto visible; quien escucha el botón tiene

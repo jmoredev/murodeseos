@@ -353,6 +353,25 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         const altoEnlace = await enlace.evaluate((el) => el.getBoundingClientRect().height);
         expect(altoEnlace, 'el botón del enlace no llega a 44px').toBeGreaterThanOrEqual(44);
 
+        //    Y cae **exactamente** sobre su hueco junto al título (T5c): el botón se pinta en
+        //    absoluto (`top-[68px]`) para quedar fuera de la zona que abre el detalle, así que si
+        //    cambia la altura de la banda o el margen del título, se separaría del hueco.
+        if (body?.id) {
+            const tarjeta = page.getByTestId(`wishlist-card-${body.id}`);
+            const [hueco, botonTienda] = await Promise.all([
+                tarjeta.getByTestId(`wish-link-slot-${body.id}`).boundingBox(),
+                tarjeta.getByTestId(`wish-link-${body.id}`).boundingBox(),
+            ]);
+            expect(hueco, 'no se encontró el hueco del botón de la tienda').not.toBeNull();
+            expect(botonTienda, 'no se encontró el botón de la tienda').not.toBeNull();
+            for (const eje of ['x', 'y', 'width', 'height'] as const) {
+                expect(
+                    Math.abs(botonTienda![eje] - hueco![eje]),
+                    `el botón de la tienda se separa de su hueco en ${eje}`,
+                ).toBeLessThanOrEqual(1);
+            }
+        }
+
         // 3) «Ya lo tengo» tiene forma de botón: 44px de alto y fondo propio (no puede
         //    ser transparente, que es lo que lo hacía parecer un enlace).
         const yaLoTengo = page.getByTestId('wish-already-have').first();
