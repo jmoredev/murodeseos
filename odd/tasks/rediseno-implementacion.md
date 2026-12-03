@@ -469,3 +469,13 @@ Avisos: (1) sin el icono de lápiz en «Editar» del artboard (la tarjeta tampoc
 un contenedor sin padding (`top-[68px] -right-1.5`). Checks: tsc 0; eslint 0; MyWishCard 15/15; e2e locales en :8082
 (mobile-screens, wishlist, card-heights, already-have-it; chromium + Mobile Chrome) 32 verdes, 11 saltados. Sondas del
 verificador no recuperables (el scratch ya no estaba). Siguiente: revisión nativa del tramo `688246d..`.
+
+L32 — 2026-12-03, revisión nativa del tramo `688246d..8781946` (T5c, riesgo 3, lentes confiabilidad + legibilidad):
+`review-6e54094e00743722` **aprobada**, autoridad quemada (`gentle-ai.review-acknowledged/v1`). Cuatro avisos no
+bloqueantes para trabajo posterior: R2-001 (WARNING, `components/wishlist/MyWishCard.tsx:168`: el `top-[68px]` del botón
+de la tienda depende de la altura de la banda y del margen del título sin un test de geometría que lo guarde);
+R2-002 (SUGGESTION, `__tests__/wishlist/WishDetailModal.test.tsx:401-412`: el caso de escritorio del detalle propio no
+comprueba la ausencia de `wish-detail-reservation`); R3-001 (WARNING, mismo fichero :355: la aserción de
+`wish-detail-empty` es vacía porque el ejemplo tiene nota; falta el caso del deseo propio sin enlace ni nota); R3-002
+(WARNING, `__tests__/WishListTab.test.tsx:361`: «sin reservas» sólo mira `from('wishlist_reservations')`, no el RPC
+`get_wishlist_reservation_states`).
