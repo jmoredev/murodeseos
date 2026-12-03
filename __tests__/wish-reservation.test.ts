@@ -5,6 +5,7 @@ import {
     getWishlistReservationStates,
     getWishlistReservationStatesSafe,
     isWishSchemaMismatchError,
+    WishAlreadyReservedError,
     WishReservationError,
     WishSchemaMismatchError,
 } from '@/lib/wish-reservation';
@@ -36,6 +37,29 @@ describe('wish-reservation', () => {
         vi.mocked(supabase.from).mockReturnValue({ insert } as any);
 
         await expect(reserveWishlistItem('wish-1', 'user-2')).rejects.toBeInstanceOf(WishReservationError);
+    });
+
+    it('23505 se distingue del resto: la carrera de dos reservas es un caso esperado (S16)', async () => {
+        const insert = vi.fn().mockResolvedValue({
+            error: { code: '23505', message: 'duplicate key value violates unique constraint' },
+        });
+        vi.mocked(supabase.from).mockReturnValue({ insert } as any);
+
+        // La pantalla necesita saber que «ya lo tiene otra persona» para poder decirlo en vez de
+        // dejar el deseo como libre; con el tipo genérico no podía afirmarlo.
+        await expect(reserveWishlistItem('wish-1', 'user-2')).rejects.toBeInstanceOf(WishAlreadyReservedError);
+    });
+
+    it('42501 no se confunde con la carrera: ahí no se puede afirmar quién lo reservó', async () => {
+        const insert = vi.fn().mockResolvedValue({
+            error: { code: '42501', message: 'new row violates row-level security policy' },
+        });
+        vi.mocked(supabase.from).mockReturnValue({ insert } as any);
+
+        const error = await reserveWishlistItem('wish-1', 'user-2').catch((err) => err);
+
+        expect(error).toBeInstanceOf(WishReservationError);
+        expect(error).not.toBeInstanceOf(WishAlreadyReservedError);
     });
 
     it('maps 42501 (RLS: not visible or own wish) to WishReservationError', async () => {

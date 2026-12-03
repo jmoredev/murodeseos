@@ -4,11 +4,19 @@ import { useIsDesktop } from '@/lib/use-is-desktop';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/sign-out';
-import { reserveWishlistItem, cancelWishlistReservation, getWishlistReservationStatesSafe, ReservationState } from '@/lib/wish-reservation';
+import { reserveWishlistItem, cancelWishlistReservation, getWishlistReservationStatesSafe, WishAlreadyReservedError, ReservationState } from '@/lib/wish-reservation';
 import { getWishActionErrorMessage } from '@/lib/wish-action-errors';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import { WishlistCard, GiftItem, Priority } from '@/components/WishlistCard';
 import { WishDetailModal } from '@/components/WishDetailModal';
+import { ReserveConfirmSheet } from '@/components/wishlist/ReserveConfirmSheet';
+import {
+    ALREADY_RESERVED_BY_ME_TOAST,
+    ALREADY_RESERVED_TOAST,
+    CANCELED_TOAST,
+    RESERVED_TOAST,
+    reserveSheetWish,
+} from '@/lib/wishlist/reservation';
 import { toCurrencyCode, toPriceNumber } from '@/lib/format-price';
 import { loadPersonGroups, type WishDetailGroup } from '@/lib/wishlist/detail';
 import { ProfileInfoSection } from '@/components/ProfileInfoSection';
@@ -33,6 +41,13 @@ export default function UserWishlistPage() {
     const [error, setError] = useState<string | null>(null);
     const [user, setUser] = useState<any>(null);
     const [selectedItem, setSelectedItem] = useState<GiftItem | null>(null);
+    /** El deseo cuya reserva está esperando la confirmación de la hoja «¿Lo regalas tú?». */
+    const [confirmandoReserva, setConfirmandoReserva] = useState<GiftItem | null>(null);
+    /** La reserva está en vuelo: la hoja no deja pedirla dos veces (seguir en vuelo no la bloquea). */
+    // Las reservas en vuelo, **por deseo**: la hoja se puede cerrar con la inserción pendiente
+    // (R3-002), así que puede abrirse la de otro deseo mientras tanto, y ni el resultado tardío del
+    // primero ni su bloqueo pueden tocar la hoja del segundo.
+    const [reservandoIds, setReservandoIds] = useState<ReadonlySet<string>>(() => new Set());
     const [reservationDegraded, setReservationDegraded] = useState(false);
     /** Los grupos de la otra persona que puedes ver: los que tenéis en común (08 · D1). */
     const [personGroups, setPersonGroups] = useState<WishDetailGroup[]>([]);
@@ -171,26 +186,87 @@ export default function UserWishlistPage() {
         };
     }, [targetUserId, mostrarDemo]);
 
-    const handleReserve = async (item: GiftItem) => {
+    /**
+     * Pinta el nuevo estado de reserva del deseo en **los tres** sitios donde vive: la rejilla, el
+     * detalle abierto y la hoja de confirmación. Sin esto el detalle seguiría ofreciendo reservar
+     * un deseo que ya es de otra persona.
+     */
+    const aplicarEstadoReserva = (itemId: string, state: ReservationState): void => {
+        const conEstado = (i: GiftItem): GiftItem =>
+            i.id === itemId ? { ...i, reservationState: state } : i;
+        setItems((prev) => prev.map(conEstado));
+        setSelectedItem((prev) => (prev ? conEstado(prev) : prev));
+        setConfirmandoReserva((prev) => (prev ? conEstado(prev) : prev));
+    };
+
+    /**
+     * Reservar **pide confirmación** (decisión del propietario en S16): tanto desde la tarjeta de
+     * la lista como desde la barra fija del detalle, esto sólo abre la hoja. La escritura ocurre al
+     * confirmar, en `confirmarReserva`.
+     */
+    const handleReserve = (item: GiftItem) => {
         if (!user?.id) {
             showToast('Inicia sesión para reservar un regalo.', 'error');
             return;
         }
 
+        setConfirmandoReserva(item);
+    };
+
+    /** La reserva, ya confirmada en la hoja. Se pide **una sola vez**: no hay bucle de reintentos. */
+    const confirmarReserva = async () => {
+        const item = confirmandoReserva;
+        if (!item || !user?.id || reservandoIds.has(item.id)) return;
+
+        // Al terminar sólo se cierra la hoja si sigue siendo la de **este** deseo.
+        const cerrarSiEsLaSuya = () =>
+            setConfirmandoReserva((abierta) => (abierta?.id === item.id ? null : abierta));
+
+        setReservandoIds((ids) => new Set(ids).add(item.id));
         try {
             await reserveWishlistItem(item.id, user.id);
-
-            const update = (i: GiftItem): GiftItem =>
-                i.id === item.id ? { ...i, reservationState: 'reserved_by_me' } : i;
-            setItems((prev) => prev.map(update));
-            setSelectedItem((prev) => (prev?.id === item.id ? { ...prev, reservationState: 'reserved_by_me' } : prev));
-            showToast('Regalo reservado');
+            aplicarEstadoReserva(item.id, 'reserved_by_me');
+            cerrarSiEsLaSuya();
+            showToast(RESERVED_TOAST);
         } catch (err) {
             console.error('Error reserving item:', err);
+            cerrarSiEsLaSuya();
+
+            if (err instanceof WishAlreadyReservedError) {
+                // La carrera de dos reservas: la clave primaria de `wishlist_reservations.item_id`
+                // rechazó la segunda inserción (`23505`). Pero un `23505` **no siempre es otra
+                // persona**: la reserva que choca puede ser la mía (otra pestaña, otro dispositivo,
+                // una respuesta que se perdió). Se vuelve a preguntar por el estado **de ese deseo**
+                // con el RPC de siempre —nunca con una consulta a `wishlist_reservations`, y sin
+                // leer jamás `reserver_id`— y se cuenta lo que dice.
+                const { states, degraded } = await getWishlistReservationStatesSafe(targetUserId);
+                // Durante la relectura se puede haber vuelto a abrir la hoja de este deseo: ya está
+                // resuelto, así que se cierra otra vez para no dejar «Confirmar» activo sobre él.
+                cerrarSiEsLaSuya();
+                if (!degraded && states.get(item.id) === true) {
+                    aplicarEstadoReserva(item.id, 'reserved_by_me');
+                    showToast(ALREADY_RESERVED_BY_ME_TOAST, 'info');
+                    return;
+                }
+
+                // Si el RPC dice que no es mía —o si la relectura falla y no se puede afirmar
+                // nada— se queda el mapa de siempre: reservado por otra persona, dicho sin autoría.
+                aplicarEstadoReserva(item.id, 'reserved_by_other');
+                showToast(ALREADY_RESERVED_TOAST, 'error');
+                return;
+            }
+
             showToast(getWishActionErrorMessage(err, 'No se pudo reservar el regalo'), 'error');
+        } finally {
+            setReservandoIds((ids) => {
+                const siguientes = new Set(ids);
+                siguientes.delete(item.id);
+                return siguientes;
+            });
         }
     };
 
+    /** Dejar de reservarlo se deshace sin confirmación, como hasta ahora (S16). */
     const handleCancelReserve = async (item: GiftItem) => {
         if (!user?.id) {
             showToast('Inicia sesión para gestionar la reserva.', 'error');
@@ -199,10 +275,8 @@ export default function UserWishlistPage() {
 
         try {
             await cancelWishlistReservation(item.id, user.id);
-
-            setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, reservationState: 'available' } : i)));
-            setSelectedItem((prev) => (prev?.id === item.id ? { ...prev, reservationState: 'available' } : prev));
-            showToast('Reserva cancelada', 'info');
+            aplicarEstadoReserva(item.id, 'available');
+            showToast(CANCELED_TOAST, 'info');
         } catch (err) {
             console.error('Error canceling reservation:', err);
             showToast(getWishActionErrorMessage(err, 'No se pudo cancelar la reserva'), 'error');
@@ -344,6 +418,20 @@ export default function UserWishlistPage() {
                 personGroups={personGroups}
                 siblings={deseosMostrados}
                 onOpenSibling={setSelectedItem}
+            />
+
+            {/* Una sola confirmación para los dos disparadores: la tarjeta de la lista y la barra
+                fija del detalle. Se pinta aquí porque la comparten. */}
+            <ReserveConfirmSheet
+                visible={!!confirmandoReserva}
+                wish={confirmandoReserva ? reserveSheetWish(confirmandoReserva) : null}
+                // La hoja se cierra **siempre**, también con la reserva en vuelo (R3-002/R4-001):
+                // si la petición se cuelga, el usuario no puede quedarse encerrado. Cerrar no
+                // cancela la inserción ni la repite —la respuesta sigue llegando a la lista y al
+                // detalle— y el botón de confirmar sigue protegido por `busy`.
+                onClose={() => setConfirmandoReserva(null)}
+                onConfirm={confirmarReserva}
+                busy={!!confirmandoReserva && reservandoIds.has(confirmandoReserva.id)}
             />
 
             {/* Mobile Info Modal */}

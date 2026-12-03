@@ -178,6 +178,88 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         await expect(page.getByText('Talla Camiseta')).toBeVisible({ timeout: 10000 });
     });
 
+    test('el diálogo de reserva de escritorio cabe con sus dos botones y sin solaparse (R3-001)', async ({ page }) => {
+        // El fallo que vigila: en el diálogo de escritorio los dos botones de la hoja «¿Lo regalas
+        // tú?» comparten una fila y los dos pedían el ancho completo (`w-full`). Dentro de un
+        // `flex-row` eso es más que la fila, y como en React Native el `flexShrink` por defecto es
+        // `0`, «Ahora no» se salía de la caja y se montaba sobre «Sí, lo regalo yo». jsdom no
+        // calcula geometría, así que la regla se fija por clases en
+        // `__tests__/wishlist/reserve-sheet-layout.test.tsx` y el tamaño real se mide aquí.
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.reload();
+
+        const card = page.getByTestId(`wishlist-card-${createdFriendWish!.id}`);
+        await card.getByText(createdFriendWish!.title, { exact: true }).click();
+        await expect(page.getByTestId('wish-detail-modal')).toBeVisible({ timeout: 10000 });
+
+        await page.getByTestId('wish-detail-reserve-button').click();
+        await expect(page.getByTestId('reserve-sheet')).toBeVisible({ timeout: 10000 });
+
+        // Los dos botones existen y se ven.
+        await expect(page.getByTestId('reserve-sheet-confirm')).toBeVisible();
+        await expect(page.getByTestId('reserve-sheet-cancel')).toBeVisible();
+
+        const cajas = await page.evaluate(() => {
+            const caja = (testID: string) => {
+                const el = document.querySelector(`[data-testid="${testID}"]`);
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return {
+                    left: Math.round(r.left * 10) / 10,
+                    right: Math.round(r.right * 10) / 10,
+                    top: Math.round(r.top * 10) / 10,
+                    bottom: Math.round(r.bottom * 10) / 10,
+                    width: Math.round(r.width * 10) / 10,
+                };
+            };
+            return {
+                sheet: caja('reserve-sheet'),
+                confirm: caja('reserve-sheet-confirm'),
+                cancel: caja('reserve-sheet-cancel'),
+            };
+        });
+
+        const { sheet, confirm, cancel } = cajas;
+        expect(sheet, 'la hoja de reserva no se midió').not.toBeNull();
+        expect(confirm, 'el botón de confirmar no se midió').not.toBeNull();
+        expect(cancel, 'el botón de «Ahora no» no se midió').not.toBeNull();
+
+        // 1) Los dos botones caben dentro de la caja del diálogo (con medio píxel de tolerancia por
+        // el redondeo subpíxel).
+        for (const [nombre, boton] of [
+            ['«Sí, lo regalo yo»', confirm!],
+            ['«Ahora no»', cancel!],
+        ] as const) {
+            expect(boton.left, `${nombre} se sale por la izquierda del diálogo`).toBeGreaterThanOrEqual(
+                sheet!.left - 0.5,
+            );
+            expect(boton.right, `${nombre} se sale por la derecha del diálogo`).toBeLessThanOrEqual(
+                sheet!.right + 0.5,
+            );
+            expect(boton.top, `${nombre} se sale por arriba del diálogo`).toBeGreaterThanOrEqual(
+                sheet!.top - 0.5,
+            );
+            expect(boton.bottom, `${nombre} se sale por abajo del diálogo`).toBeLessThanOrEqual(
+                sheet!.bottom + 0.5,
+            );
+        }
+
+        // 2) No se solapan: uno de los dos termina antes de que empiece el otro.
+        const separados = cancel!.right <= confirm!.left + 0.5 || confirm!.right <= cancel!.left + 0.5;
+        expect(
+            separados,
+            `«Ahora no» (${cancel!.left}…${cancel!.right}) y «Sí, lo regalo yo» (${confirm!.left}…${confirm!.right}) se solapan`,
+        ).toBe(true);
+
+        // 3) Y ninguno pide el ancho entero de la fila: los dos se ajustan a su texto.
+        expect(confirm!.width, 'el botón de confirmar ocupa toda la fila').toBeLessThan(sheet!.width / 2);
+        expect(cancel!.width, '«Ahora no» ocupa toda la fila').toBeLessThan(sheet!.width / 2);
+
+        // Cerrar sin reservar deja la lista como estaba (no hay nada que limpiar en la base).
+        await page.getByTestId('reserve-sheet-cancel').click();
+        await expect(page.getByTestId('reserve-sheet')).toHaveCount(0);
+    });
+
     test('debe mostrar el FAB y el Bottom Sheet en móvil', async ({ page }) => {
         // Forzar viewport móvil
         await page.setViewportSize({ width: 375, height: 667 });
@@ -280,8 +362,50 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         const reserveBtn = card.getByTestId('wish-reserve-button');
         await expect(reserveBtn).toBeVisible();
         await reserveBtn.click();
+
+        // La tarjeta ya no reserva de un toque: la hoja «¿Lo regalas tú?» pide confirmación
+        // (08 · P2, S16). Cancelarla no debe reservar nada.
+        const sheet = page.getByTestId('reserve-sheet');
+        await expect(sheet).toBeVisible({ timeout: 10000 });
+        await sheet.getByTestId('reserve-sheet-cancel').click();
+        await expect(sheet).not.toBeVisible({ timeout: 10000 });
+        await expect(card.getByTestId('wish-reserve-button')).toBeVisible();
+
+        await reserveBtn.click();
+        await expect(sheet).toBeVisible({ timeout: 10000 });
+        await sheet.getByTestId('reserve-sheet-confirm').click();
+
         await expect(card.getByText(/Reservado por ti/i)).toBeVisible({ timeout: 15000 });
         await expect(card.getByTestId('wish-cancel-reserve-button')).toBeVisible();
+    });
+
+    test('el detalle dice el estado de la reserva con palabras y la deshace sin confirmar', async ({ page }) => {
+        // 08 · P1, P3, T5b: la barra fija del detalle ofrece «Lo regalo yo», la hoja confirma, y
+        // después el aviso verde dice «Lo regalas tú» con «Dejar de reservarlo» — que se deshace de
+        // un toque, sin hoja (decisión del propietario en S16).
+        const card = page.getByTestId(`wishlist-card-${createdFriendWish!.id}`);
+        await card.getByText(createdFriendWish!.title, { exact: true }).click();
+        await expect(page.getByTestId('wish-detail-modal')).toBeVisible({ timeout: 10000 });
+
+        const modal = page.getByTestId('wish-detail-modal');
+        await expect(modal.getByText('Lo regalo yo')).toBeVisible();
+        await expect(
+            modal.getByText('Solo tú verás «Lo regalas tú». El grupo solo verá que está reservado.'),
+        ).toBeVisible();
+
+        await modal.getByTestId('wish-detail-reserve-button').click();
+        await expect(page.getByTestId('reserve-sheet')).toBeVisible({ timeout: 10000 });
+        await page.getByTestId('reserve-sheet-confirm').click();
+
+        await expect(modal.getByTestId('wish-detail-reserved-by-me')).toHaveText(/Lo regalas tú/, {
+            timeout: 15000,
+        });
+        // Sin fecha de reserva: el propietario descartó «Reservado el <fecha>» (S16).
+        await expect(modal.getByText(/Reservado el/)).toHaveCount(0);
+
+        await modal.getByTestId('wish-detail-cancel-reserve-button').click();
+        await expect(page.getByTestId('reserve-sheet')).toHaveCount(0);
+        await expect(modal.getByTestId('wish-detail-reserve-button')).toBeVisible({ timeout: 15000 });
     });
 });
 
