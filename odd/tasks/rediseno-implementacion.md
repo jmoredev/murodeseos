@@ -431,3 +431,11 @@ la de ese deseo y `busy` mira sólo el deseo abierto. Sondas del verificador com
 `__tests__/wishlist/reserve-flow-two-wishes.test.tsx` (RED 2/7 → GREEN 7/7). Propietario: «Después de esta tarea
 guarda que tengo que apagar» → pausa tras el commit; queda pendiente la revisión nativa debida (riesgo alto, item 4)
 del tramo `294c8e9..` con los arreglos, después T5c.
+
+L28 — 2026-12-03, revisión nativa del tramo `294c8e9..7493a1d` (riesgo 4, lentes resiliencia + confiabilidad):
+`review-12cd0c824bcac6ec` **aprobada**, autoridad quemada (`gentle-ai.review-acknowledged/v1`). Dos avisos no
+bloqueantes para trabajo posterior: R3-inverted-test-name (SUGGESTION,
+`__tests__/wishlist/reserve-flow-two-wishes.test.tsx:101`: el nombre del caso dice que B no puede confirmarse con A
+colgada y la aserción comprueba lo contrario, que es lo correcto) y R4-001 (WARNING,
+`app/wishlist/[id]/index.tsx:242`: tras un `23505`, si se reabre la hoja del mismo deseo durante la relectura, el
+resultado no la cierra y, al limpiarse `reservandoIds`, «Confirmar» queda activo sobre un deseo ya resuelto).
