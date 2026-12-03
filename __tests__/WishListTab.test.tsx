@@ -350,6 +350,9 @@ describe('WishListTab', () => {
     });
 
     it('tocar la tarjeta abre el detalle propio, sin reservas (T5c)', async () => {
+        // El estado de reserva se lee por el RPC, no sólo por la tabla: se vigilan los dos caminos.
+        const rpc = vi.fn().mockResolvedValue({ data: [], error: null });
+        (supabase as any).rpc = rpc;
         await act(async () => {
             render(<WishListTab userId={userId} />);
         });
@@ -362,6 +365,7 @@ describe('WishListTab', () => {
         expect(screen.getByTestId('wish-detail-visibility')).toHaveTextContent('Aún no estás en ningún grupo');
         expect(screen.queryByTestId('wish-detail-reservation')).not.toBeInTheDocument();
         expect(vi.mocked(supabase.from).mock.calls.map(([table]) => table)).not.toContain('wishlist_reservations');
+        expect(rpc.mock.calls.map(([nombre]) => nombre)).not.toContain('get_wishlist_reservation_states');
     });
 
     it('«Editar» desde el detalle lo cierra y abre el formulario de ese deseo (T5c)', async () => {

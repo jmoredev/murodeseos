@@ -107,7 +107,7 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
                 {enlace ? (
                     // El hueco del botón de la tienda: el botón va encima, fuera de la zona que
                     // abre el detalle (mismo tamaño y márgenes que tenía en esta fila).
-                    <View className="-mb-1.5 -mr-1.5 -mt-1 h-12 w-12 shrink-0" aria-hidden />
+                    <View testID={`wish-link-slot-${item.id}`} className="-mb-1.5 -mr-1.5 -mt-1 h-12 w-12 shrink-0" aria-hidden />
                 ) : null}
             </View>
 

@@ -396,12 +396,32 @@ describe('detalle propio (08 · P5, D2, T5c)', () => {
         // Ni reservas ni la persona: es tu deseo.
         expect(screen.queryByTestId('wish-detail-action-bar')).not.toBeInTheDocument();
         expect(screen.queryByTestId('wish-detail-reservation')).not.toBeInTheDocument();
+        // El lápiz del artboard en «Editar».
+        expect(within(screen.getByTestId('wish-detail-edit')).getByTestId('wish-detail-edit-icon')).toBeInTheDocument();
+    });
+
+    it('sin enlace ni nota no pinta la línea «pregúntale a X» del deseo ajeno (08 · P6)', () => {
+        fijarAncho(390);
+        // Aunque llegara la persona, en tu propio deseo no hay a quién preguntarle.
+        pintarPropio({ item: deseo({ links: [], notes: undefined }), person: JAVIER });
         expect(screen.queryByTestId('wish-detail-empty')).not.toBeInTheDocument();
     });
 
     it('escritorio: «De tu lista», «Editar deseo» y la sorpresa sin la segunda frase', () => {
         fijarAncho(1280);
-        pintarPropio({ onEdit: vi.fn(), onAlreadyHave: vi.fn() });
+        // Con estado de reserva y manejadores de reserva a propósito: ni así se pinta la decisión.
+        pintarPropio({
+            item: deseo({ notes: 'De inducción.', reservationState: 'reserved_by_me' }),
+            onReserve: vi.fn(),
+            onCancelReserve: vi.fn(),
+            onEdit: vi.fn(),
+            onAlreadyHave: vi.fn(),
+        });
+
+        expect(screen.queryByTestId('wish-detail-reservation')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-action-bar')).not.toBeInTheDocument();
+        expect(screen.queryByText('Este regalo está libre')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-cancel-reserve-button')).not.toBeInTheDocument();
 
         expect(screen.getByText('De tu lista')).toBeInTheDocument();
         expect(screen.getByTestId('wish-detail-edit')).toHaveTextContent('Editar deseo');

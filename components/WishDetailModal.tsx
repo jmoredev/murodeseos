@@ -242,7 +242,8 @@ export function WishDetailModal({
 
             <WishDetailStores links={item.links} title={item.title} />
 
-            {sinEnlaceNiNota && nombre ? (
+            {/* «Pregúntale a X» es del deseo ajeno: en el tuyo no hay a quién preguntarle. */}
+            {!isOwner && sinEnlaceNiNota && nombre ? (
                 <View testID="wish-detail-empty" className="mt-3 flex-row items-start gap-2">
                     <AppIcon name="info" size={19} className="mt-[2px] shrink-0 text-primary-dark" />
                     <Text className="min-w-0 flex-1 text-[16px] leading-[1.35] font-sans text-ink-2">
@@ -461,6 +462,7 @@ export function WishDetailModal({
                             isDesktop ? '' : 'flex-1'
                         }`}
                     >
+                        <AppIcon name="edit-2" size={19} className="text-ink" testID="wish-detail-edit-icon" />
                         <Text className="text-[17px] font-sans-bold text-ink">
                             {isDesktop ? 'Editar deseo' : 'Editar'}
                         </Text>
