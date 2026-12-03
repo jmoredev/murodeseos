@@ -150,13 +150,31 @@ test.describe('capturas móviles (con sesión)', () => {
         await page.goto('/?tab=wishlist');
 
         // En la lista propia la tarjeta lleva su propio botón «Editar», que abre el formulario
-        // precargado (la tarjeta ya no se pulsa entera).
+        // precargado (tocar el deseo, fuera de los botones, abre su detalle: T5c).
         const primeraTarjeta = page.locator('[data-testid^="wishlist-card-"]').first();
         await expect(primeraTarjeta).toBeVisible({ timeout: 20000 });
         await primeraTarjeta.getByRole('button', { name: /^Editar: / }).click();
 
         await expect(page.getByText('Editar deseo')).toBeVisible({ timeout: 10000 });
         await captura(page, testInfo, '09-editar-deseo');
+    });
+
+    test('09b · detalle de un deseo propio', async ({ page }, testInfo) => {
+        await page.goto('/?tab=wishlist');
+
+        // Tocar el deseo abre su detalle (08 · P5, T5c): sin reservas, con la sorpresa dicha con
+        // palabras, quién puede verlo y sus dos acciones.
+        const abrir = page.locator('[data-testid^="wish-open-"]').first();
+        await expect(abrir).toBeVisible({ timeout: 20000 });
+        await abrir.click();
+
+        await expect(page.getByTestId('wish-detail-modal')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByTestId('wish-detail-surprise')).toContainText('Ni siquiera un hueco en blanco.');
+        await expect(page.getByText('¿Quién puede verlo?')).toBeVisible();
+        await expect(page.getByTestId('wish-detail-edit')).toBeVisible();
+        await expect(page.getByTestId('wish-detail-already-have')).toBeVisible();
+        await expect(page.getByTestId('wish-detail-reservation')).toHaveCount(0);
+        await captura(page, testInfo, '09b-detalle-propio');
     });
 });
 

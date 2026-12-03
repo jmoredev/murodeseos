@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GiftItem } from '@/components/WishlistCard';
 import { WishDetailModal } from '@/components/WishDetailModal';
 
@@ -341,5 +341,83 @@ describe('detalle ajeno · el enlace de la tienda avisa si no se puede abrir', (
 
         fireEvent.click(screen.getByTestId('wish-detail-store-0'));
         expect(await screen.findByText('No se pudo abrir el enlace.')).toBeInTheDocument();
+    });
+});
+
+describe('detalle propio (08 · P5, D2, T5c)', () => {
+    const anchoOriginal = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const fijarAncho = (width: number) =>
+        Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+    const VISIBILIDAD = { line: 'Solo lo ve Familia Martín', notSeen: 'Amigos de la Uni no lo ve.' };
+
+    function pintarPropio(parcial: Partial<React.ComponentProps<typeof WishDetailModal>> = {}) {
+        return pintar({
+            isOwner: true,
+            person: null,
+            personGroups: [],
+            siblings: [],
+            item: deseo({ notes: 'De inducción.' }),
+            ownerVisibility: VISIBILIDAD,
+            ...parcial,
+        });
+    }
+
+    afterEach(() => {
+        if (anchoOriginal) Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    });
+
+    it('móvil: la sorpresa con sus palabras, quién puede verlo y las dos acciones', () => {
+        fijarAncho(390);
+        const onEdit = vi.fn();
+        const onAlreadyHave = vi.fn();
+        pintarPropio({ onEdit, onAlreadyHave });
+
+        expect(screen.getByTestId('wish-detail-surprise')).toHaveTextContent(
+            'Tus regalos son sorpresa: aquí no verás si alguien lo ha reservado, ni quién. Ni siquiera un hueco en blanco.',
+        );
+        const quien = screen.getByTestId('wish-detail-visibility');
+        expect(within(quien).getByText('¿Quién puede verlo?')).toBeInTheDocument();
+        expect(within(quien).getByText('Solo lo ve Familia Martín')).toBeInTheDocument();
+        expect(within(quien).getByText('Amigos de la Uni no lo ve.')).toBeInTheDocument();
+
+        expect(screen.queryByText('De tu lista')).not.toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-edit')).toHaveTextContent('Editar');
+        expect(screen.getByTestId('wish-detail-edit')).not.toHaveTextContent('Editar deseo');
+        expect(screen.getByRole('button', { name: 'Editar: Cafetera italiana Bialetti 6 tazas' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Ya lo tengo: Cafetera italiana Bialetti 6 tazas' })).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('wish-detail-edit'));
+        fireEvent.click(screen.getByText('Cambiar los grupos'));
+        fireEvent.click(screen.getByTestId('wish-detail-already-have'));
+        expect(onEdit).toHaveBeenCalledTimes(2);
+        expect(onEdit.mock.calls[0][0].id).toBe('w1');
+        expect(onAlreadyHave).toHaveBeenCalledTimes(1);
+
+        // Ni reservas ni la persona: es tu deseo.
+        expect(screen.queryByTestId('wish-detail-action-bar')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reservation')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-empty')).not.toBeInTheDocument();
+    });
+
+    it('escritorio: «De tu lista», «Editar deseo» y la sorpresa sin la segunda frase', () => {
+        fijarAncho(1280);
+        pintarPropio({ onEdit: vi.fn(), onAlreadyHave: vi.fn() });
+
+        expect(screen.getByText('De tu lista')).toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-edit')).toHaveTextContent('Editar deseo');
+        expect(screen.getByTestId('wish-detail-surprise')).toHaveTextContent(
+            'Tus regalos son sorpresa: aquí no verás si alguien lo ha reservado, ni quién.',
+        );
+        expect(screen.getByTestId('wish-detail-surprise')).not.toHaveTextContent('Ni siquiera');
+        expect(screen.getByTestId('wish-detail-visibility')).toBeInTheDocument();
+    });
+
+    it('sin manejadores no ofrece nada que escriba', () => {
+        fijarAncho(390);
+        pintarPropio();
+        expect(screen.queryByTestId('wish-detail-edit')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-already-have')).not.toBeInTheDocument();
+        expect(screen.queryByText('Cambiar los grupos')).not.toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-surprise')).toBeInTheDocument();
     });
 });

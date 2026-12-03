@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     MY_LIST_SORT_OPTIONS,
     myListSubtitle,
+    ownWishVisibility,
     priorityHearts,
     priorityWords,
     sortMyWishes,
@@ -139,5 +140,33 @@ describe('Mi lista · enlace de la tienda (05)', () => {
         expect(
             storeLinkLabel('https://www.tienda-online-muy-larga.example.es/producto/123', 'Lámpara'),
         ).toBe('Abrir en la tienda (tienda-online-muy-larga.example.es): Lámpara');
+    });
+});
+
+describe('Detalle propio · «¿Quién puede verlo?» (08 · P5, D2, T5c)', () => {
+    it('dice quién lo ve y, aparte, quién no (las palabras del artboard)', () => {
+        expect(ownWishVisibility(['g2'], grupos.slice(0, 2))).toEqual({
+            line: 'Solo lo ve Familia Martín',
+            notSeen: 'Amigos de la Uni no lo ve.',
+        });
+        expect(ownWishVisibility(['g2', 'g3'], grupos)).toEqual({
+            line: 'Solo lo ve Familia Martín',
+            notSeen: 'Amigos de la Uni y Trabajo no lo ven.',
+        });
+    });
+
+    it('cuando lo ven todos lo dice, sin línea de quién no', () => {
+        expect(ownWishVisibility([], grupos.slice(0, 2))).toEqual({
+            line: 'Lo ven Familia Martín y Amigos de la Uni',
+            notSeen: null,
+        });
+        expect(ownWishVisibility(undefined, grupos.slice(0, 1))).toEqual({ line: 'Lo ve Familia Martín', notSeen: null });
+        // Un grupo excluido del que ya no eres miembro no cuenta.
+        expect(ownWishVisibility(['otro'], grupos.slice(0, 1))).toEqual({ line: 'Lo ve Familia Martín', notSeen: null });
+    });
+
+    it('sin nadie que lo vea, y sin grupos', () => {
+        expect(ownWishVisibility(['g1', 'g2', 'g3'], grupos)).toEqual({ line: 'No lo ve ningún grupo', notSeen: null });
+        expect(ownWishVisibility([], [])).toEqual({ line: 'Aún no estás en ningún grupo', notSeen: null });
     });
 });

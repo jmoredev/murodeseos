@@ -23,6 +23,11 @@ import { priorityHearts, priorityWords, storeLinkLabel } from '@/lib/wishlist/my
  * - La nota, en su bloque, recortada a tres líneas.
  * - El ojo, sólo cuando el deseo no lo ven todos tus grupos.
  * - «Editar» y «Ya lo tengo».
+ *
+ * Con `onOpen`, tocar el deseo abre su detalle (08 · P5, T5c). La zona que se toca es el deseo, no
+ * la tarjeta entera: los botones (la tienda, «Editar», «Ya lo tengo») quedan **fuera** de ella,
+ * como en `WishlistCard`, para que no haya un botón dentro de otro. El de la tienda se pinta encima
+ * de un hueco reservado junto al título, así la tarjeta mide lo mismo que antes.
  */
 export interface MyWishCardProps {
     item: GiftItem;
@@ -31,6 +36,8 @@ export interface MyWishCardProps {
     /** Sin `onEdit` ni `onAlreadyHave` la tarjeta es de sólo lectura (datos del tour). */
     onEdit?: (item: GiftItem) => void;
     onAlreadyHave?: (item: GiftItem) => void;
+    /** Abrir el detalle del deseo propio (T5c). Sin él, tocar el deseo no hace nada. */
+    onOpen?: (item: GiftItem) => void;
     /** El enlace no se pudo abrir: la pantalla lo cuenta con su aviso. */
     onLinkError?: (message: string) => void;
 }
@@ -58,7 +65,7 @@ export function WishHearts({ llenos }: { llenos: number }) {
     );
 }
 
-export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onLinkError }: MyWishCardProps) {
+export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onOpen, onLinkError }: MyWishCardProps) {
     const priceText = formatPrice(item.price, item.currency);
     const enlace = item.links[0];
     const soloLectura = !onEdit && !onAlreadyHave;
@@ -69,11 +76,9 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onL
         if (!result.ok) onLinkError?.(result.message);
     };
 
-    return (
-        <View
-            testID={`wishlist-card-${item.id}`}
-            className="h-full rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-ambient"
-        >
+    /** El deseo: lo que se toca para abrir el detalle (sin botones dentro). */
+    const contenido = (
+        <>
             <View className="h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] bg-primary-soft px-3">
                 {/* La foto del producto no se pinta al listar (S14): aquí va siempre el icono, el de
                     su categoría cuando llegue T9. La foto se ve en el detalle y en el formulario. */}
@@ -100,15 +105,9 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onL
                     {item.title}
                 </Text>
                 {enlace ? (
-                    <Pressable
-                        testID={`wish-link-${item.id}`}
-                        onPress={abrirTienda}
-                        accessibilityRole="link"
-                        accessibilityLabel={storeLinkLabel(enlace, item.title)}
-                        className="-mb-1.5 -mr-1.5 -mt-1 h-12 w-12 shrink-0 items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface-container-lowest active:bg-primary-soft"
-                    >
-                        <AppIcon name="link" size={20} className="text-primary-dark" />
-                    </Pressable>
+                    // El hueco del botón de la tienda: el botón va encima, fuera de la zona que
+                    // abre el detalle (mismo tamaño y márgenes que tenía en esta fila).
+                    <View className="-mb-1.5 -mr-1.5 -mt-1 h-12 w-12 shrink-0" aria-hidden />
                 ) : null}
             </View>
 
@@ -133,6 +132,40 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onL
                     <AppIcon name="eye" size={18} className="mt-0.5 text-ink-2" />
                     <Text className="min-w-0 flex-1 text-[17px] leading-[1.3] text-ink-2 font-sans">{visibility}</Text>
                 </View>
+            ) : null}
+        </>
+    );
+
+    return (
+        <View
+            testID={`wishlist-card-${item.id}`}
+            className="h-full rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-ambient"
+        >
+            {onOpen ? (
+                <Pressable
+                    testID={`wish-open-${item.id}`}
+                    onPress={() => onOpen(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title}. ${priorityWords(item.priority)}. ${priceText ?? 'Sin precio'}.`}
+                    accessibilityHint="Abrir el detalle del deseo"
+                    className="rounded-[14px] active:opacity-95"
+                >
+                    {contenido}
+                </Pressable>
+            ) : (
+                <View>{contenido}</View>
+            )}
+
+            {enlace ? (
+                <Pressable
+                    testID={`wish-link-${item.id}`}
+                    onPress={abrirTienda}
+                    accessibilityRole="link"
+                    accessibilityLabel={storeLinkLabel(enlace, item.title)}
+                    className="absolute right-1.5 top-[80px] h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-border-strong bg-surface-container-lowest active:bg-primary-soft"
+                >
+                    <AppIcon name="link" size={20} className="text-primary-dark" />
+                </Pressable>
             ) : null}
 
             {soloLectura ? null : (

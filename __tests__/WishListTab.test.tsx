@@ -67,11 +67,21 @@ vi.mock('@/components/wishlist/MyWishCard', () => ({
     // El formulario (06) pinta los mismos corazones que la tarjeta: sin este export, montarlo
     // falla. Aquí sólo hace falta que exista.
     WishHearts: () => null,
-    MyWishCard: ({ item, onEdit }: { item: any; onEdit?: (item: any) => void }) =>
+    MyWishCard: ({ item, onEdit, onOpen }: { item: any; onEdit?: (item: any) => void; onOpen?: (item: any) => void }) =>
         onEdit ? (
             <div data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
                 <span>{item.title}</span>
                 <span>{item.price}</span>
+                {/* Tocar la tarjeta abre el detalle propio (T5c). */}
+                {onOpen ? (
+                    <button
+                        data-testid={`wish-open-${item.id}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onOpen(item);
+                        }}
+                    />
+                ) : null}
             </div>
         ) : (
             // La vista previa del formulario de escritorio (06) es la tarjeta **sin** manejadores:
@@ -337,6 +347,50 @@ describe('WishListTab', () => {
         // El borrado va contra wishlist_items y no inserta aviso: lo hace el trigger de la base.
         expect(vi.mocked(supabase.from)).toHaveBeenCalledWith('wishlist_items');
         expect(vi.mocked(supabase.from).mock.calls.map(([table]) => table)).not.toContain('notifications');
+    });
+
+    it('tocar la tarjeta abre el detalle propio, sin reservas (T5c)', async () => {
+        await act(async () => {
+            render(<WishListTab userId={userId} />);
+        });
+
+        fireEvent.click(screen.getByTestId('wish-open-1'));
+
+        expect(screen.getByTestId('wish-detail-modal')).toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-title')).toHaveTextContent('Item 1');
+        expect(screen.getByTestId('wish-detail-surprise')).toBeInTheDocument();
+        expect(screen.getByTestId('wish-detail-visibility')).toHaveTextContent('Aún no estás en ningún grupo');
+        expect(screen.queryByTestId('wish-detail-reservation')).not.toBeInTheDocument();
+        expect(vi.mocked(supabase.from).mock.calls.map(([table]) => table)).not.toContain('wishlist_reservations');
+    });
+
+    it('«Editar» desde el detalle lo cierra y abre el formulario de ese deseo (T5c)', async () => {
+        await act(async () => {
+            render(<WishListTab userId={userId} />);
+        });
+
+        fireEvent.click(screen.getByTestId('wish-open-1'));
+        fireEvent.click(screen.getByTestId('wish-detail-edit'));
+
+        expect(screen.queryByTestId('wish-detail-modal')).not.toBeInTheDocument();
+        expect(screen.getByDisplayValue('Item 1')).toBeInTheDocument();
+    });
+
+    it('«Ya lo tengo» desde el detalle lo cierra y pide la misma confirmación (T5c)', async () => {
+        await act(async () => {
+            render(<WishListTab userId={userId} />);
+        });
+
+        fireEvent.click(screen.getByTestId('wish-open-1'));
+        fireEvent.click(screen.getByTestId('wish-detail-already-have'));
+
+        expect(screen.queryByTestId('wish-detail-modal')).not.toBeInTheDocument();
+        expect(screen.getByText('¿Borrar «Item 1» para siempre?')).toBeInTheDocument();
+
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+        });
+        expect(screen.queryByTestId('wishlist-card-1')).not.toBeInTheDocument();
     });
 
     it('cancelar la confirmación deja el deseo donde estaba', async () => {

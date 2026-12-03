@@ -18,7 +18,7 @@ import { WishHearts } from './wishlist/MyWishCard';
 import { WishDetailPersonCard, WishDetailSiblings } from './wishlist/WishDetailPerson';
 import { WishDetailPhoto, WishPhotoViewer } from './wishlist/WishDetailPhoto';
 import { WishDetailStores } from './wishlist/WishDetailStores';
-import { priorityHearts } from '@/lib/wishlist/my-list';
+import { priorityHearts, type OwnWishVisibility } from '@/lib/wishlist/my-list';
 import {
     celebrationLine,
     detailContextLine,
@@ -56,6 +56,11 @@ import { reservationPanel } from '@/lib/wishlist/reservation';
  *
  * Las palabras viven en `lib/wishlist/reservation.ts`; la confirmación al reservar, en
  * `components/wishlist/ReserveConfirmSheet.tsx`, que abre la pantalla.
+ *
+ * **El deseo propio** (`isOwner`, 08 · P5, D2, T5c) no tiene hueco para reservas: ni estado, ni
+ * gris, ni icono. En su lugar, el aviso de sorpresa dicho con palabras, «¿Quién puede verlo?» con
+ * «Cambiar los grupos», y «Editar» / «Ya lo tengo». En escritorio la cabecera dice «De tu lista», la
+ * visibilidad y el aviso van a la columna derecha y las acciones, al pie del diálogo.
  */
 
 export interface WishDetailModalProps {
@@ -74,6 +79,12 @@ export interface WishDetailModalProps {
     onOpenSibling?: (item: GiftItem) => void;
     /** «Hoy», para que los días que faltan se puedan probar sin depender del reloj. */
     today?: Date;
+    /** Deseo propio: quién lo ve (`ownWishVisibility`). */
+    ownerVisibility?: OwnWishVisibility | null;
+    /** Deseo propio: «Editar» y «Cambiar los grupos». Sin él no se ofrecen. */
+    onEdit?: (item: GiftItem) => void;
+    /** Deseo propio: «Ya lo tengo». Sin él no se ofrece. */
+    onAlreadyHave?: (item: GiftItem) => void;
 }
 
 export function WishDetailModal({
@@ -88,6 +99,9 @@ export function WishDetailModal({
     siblings = [],
     onOpenSibling,
     today,
+    ownerVisibility = null,
+    onEdit,
+    onAlreadyHave,
 }: WishDetailModalProps) {
     const isDesktop = useIsDesktop();
     const [fotoAmpliada, setFotoAmpliada] = useState(false);
@@ -146,6 +160,15 @@ export function WishDetailModal({
                 </View>
             ) : null}
             <View className="min-w-0 flex-1">
+                {isOwner && isDesktop ? (
+                    // 08 · D2: el kicker de la ventana sobre «Mi lista». En el móvil (P5) no hay.
+                    <Text
+                        testID="wish-detail-owner-context"
+                        className="text-[15px] font-sans-bold uppercase tracking-[0.06em] text-ink-2"
+                    >
+                        De tu lista
+                    </Text>
+                ) : null}
                 {nombre ? (
                     <Text className="text-[17px] font-display-extrabold leading-[1.25] text-ink">
                         {detailContextLine(nombre)}
@@ -358,6 +381,108 @@ export function WishDetailModal({
         </View>
     ) : null;
 
+    /** El aviso de sorpresa del deseo propio (08 · P5; en escritorio, sin la segunda frase, D2). */
+    const sorpresa = isOwner ? (
+        <View
+            testID="wish-detail-surprise"
+            className="flex-row items-start gap-[9px] rounded-[14px] bg-accent-soft px-3 py-2"
+        >
+            <AppIcon
+                name="info"
+                size={20}
+                className="mt-0.5 shrink-0 text-accent"
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+            />
+            <Text className="min-w-0 flex-1 text-[17px] leading-[1.32] font-sans text-accent-ink">
+                Tus regalos son sorpresa: aquí no verás si alguien lo ha reservado, ni quién.
+                {isDesktop ? null : (
+                    <>
+                        {' '}
+                        <Text className="font-sans-bold">Ni siquiera un hueco en blanco.</Text>
+                    </>
+                )}
+            </Text>
+        </View>
+    ) : null;
+
+    /** «¿Quién puede verlo?» del deseo propio (08 · P5, D2). */
+    const quienLoVe =
+        isOwner && ownerVisibility ? (
+            <View
+                testID="wish-detail-visibility"
+                className="rounded-[18px] border border-border bg-surface-container-lowest p-3.5 shadow-sh-1"
+            >
+                <Text
+                    accessibilityRole="header"
+                    className="text-[19px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink"
+                >
+                    ¿Quién puede verlo?
+                </Text>
+                <View className="mt-2 flex-row items-start gap-2">
+                    <AppIcon name="eye" size={20} className="mt-0.5 shrink-0 text-ink-2" />
+                    <View className="min-w-0 flex-1">
+                        <Text className="text-[17px] font-sans-bold leading-[1.3] text-ink">
+                            {ownerVisibility.line}
+                        </Text>
+                        {ownerVisibility.notSeen ? (
+                            <Text className="mt-0.5 text-[16px] leading-[1.3] font-sans text-ink-2">
+                                {ownerVisibility.notSeen}
+                            </Text>
+                        ) : null}
+                    </View>
+                </View>
+                {onEdit ? (
+                    <Pressable
+                        testID="wish-detail-change-groups"
+                        onPress={() => onEdit(item)}
+                        accessibilityRole="button"
+                        className="mt-1.5 min-h-[44px] self-start justify-center rounded-full px-1 active:bg-hover-control"
+                    >
+                        <Text className="text-[17px] font-sans-bold text-primary-dark underline">
+                            Cambiar los grupos
+                        </Text>
+                    </Pressable>
+                ) : null}
+            </View>
+        ) : null;
+
+    /** «Editar» y «Ya lo tengo» del deseo propio: «Editar deseo» en escritorio (08 · D2). */
+    const accionesPropias =
+        isOwner && (onEdit || onAlreadyHave) ? (
+            <View className="flex-row gap-2">
+                {onEdit ? (
+                    <Pressable
+                        testID="wish-detail-edit"
+                        onPress={() => onEdit(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Editar: ${item.title}`}
+                        className={`min-h-[52px] flex-row items-center justify-center gap-1.5 rounded-full border-2 border-border-strong bg-surface-container-lowest px-5 active:bg-hover-control ${
+                            isDesktop ? '' : 'flex-1'
+                        }`}
+                    >
+                        <Text className="text-[17px] font-sans-bold text-ink">
+                            {isDesktop ? 'Editar deseo' : 'Editar'}
+                        </Text>
+                    </Pressable>
+                ) : null}
+                {onAlreadyHave ? (
+                    <Pressable
+                        testID="wish-detail-already-have"
+                        onPress={() => onAlreadyHave(item)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Ya lo tengo: ${item.title}`}
+                        className={`min-h-[52px] flex-row items-center justify-center gap-1.5 rounded-full border-2 border-primary-line-strong bg-primary-soft px-5 active:bg-active-soft ${
+                            isDesktop ? '' : 'flex-1'
+                        }`}
+                    >
+                        <AppIcon name="check" size={20} className="text-primary-dark" />
+                        <Text className="text-[17px] font-sans-bold text-primary-dark">Ya lo tengo</Text>
+                    </Pressable>
+                ) : null}
+            </View>
+        ) : null;
+
     const persona = <WishDetailPersonCard person={person} groups={personGroups} />;
     const otros = (
         <WishDetailSiblings
@@ -371,6 +496,8 @@ export function WishDetailModal({
         <View className="w-[340px] shrink-0 border-l border-border">
             <ScrollView className="px-5 py-4" keyboardShouldPersistTaps="handled">
                 {decisionEscritorio}
+                {quienLoVe}
+                {sorpresa ? <View className={quienLoVe ? 'mt-3' : ''}>{sorpresa}</View> : null}
                 {nombre ? <View className={decisionEscritorio ? 'mt-4' : ''}>{persona}</View> : null}
                 {otros}
             </ScrollView>
@@ -421,16 +548,27 @@ export function WishDetailModal({
                     </View>
 
                     {isDesktop ? (
-                        <View className="min-h-0 flex-1 flex-row">
-                            <ScrollView className="min-w-0 flex-1 px-5 pb-5" keyboardShouldPersistTaps="handled">
-                                {ficha}
-                            </ScrollView>
-                            {columnaDerecha}
-                        </View>
+                        <>
+                            <View className="min-h-0 flex-1 flex-row">
+                                <ScrollView className="min-w-0 flex-1 px-5 pb-5" keyboardShouldPersistTaps="handled">
+                                    {ficha}
+                                </ScrollView>
+                                {columnaDerecha}
+                            </View>
+                            {accionesPropias ? (
+                                // 08 · D2: las acciones del deseo propio, al pie del diálogo.
+                                <View className="flex-row justify-end border-t border-border px-5 py-3.5">
+                                    {accionesPropias}
+                                </View>
+                            ) : null}
+                        </>
                     ) : (
                         <>
                             <ScrollView className="px-5 pb-4" keyboardShouldPersistTaps="handled">
                                 {ficha}
+                                {sorpresa ? <View className="mt-3">{sorpresa}</View> : null}
+                                {quienLoVe ? <View className="mt-3">{quienLoVe}</View> : null}
+                                {accionesPropias ? <View className="mt-4">{accionesPropias}</View> : null}
                                 {nombre ? <View className="mt-4">{persona}</View> : null}
                                 {otros}
                             </ScrollView>

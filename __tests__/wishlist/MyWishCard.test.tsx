@@ -164,3 +164,41 @@ describe('MyWishCard · acciones', () => {
         expect(fuente.match(/min-h-\[48px\]/g)).toHaveLength(2);
     });
 });
+
+describe('Mi lista · tocar la tarjeta abre el detalle (08 · P5, T5c)', () => {
+    it('con onOpen, tocar el deseo lo abre; Editar, Ya lo tengo y la tienda no lo abren', () => {
+        const onOpen = vi.fn();
+        const onEdit = vi.fn();
+        const onAlreadyHave = vi.fn();
+        abrirEnlace.mockResolvedValue({ ok: true });
+        render(
+            <MyWishCard
+                item={deseo({ links: ['https://www.amazon.es/dp/1'] })}
+                onOpen={onOpen}
+                onEdit={onEdit}
+                onAlreadyHave={onAlreadyHave}
+            />,
+        );
+
+        fireEvent.click(screen.getByText('Auriculares Sony WH-1000XM5'));
+        expect(onOpen).toHaveBeenCalledTimes(1);
+        expect(onOpen.mock.calls[0][0].id).toBe('w1');
+
+        fireEvent.click(screen.getByTestId('wish-edit'));
+        fireEvent.click(screen.getByTestId('wish-already-have'));
+        fireEvent.click(screen.getByTestId('wish-link-w1'));
+        expect(onOpen).toHaveBeenCalledTimes(1);
+        expect(onEdit).toHaveBeenCalledTimes(1);
+        expect(onAlreadyHave).toHaveBeenCalledTimes(1);
+
+        const abrir = screen.getByTestId('wish-open-w1');
+        expect(abrir).toHaveAttribute('role', 'button');
+        // Ningún botón dentro de otro: las acciones quedan fuera de la zona que abre el detalle.
+        expect(abrir.querySelector('[role="button"], [role="link"]')).toBeNull();
+    });
+
+    it('sin onOpen (datos del tour) la tarjeta no se puede abrir', () => {
+        render(<MyWishCard item={deseo()} />);
+        expect(screen.queryByTestId('wish-open-w1')).not.toBeInTheDocument();
+    });
+});

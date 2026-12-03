@@ -165,7 +165,16 @@ La forma no cambia (decisión del propietario en S16): **hoja** inferior en móv
 * **«Para quién es»** (`WishDetailPersonCard`): nombre, los grupos que tenéis **en común** —la política RLS de `group_members` sólo deja leer los tuyos, así que no se inventa nada—, y sus tallas («Camiseta / Pantalón / Calzado»), con «No ha puesto sus tallas.» cuando no hay ninguna. **Sin parentesco**: el «Tu hermano» del artboard no entra (S16).
 * **«Otros deseos de X»** (`WishDetailSiblings`): sale **siempre que la persona tenga otros deseos**, no sólo cuando al deseo abierto le falta el enlace o la nota; cada fila dice su título y su precio («Sin precio» si no lo tiene), y al pulsarla se abre ese deseo. La categoría de la fila llega con T9.
 * **Sin enlace ni nota** (08 · P6): «Este deseo no tiene enlace ni nota: si te falta un dato, pregúntale a X.» en vez de dos bloques vacíos.
-* **Escritorio**: la ficha a la izquierda con scroll propio y, a la derecha, la decisión, «Para quién es» y «Otros deseos de X». La decisión es una tarjeta con su encabezado («Este regalo está libre», con «Resérvalo y nadie más del grupo lo comprará.») y, dentro, el estado y la acción de reserva de T5b. El detalle de un deseo **propio** es T5c.
+* **Escritorio**: la ficha a la izquierda con scroll propio y, a la derecha, la decisión, «Para quién es» y «Otros deseos de X». La decisión es una tarjeta con su encabezado («Este regalo está libre», con «Resérvalo y nadie más del grupo lo comprará.») y, dentro, el estado y la acción de reserva de T5b.
+
+**El detalle de un deseo propio (T5c · 08 P5, D2).** En «Mi lista», tocar el deseo —fuera de sus botones— abre el mismo `WishDetailModal` con `isOwner`. No hay hueco para reservas: ni estado, ni gris, ni icono. En su lugar:
+
+* El aviso de sorpresa con palabras: «Tus regalos son sorpresa: aquí no verás si alguien lo ha reservado, ni quién.» En el móvil sigue con «**Ni siquiera un hueco en blanco.**»; en escritorio, no.
+* «¿Quién puede verlo?» con el ojo: quién lo ve («Solo lo ve Familia Martín», o «Lo ven …» cuando lo ven todos) y, aparte, quién no («Amigos de la Uni no lo ve.»). «Cambiar los grupos» abre el formulario del deseo, que es donde se eligen.
+* «Editar» (en escritorio, «Editar deseo») y «Ya lo tengo», con la misma confirmación de borrado que la tarjeta. Cada acción cierra el detalle antes de abrir lo suyo.
+* En escritorio la cabecera dice «De tu lista», la visibilidad y el aviso van a la columna derecha y las acciones, al pie del diálogo.
+
+En la tarjeta, la zona que abre el detalle es el deseo y no la tarjeta entera: el botón de la tienda, «Editar» y «Ya lo tengo» quedan fuera de ella, para que no haya un botón dentro de otro.
 
 ### Reservar con palabras y confirmación (T5b, 08 · P2–P4)
 El detalle decide una sola cosa —si ese regalo ya es tuyo o sigue libre— y la decide siempre con palabras (`components/WishDetailModal.tsx`, textos en `lib/wishlist/reservation.ts`). No hay hueco gris que interpretar, ni fecha de reserva (decisión del propietario en S16: no hay «Reservado el …» ni migración), ni nombre de quien reserva.
