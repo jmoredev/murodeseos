@@ -128,10 +128,10 @@ export function ResponsiveLayout({
                                               accessibilityRole: 'button',
                                               accessibilityState: { selected: activeTab === 'groups' },
                                           })}
-                                    accessibilityLabel="Mis grupos"
+                                    accessibilityLabel="Personas"
                                     className={`px-4 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'groups' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
                                 >
-                                    <TabLabel active={activeTab === 'groups'}>Mis grupos</TabLabel>
+                                    <TabLabel active={activeTab === 'groups'}>Personas</TabLabel>
                                 </Pressable>
                                 <Pressable
                                     onPress={() => setActiveTab('profile')}
@@ -250,7 +250,7 @@ export function ResponsiveLayout({
                             onPress={() => setActiveTab('groups')}
                             {...objetivosPestanas?.grupos}
                             accessibilityRole="button"
-                            accessibilityLabel="Mis grupos"
+                            accessibilityLabel="Personas"
                             accessibilityState={{ selected: activeTab === 'groups' }}
                             className={`flex-1 min-w-0 items-center justify-center px-3 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'groups' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
                         >
@@ -263,7 +263,7 @@ export function ResponsiveLayout({
                                 <Text
                                     className={`text-xs mt-0.5 font-sans-bold ${activeTab === 'groups' ? 'text-primary' : 'text-on-surface/70'}`}
                                 >
-                                    Grupos
+                                    Personas
                                 </Text>
                             </View>
                         </Pressable>

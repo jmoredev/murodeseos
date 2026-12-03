@@ -108,7 +108,7 @@ describe('Skeleton', () => {
         expect(estilo(container.querySelector('[data-testid="fila"]')!).gap).toBe('12px');
     });
 
-    it('T3a/T4a: el perfil y Mi lista ya lo conectan; los grupos esperan a su tramo', () => {
+    it('T3a/T4a/T6a: el perfil, Mi lista y «Personas» ya lo conectan', () => {
         // S11: «el esqueleto de T2a se conecta en la carga del perfil». El perfil lo monta desde su
         // propio componente de carga (`ProfileSkeleton`), que es quien importa las piezas.
         expect(leer('components/ProfileTab.tsx')).toMatch(/profile\/ProfileSkeleton/);
@@ -118,7 +118,10 @@ describe('Skeleton', () => {
         expect(leer('components/WishListTab.tsx')).toMatch(/wishlist\/MyListSkeleton/);
         expect(leer('components/wishlist/MyListSkeleton.tsx')).toMatch(/ui\/Skeleton/);
 
-        // T6 todavía no: cada tramo lo enchufa en el suyo (S9).
+        // T6a lo conecta en la carga de «Personas» (S17), también desde su propia pieza: la
+        // pestaña no importa el esqueleto, lo pinta su componente de carga.
+        expect(leer('components/GroupsTab.tsx')).toMatch(/people\/PersonasSkeleton/);
         expect(leer('components/GroupsTab.tsx')).not.toMatch(/ui\/Skeleton/);
+        expect(leer('components/people/PersonasSkeleton.tsx')).toMatch(/ui\/Skeleton/);
     });
 });

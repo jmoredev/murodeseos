@@ -1,5 +1,5 @@
 import React, { useState, memo } from 'react';
-import { View, Text, Pressable, TextInput, Image } from 'react-native';
+import { View, Text, Pressable, Image } from 'react-native';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 // Tipo del evento de `onPress`: `GestureResponderEvent` extiende
 // `React.BaseSyntheticEvent`, así que `stopPropagation()` existe tipado —
@@ -37,18 +37,27 @@ interface GroupCardProps {
     onShare: (groupId: string) => void;
     onRename?: (groupId: string, currentName: string) => void;
     onDelete?: (groupId: string, groupName: string) => void;
-    onMemberEdit?: (memberId: string, newAlias: string) => Promise<boolean>;
-    onGroupAliasEdit?: (groupId: string, newAlias: string) => Promise<boolean>;
 }
 
+/**
+ * La tarjeta de un grupo **con sus personas**.
+ *
+ * Desde T6a la pestaña «Personas» no la usa para sus grupos: la vista «Grupos» pinta filas con el
+ * nombre público y sus enlaces (`components/people/GroupRow.tsx`), y el alias de grupo dejó de
+ * existir en la interfaz (S17). Esta tarjeta se conserva por lo que **sí** enseña y ninguna fila
+ * enseña: los nombres y avatares de las personas del grupo. Hoy la pinta el grupo de ejemplo del
+ * tour (`?tab=groups` con el recorrido en marcha), que es justo lo que el guion promete.
+ *
+ * Lo que se retiró con el alias de grupo: el lápiz de alias de cada persona y el del nombre del
+ * grupo, y con ellos los campos de edición en línea. El alias de persona se edita desde su ficha
+ * (T6c), que es donde el propietario decidió que vive.
+ */
 export const GroupCard = memo(function GroupCard({
     group,
     isAdmin,
     onShare,
     onRename,
     onDelete,
-    onMemberEdit,
-    onGroupAliasEdit
 }: GroupCardProps) {
     const router = useRouter();
     const [menuOpen, setMenuOpen] = useState(false);
@@ -77,16 +86,7 @@ export const GroupCard = memo(function GroupCard({
         fn();
     };
 
-    // Estado para edición en línea
-    const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-    const [aliasInput, setAliasInput] = useState("");
-
-    // Estado para edición de alias de grupo
-    const [isEditingGroupName, setIsEditingGroupName] = useState(false);
-    const [groupNameInput, setGroupNameInput] = useState("");
-
     const handleCardClick = () => {
-        if (editingMemberId || isEditingGroupName) return;
         router.push(`/groups/${group.id}` as any);
     };
 
@@ -106,46 +106,6 @@ export const GroupCard = memo(function GroupCard({
     const handleDeleteClick = () => {
         setMenuOpen(false);
         if (onDelete) onDelete(group.id, group.name);
-    };
-
-    // Alias handlers
-    const startEditing = (member: GroupMember) => {
-        if (!onMemberEdit) return;
-        setEditingMemberId(member.id);
-        setAliasInput(member.name);
-    };
-
-    const saveAlias = async () => {
-        if (!editingMemberId || !onMemberEdit) return;
-        const success = await onMemberEdit(editingMemberId, aliasInput);
-        if (success) {
-            setEditingMemberId(null);
-        }
-    };
-
-    const cancelEditing = () => {
-        setEditingMemberId(null);
-        setAliasInput("");
-    };
-
-    // Group Alias Handlers
-    const startEditingGroupName = () => {
-        if (!onGroupAliasEdit) return;
-        setIsEditingGroupName(true);
-        setGroupNameInput(group.name);
-    };
-
-    const saveGroupName = async () => {
-        if (!onGroupAliasEdit) return;
-        const success = await onGroupAliasEdit(group.id, groupNameInput);
-        if (success) {
-            setIsEditingGroupName(false);
-        }
-    };
-
-    const cancelEditingGroupName = () => {
-        setIsEditingGroupName(false);
-        setGroupNameInput("");
     };
 
     const participantCount = group.totalMemberCount ?? group.members.length;
@@ -207,63 +167,25 @@ export const GroupCard = memo(function GroupCard({
                     la fila compartida. El `md:min-h-[3.5rem]` anterior era
                     alineación con el icono de 56px y aquí sería tamaño muerto
                     (el nombre ya no comparte fila con el icono; la fila mide lo
-                    que piden nombre + contador), así que se elimina. C3: 16→12
-                    en móvil (+4): 44 del lápiz + 4 ya caben a text-xs en la
-                    fila. */}
+                    que piden nombre + contador), así que se elimina. */}
                 <View className="ml-3 md:ml-0 md:mt-3 md:order-3 md:w-full md:flex-none flex-1 min-w-0 min-h-[3.25rem] pr-2 md:pr-0">
-                        {isEditingGroupName ? (
-                            <View className="flex-row items-center min-w-0">
-                                <TextInput
-                                    value={groupNameInput}
-                                    onChangeText={setGroupNameInput}
-                                    // 20px y no 16: este campo ya se renderizaba a
-                                    // `text-xl` (20px). El check de CI es un mínimo
-                                    // (≥16px), no una bajada de tamaño.
-                                    style={{ fontSize: 20 }}
-                                    className="font-sans-bold text-xl text-on-background bg-surface-container-highest rounded-md px-2 py-1 flex-1 min-w-0 ring-2 ring-primary/20"
-                                    autoFocus
-                                />
-                                <Pressable onPress={stopAnd(saveGroupName)} accessibilityRole="button" accessibilityLabel="Guardar alias del grupo" className="p-2 min-w-[44px] min-h-[44px] items-center justify-center ml-2 bg-green-50 rounded-lg shrink-0">
-                                    {/* El check de 16px (por defecto de RN) que había; la caja
-                                        p-2 y el centrado no cambian. */}
-                                    <AppIcon name="check" size={16} className="text-green-600" />
-                                </Pressable>
-                                <Pressable onPress={stopAnd(cancelEditingGroupName)} accessibilityRole="button" accessibilityLabel="Cancelar edición del alias del grupo" className="p-2 min-w-[44px] min-h-[44px] items-center justify-center ml-1 bg-red-50 rounded-lg shrink-0">
-                                    <AppIcon name="x" size={16} className="text-red-600" />
-                                </Pressable>
-                            </View>
-                        ) : (
-                            <View className="flex-row items-center min-w-0">
-                                <Text
-                                    className="font-display text-xl text-on-background min-w-0 flex-1 shrink"
-                                    numberOfLines={isDesktop ? 1 : 2}
-                                    // Un móvil: el nombre puede ocupar 2 líneas
-                                    // (decisión del propietario). Desde run
-                                    // 36968601205 el embotellamiento es de ANCHO:
-                                    // clampado a 2 líneas el navegador reporta
-                                    // scrollHeight=84 > clientHeight=57 (3 líneas
-                                    // vs clamp de 2), así que el fix no relaja el
-                                    // clamp sino que recupera ancho a la fila
-                                    // (padding del marco p-4 md:p-6, icono
-                                    // w-12 h-12 md:w-14 md:h-14, ml-3 md:ml-4):
-                                    // la columna del nombre pasa de ~56–60px a
-                                    // ≥84px por línea → 2 líneas ≥168px ≥145px
-                                    // del fixture. Escritorio: 1 línea como
-                                    // siempre. Defecto C3. `ellipsizeMode`
-                                    // mantiene truncamiento seguro: si aun así no
-                                    // cabe, elipsis y nunca un empujón de layout.
-                                    ellipsizeMode="tail"
-                                >
-                                    {group.name}
-                                </Text>
-                                {onGroupAliasEdit && (
-                                    <Pressable onPress={stopAnd(startEditingGroupName)} accessibilityRole="button" accessibilityLabel="Editar alias del grupo" className="w-11 h-11 ml-1 shrink-0 items-center justify-center">
-                                        {/* text-xs = 12: el tamaño del glifo de lápiz anterior. */}
-                                        <AppIcon name="edit-2" size={12} className="text-on-surface/70" />
-                                    </Pressable>
-                                )}
-                            </View>
-                        )}
+                        <View className="flex-row items-center min-w-0">
+                            <Text
+                                className="font-display text-xl text-on-background min-w-0 flex-1 shrink"
+                                numberOfLines={isDesktop ? 1 : 2}
+                                // En móvil el nombre puede ocupar 2 líneas (decisión del
+                                // propietario). El embotellamiento era de ANCHO: con el clamp a 2
+                                // líneas el navegador reportaba scrollHeight=84 > clientHeight=57
+                                // (3 líneas contra un clamp de 2), así que el arreglo no relaja el
+                                // clamp sino que recupera ancho a la fila (padding del marco
+                                // p-4 md:p-6, icono w-12 h-12 md:w-14 md:h-14, ml-3): la columna del
+                                // nombre pasa a ≥84px por línea → 2 líneas ≥168px ≥145px del
+                                // fixture. Escritorio: 1 línea como siempre. Defecto C3.
+                                ellipsizeMode="tail"
+                            >
+                                {group.name}
+                            </Text>
+                        </View>
                         <Text
                             className="text-xs text-on-surface/70 mt-1 font-sans-bold uppercase tracking-wider leading-tight"
                             numberOfLines={1}
@@ -328,7 +250,6 @@ export const GroupCard = memo(function GroupCard({
                     <Pressable
                         key={member.id}
                         onPress={stopAnd(() => {
-                            if (editingMemberId) return;
                             router.push({
                                 pathname: "/wishlist/[id]",
                                 params: { id: member.id, name: member.name }
@@ -346,41 +267,14 @@ export const GroupCard = memo(function GroupCard({
                             )}
                         </View>
 
-                        <View className="ml-3 flex-1 flex-row items-center">
-                            {editingMemberId === member.id ? (
-                                <View className="flex-row items-center flex-1">
-                                    <TextInput
-                                        value={aliasInput}
-                                        onChangeText={setAliasInput}
-                                        style={{ fontSize: 16 }}
-                                        className="flex-1 px-2 py-1 bg-surface-container-highest rounded-md text-sm text-on-background"
-                                        autoFocus
-                                    />
-                                    <Pressable onPress={stopAnd(saveAlias)} accessibilityRole="button" accessibilityLabel={`Guardar alias de ${member.name}`} className="p-2 ml-1">
-                                        {/* El check de 16px que había; la caja p-2 no cambia. */}
-                                        <AppIcon name="check" size={16} className="text-green-600" />
-                                    </Pressable>
-                                    <Pressable onPress={stopAnd(cancelEditing)} accessibilityRole="button" accessibilityLabel={`Cancelar edición del alias de ${member.name}`} className="p-2">
-                                        <AppIcon name="x" size={16} className="text-red-600" />
-                                    </Pressable>
-                                </View>
-                            ) : (
-                                <View className="flex-row items-center flex-1">
-                                    <Text className="text-sm font-sans-bold text-on-background min-w-0 shrink" numberOfLines={1}>
-                                        {member.name}
-                                    </Text>
-                                    {member.originalName && (
-                                        <Text className="ml-2 text-xs text-on-surface/70 italic">
-                                            ({member.originalName})
-                                        </Text>
-                                    )}
-                                    {onMemberEdit && (
-                                        <Pressable onPress={stopAnd(() => startEditing(member))} accessibilityRole="button" accessibilityLabel={`Editar alias de ${member.name}`} className="w-11 h-11 ml-1 shrink-0 items-center justify-center">
-                                            {/* text-xs = 12: el tamaño del glifo de lápiz anterior. */}
-                                            <AppIcon name="edit-2" size={12} className="text-on-surface/70" />
-                                        </Pressable>
-                                    )}
-                                </View>
+                        <View className="ml-3 flex-1 flex-row items-center min-w-0">
+                            <Text className="text-sm font-sans-bold text-on-background min-w-0 shrink" numberOfLines={1}>
+                                {member.name}
+                            </Text>
+                            {member.originalName && (
+                                <Text className="ml-2 text-xs text-on-surface/70 italic">
+                                    ({member.originalName})
+                                </Text>
                             )}
                         </View>
                         <Text className="text-on-surface/70 ml-2">›</Text>
