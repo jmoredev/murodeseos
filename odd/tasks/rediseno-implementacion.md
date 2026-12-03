@@ -142,8 +142,8 @@ que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-butto
 - [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
   hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · worker · rama `feat/rediseno-05b-reserva`
   (desde T5a) · commit d56b5af
-- [ ] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
-  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · — · rama `feat/rediseno-05c-propio` (desde T5b) · commit —
+- [x] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
+  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
@@ -446,3 +446,17 @@ nuevo en `__tests__/wishlist/reserve-flow-two-wishes.test.tsx` (hoja reabierta d
 GREEN 8/8. R3: renombrado el caso «…el usuario sigue pudiendo confirmar la reserva de B» para que diga lo que comprueba.
 `docs/DESIGN.md` y `docs/DEVELOPMENT.md` al día. Checks: tsc 0; eslint 0; vitest 120 ficheros / 1 282 pruebas + 1
 todo. Commit 7fafae7. Siguiente: T5c.
+
+L30 — 2026-12-03, T5c (detalle del deseo propio, 08 P5 y D2), inline. Mapa del explorador; decisiones técnicas
+tomadas según el artboard: en el móvil, sin cabecera de contexto; en escritorio, el kicker «De tu lista»; aviso de sorpresa
+«Tus regalos son sorpresa: aquí no verás si alguien lo ha reservado, ni quién.» (en el móvil, más «Ni siquiera un hueco
+en blanco.»); «¿Quién puede verlo?» con `ownWishVisibility` (quién lo ve y, aparte, «X no lo ve.»; también cuando lo
+ven todos o no hay grupos); «Cambiar los grupos» abre el formulario de edición (es donde se eligen); «Editar» /
+«Editar deseo» y «Ya lo tengo» cierran el detalle y reutilizan el formulario y la confirmación de borrado de T4a. El
+`aria-label` de «Ya lo tengo» queda «Ya lo tengo: <título>», como la tarjeta: el «mover a Recibidos» del artboard es de
+T9. En la tarjeta, la zona que abre el detalle es el deseo (`wish-open-<id>`), sin botones anidados: el de la tienda se
+pinta en absoluto sobre un hueco reservado. El detalle se guarda por id y se lee de `items`. RED: 10 casos nuevos
+(helper, detalle propio móvil y escritorio, tarjeta, Mi lista) → GREEN. Checks: tsc 0; eslint 0; vitest 120 ficheros /
+1 293 pruebas + 1 todo. E2E locales en :8082 con config temporal (ya borrada): mobile-screens (con el nuevo 09b),
+already-have-it, wishlist, card-heights y responsive-wishlist en chromium + Mobile Chrome → 50 verdes, 11 saltados (las
+capturas sólo móviles en chromium). `docs/DESIGN.md` y `docs/DEVELOPMENT.md` al día. Commit 5425c44.
