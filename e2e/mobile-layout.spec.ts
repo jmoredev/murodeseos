@@ -305,7 +305,7 @@ async function expectFormFontSizeAtLeast16(page: Page, route: string) {
 /**
  * One primary action by accessible name must be ≥ 44×44. The labels are the
  * real Spanish accessibilityLabels verified in the code: the mobile dock tabs
- * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Mis grupos' / 'Mi perfil'), the wish
+ * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Personas' / 'Mi perfil'), the wish
  * primary action and the wish form save (`WishListTab.tsx`: 'Añadir un deseo' / 'Guardar deseo').
  */
 async function expectPrimaryActionAtLeast44(route: string, label: string, locator: Locator) {
@@ -408,16 +408,44 @@ function groupNameBoxState(page: Page, name: string): Promise<GroupNameBoxState>
 }
 
 /**
+ * Deja delante la vista «Grupos» de la pestaña «Personas» (T6a · 07).
+ *
+ * En móvil la pestaña abre en «Personas» (o en la última vista guardada) y los grupos están a un
+ * toque; en escritorio (a partir de 769 px) las dos columnas se ven a la vez y no hay selector
+ * (D1). La misma disciplina que en `groups-navigation.spec.ts`: se esperan las dos formas y se
+ * decide después, nunca se decide con el HTML del servidor todavía en pantalla.
+ */
+async function abrirVistaGrupos(page: Page) {
+    const selectorGrupos = page.getByRole('tab', { name: 'Grupos' });
+    const columnaEscritorio = page.getByRole('heading', { name: 'Tus grupos' });
+
+    await expect(selectorGrupos.or(columnaEscritorio).first()).toBeVisible({ timeout: 15000 });
+
+    if ((await selectorGrupos.count()) > 0) {
+        await selectorGrupos.first().click();
+    }
+}
+
+/**
  * Anchor waits: the same stability observables the existing specs use.
  */
 async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?tab=profile') {
     await page.goto(route);
+
+    if (route === '/?tab=groups') {
+        // La pestaña se llama «Personas» desde T6a: primero se espera a que la pantalla esté
+        // cargada (su recuento) y después se deja delante la vista «Grupos».
+        await expect(page.getByTestId('personas-count')).toBeVisible({ timeout: 15000 });
+        await abrirVistaGrupos(page);
+        await expect(page.getByLabel('Opciones de grupo').first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText(/Cargando/i)).not.toBeVisible();
+        return;
+    }
+
     const anchor =
-        route === '/?tab=groups'
-            ? page.getByLabel('Opciones de grupo').first() // proves the groups list with its fixture loads
-            : route === '/?tab=profile'
-                ? page.getByText('Elige qué quieres cambiar.') // el índice del perfil es visible directamente
-                : page.getByLabel('Añadir un deseo');
+        route === '/?tab=profile'
+            ? page.getByText('Elige qué quieres cambiar.') // el índice del perfil es visible directamente
+            : page.getByLabel('Añadir un deseo');
     await expect(anchor).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Cargando/i)).not.toBeVisible();
 }
@@ -463,7 +491,7 @@ test.describe('Diseño móvil a 360px', () => {
     test('primary actions are at least 44px, including the wish form save', async ({ page }) => {
         const dockTabs = [
             'Mis deseos',
-            'Mis grupos',
+            'Personas',
             'Mi perfil',
         ];
 
@@ -513,27 +541,52 @@ test.describe('Diseño móvil a 360px', () => {
         //    the ⋮ and on the menu item bubbled to the card / landed on the
         //    member row underneath): if any hop misbehaves the failure names
         //    it instead of looking like a missing input.
+        // T6a: las opciones del grupo viven en la vista «Grupos» de la pestaña «Personas» (07);
+        // `waitAppShellLoaded` ya la deja delante.
         await waitAppShellLoaded(page, '/?tab=groups');
-        await page.getByLabel('Opciones de grupo').first().click();
-        // Hop 1: the tap must open the MENU, never navigate.
-        const renameItem = page.getByText('Cambiar nombre', { exact: true }).first();
+
+        // La PRIMERA y la ÚLTIMA fila, no sólo la primera: el verificador de T6a reprodujo que el
+        // menú de la última fila se pintaba por debajo del bloque de acciones que viene después en
+        // el DOM (el toque en «Cambiar nombre» aterrizaba en «Crear un grupo»), y con `.first()`
+        // ese caso no se medía nunca. Con una sola fila se comprueba una vez.
+        const menusDeGrupo = page.getByLabel('Opciones de grupo');
         await expect(
-            renameItem,
-            `/?tab=groups: tras tocar «Opciones de grupo» el menú del grupo no abrió («Cambiar nombre» no visible) — el tap navegó, cerró la tarjeta o el menú no se renderizó (fallo de propagación de taps en GroupCard).`,
+            menusDeGrupo.first(),
+            `/?tab=groups: la vista «Grupos» no ofrece «Opciones de grupo» (el usuario del fixture administra su grupo; drift del selector o de los permisos).`,
         ).toBeVisible({ timeout: 10000 });
-        await renameItem.click();
-        // Hop 2: the menu-item tap must open the DIALOG, never navigate (CI
-        // run 36934213771 ended on the public wishlist of the other member
-        // here). Assert the route first: if the app navigated, the failure
-        // says so plainly instead of looking like a missing input.
-        await expect(
-            page,
-            `/?tab=groups: tocar «Cambiar nombre» navegó fuera de la pestaña de grupos (mis-tap: el tap burbujeó al onPress de la tarjeta o aterrizó en la fila de miembro que el desplegable pisa) en vez de abrir el diálogo de renombrado — evidencia CI: run 36934213771 terminó en «Lista de Juan Perez».`,
-        ).toHaveURL(/tab=groups/);
-        await expect(
-            page.getByLabel('Nuevo nombre del grupo'),
-            `/?tab=groups: el diálogo de renombrado no abrió tras tocar «Cambiar nombre» (siguiendo en la pestaña de grupos).`,
-        ).toBeVisible({ timeout: 10000 });
+        const filasAMedir = (await menusDeGrupo.count()) > 1 ? [0, (await menusDeGrupo.count()) - 1] : [0];
+
+        for (const [indice, fila] of filasAMedir.entries()) {
+            const esLaUltima = indice === filasAMedir.length - 1;
+            await menusDeGrupo.nth(fila).click();
+            // Hop 1: the tap must open the MENU, never navigate.
+            const renameItem = page.getByText('Cambiar nombre', { exact: true }).first();
+            await expect(
+                renameItem,
+                `/?tab=groups (fila ${fila}): tras tocar «Opciones de grupo» el menú del grupo no abrió («Cambiar nombre» no visible) — el tap navegó, cerró la tarjeta o el menú no se renderizó (fallo de propagación de taps en GroupRow).`,
+            ).toBeVisible({ timeout: 10000 });
+            await renameItem.click();
+            // Hop 2: the menu-item tap must open the DIALOG, never navigate (CI
+            // run 36934213771 ended on the public wishlist of the other member
+            // here). Assert the route first: if the app navigated, the failure
+            // says so plainly instead of looking like a missing input.
+            await expect(
+                page,
+                `/?tab=groups (fila ${fila}): tocar «Cambiar nombre» navegó fuera de la pestaña de grupos (mis-tap: el desplegable se pinta por debajo del bloque de acciones —«Crear un grupo», «Unirme con un código»— y el toque aterriza ahí) en vez de abrir el diálogo de renombrado.`,
+            ).toHaveURL(/tab=groups/);
+            await expect(
+                page.getByLabel('Nuevo nombre del grupo'),
+                `/?tab=groups (fila ${fila}): el diálogo de renombrado no abrió tras tocar «Cambiar nombre» (siguiendo en la pestaña de grupos).`,
+            ).toBeVisible({ timeout: 10000 });
+
+            // Se deja abierto el de la última medición: es el que escanea el paso del tamaño de
+            // letra de los campos; el de la primera fila se cierra para poder medir la siguiente.
+            if (!esLaUltima) {
+                await page.getByRole('button', { name: 'Cancelar' }).click();
+                await expect(page.getByLabel('Nuevo nombre del grupo')).toBeHidden({ timeout: 10000 });
+            }
+        }
+
         await expectFormFontSizeAtLeast16(page, '/?tab=groups (renombrar abierto)');
 
         // 4) Group detail: open the notification settings modal (same flow the
