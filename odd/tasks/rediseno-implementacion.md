@@ -439,3 +439,10 @@ bloqueantes para trabajo posterior: R3-inverted-test-name (SUGGESTION,
 colgada y la aserción comprueba lo contrario, que es lo correcto) y R4-001 (WARNING,
 `app/wishlist/[id]/index.tsx:242`: tras un `23505`, si se reabre la hoja del mismo deseo durante la relectura, el
 resultado no la cierra y, al limpiarse `reservandoIds`, «Confirmar» queda activo sobre un deseo ya resuelto).
+
+L29 — 2026-12-03, propietario: «Arreglar los dos avisos y después T5c». R4-001: tras el `23505` la hoja del deseo se
+vuelve a cerrar al llegar la relectura (`cerrarSiEsLaSuya` otra vez), por si se reabrió mientras tanto. RED: caso
+nuevo en `__tests__/wishlist/reserve-flow-two-wishes.test.tsx` (hoja reabierta durante la relectura sigue abierta) →
+GREEN 8/8. R3: renombrado el caso «…el usuario sigue pudiendo confirmar la reserva de B» para que diga lo que comprueba.
+`docs/DESIGN.md` y `docs/DEVELOPMENT.md` al día. Checks: tsc 0; eslint 0; vitest 120 ficheros / 1 282 pruebas + 1
+todo. Commit 7fafae7. Siguiente: T5c.
