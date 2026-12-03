@@ -123,8 +123,11 @@ test.describe('capturas móviles (con sesión)', () => {
         await primeraTarjeta.click();
 
         // El título es el ancla de contenido: el contenedor del modal puede
-        // estar montado también cerrado, así que no probaría nada.
+        // estar montado también cerrado, así que no probaría nada. Desde T5a el
+        // detalle abre con la cabecera de contexto («De la lista de …»), que es
+        // lo primero que se lee al abrirlo.
         await expect(page.getByTestId('wish-detail-title')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByTestId('wish-detail-modal').getByText(/^De la lista de /)).toBeVisible();
         await captura(page, testInfo, '06-detalle-deseo');
     });
 

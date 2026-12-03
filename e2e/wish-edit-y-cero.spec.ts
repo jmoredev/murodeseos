@@ -105,12 +105,13 @@ test.describe('Editar un deseo y el cero en el modal', () => {
 
         await page.getByText(deseo.title, { exact: true }).first().click();
 
-        // La aserción va **acotada al modal** a propósito: el `0,00 €` también lo pinta la
-        // tarjeta, así que un `.first()` sin acotar podría estar mirando la tarjeta y pasar
-        // aunque el detalle dijera «Sin precio», que es justo el defecto que se cubre aquí.
+        // La aserción va **acotada al precio del modal** a propósito: el `0,00 €` también lo pinta
+        // la tarjeta, así que un `.first()` sin acotar podría estar mirando la tarjeta y pasar
+        // aunque el detalle dijera «Sin precio», que es justo el defecto que se cubre aquí. Desde
+        // T5a el detalle tiene además otras filas con precio («Otros deseos de X»), así que se
+        // apunta a la banda de la ficha: es la única que dice el precio **de este** deseo.
         const modal = page.getByTestId('wish-detail-modal');
         await expect(modal).toBeVisible({ timeout: 10000 });
-        await expect(modal.getByText('0,00 €')).toBeVisible();
-        await expect(modal.getByText('Sin precio')).not.toBeVisible();
+        await expect(modal.getByTestId(`wish-detail-price-${deseo.id}`)).toHaveText('0,00 €');
     });
 });

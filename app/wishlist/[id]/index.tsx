@@ -10,6 +10,7 @@ import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import { WishlistCard, GiftItem, Priority } from '@/components/WishlistCard';
 import { WishDetailModal } from '@/components/WishDetailModal';
 import { toCurrencyCode, toPriceNumber } from '@/lib/format-price';
+import { loadPersonGroups, type WishDetailGroup } from '@/lib/wishlist/detail';
 import { ProfileInfoSection } from '@/components/ProfileInfoSection';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { AppIcon } from '@/components/ui/AppIcon';
@@ -33,6 +34,8 @@ export default function UserWishlistPage() {
     const [user, setUser] = useState<any>(null);
     const [selectedItem, setSelectedItem] = useState<GiftItem | null>(null);
     const [reservationDegraded, setReservationDegraded] = useState(false);
+    /** Los grupos de la otra persona que puedes ver: los que tenéis en común (08 · D1). */
+    const [personGroups, setPersonGroups] = useState<WishDetailGroup[]>([]);
     const { showToast, ToastComponent } = useToast();
     const isDesktop = useIsDesktop();
     const isOwner = !!user?.id && user.id === targetUserId;
@@ -146,6 +149,26 @@ export default function UserWishlistPage() {
         };
 
         loadWishlist();
+    }, [targetUserId, mostrarDemo]);
+
+    // Los grupos del dueño de la lista se piden aparte: la política RLS de `group_members` sólo
+    // deja leer los grupos que compartes, así que la respuesta es exactamente lo que el detalle
+    // puede decir. Si falla, el detalle se abre igual sin la línea de grupos.
+    useEffect(() => {
+        if (!targetUserId || mostrarDemo) {
+            setPersonGroups([]);
+            return undefined;
+        }
+
+        let cancelado = false;
+
+        void loadPersonGroups(targetUserId).then((grupos) => {
+            if (!cancelado) setPersonGroups(grupos);
+        });
+
+        return () => {
+            cancelado = true;
+        };
     }, [targetUserId, mostrarDemo]);
 
     const handleReserve = async (item: GiftItem) => {
@@ -317,6 +340,10 @@ export default function UserWishlistPage() {
                 isOwner={isOwner}
                 onReserve={reservar}
                 onCancelReserve={cancelarReserva}
+                person={perfilMostrado}
+                personGroups={personGroups}
+                siblings={deseosMostrados}
+                onOpenSibling={setSelectedItem}
             />
 
             {/* Mobile Info Modal */}

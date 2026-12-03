@@ -92,6 +92,20 @@ campos. A4: la vista previa de escritorio lleva la línea del ojo como la tarjet
 «Guardar siempre la moneda elegida (Recomendado)» — con o sin precio se guarda la moneda del selector («Sin
 moneda» la deja vacía); editar sin precio no borra la moneda.
 
+S16 — Alcance de T5, artboard 08 (propietario, L22, verbatim): foto — «Arriba en el titulo se sigue mostrando el
+icono pero dentro del deseo se muestra la foto la cual se le puede hacer clic para ampliar»; fecha de reserva —
+«No, solo «Lo regalas tú» (Recomendado)» (sin migraciones); deseo propio — «Sí, como una parte más de T5
+(Recomendado)»; confirmación — «En el detalle y en la tarjeta (Recomendado)» (hoja «¿Lo regalas tú?» también al
+reservar desde la tarjeta); forma — «Hoja/diálogo como hoy, con contenido nuevo (Recomendado)» (hoja en móvil,
+diálogo de dos columnas en escritorio; se conservan el atrás que cierra y el `?wish=` de los avisos); «Para quién
+es» — «Nombre, grupos, santo/cumple y tallas (Recomendado)» (sin parentesco); «Otros deseos de X» — «Siempre que
+haya otros deseos (Recomendado)»; entrega — «3 PRs apilados: ajeno, reserva y propio (Recomendado)».
+Por defecto del agente (el propietario puede cambiarlo): «Dejar de reservarlo» sin confirmación, como hoy; P4 dice
+que si esa persona cambia de idea volverá a quedar libre, sin prometer aviso (eso es T8). Límites: sin migraciones
+ni consultas nuevas a `wishlist_reservations` (sólo el RPC `get_wishlist_reservation_states`); la carrera de dos
+reservas (`23505`) deja el deseo como reservado por otra persona y lo dice; se conservan o sustituyen los testID
+que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-button`, `wish-cancel-reserve-button`).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -112,17 +126,24 @@ moneda» la deja vacía); editar sin precio no borra la moneda.
 - [x] T3b — Apartados «Tus datos y fechas» y «Tallas y gustos» (10 P1, P2, nombre no válido, fallo al
   guardar, guardado). S4, S7, S10, S11 · worker · rama `feat/rediseno-03-perfil` · commit `2bfc10c` ·
   PR #103, squash `11e9bc4`
-- [ ] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
+- [x] T4a — Tarjeta y Mi lista (05 P1 y escritorio: cabecera, «Añadir un deseo», aviso de sorpresa,
   orden, tarjeta nueva, «Ya lo tengo» con confirmación, barra lateral, esqueleto). S4, S7, S12, S13 ·
   inline + worker (respaldo de contexto) · rama `feat/rediseno-04-lista` · commits `9c4de64`, S14 (tarjeta
-  sin foto) en el commit siguiente
-- [ ] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
+  sin foto) en el commit siguiente · PR #104, squash `525120f`
+- [x] T4b — Formulario de deseo (06: alta desde enlace, campos, ilusión, «¿Quién puede verlo?», varios
   enlaces, foto por URL y galería, borrar, diálogo de escritorio con vista previa). S4, S7, S12, S13, S14 ·
   worker · commits `276cc41`, `10de90a`, `aa22b71`, `e31d9ec`, `04467f6`, `f7e8afd` · rama
-  `feat/rediseno-04b-formulario` (desde T4a) · commit —
+  `feat/rediseno-04b-formulario` (desde T4a) · PR #105, squash `54528d7`
 - [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
-  (PR #105) · commit `66cf1f5`
-- [ ] T5 — Detalle de deseo y confirmación de reserva (08). S4, S7 · — · commit —
+  (PR #105) · commit `66cf1f5`, squash `54528d7`
+- [ ] T5a — Detalle de deseo ajeno, lectura (08 P1, P4 sin acciones, P6, D1): hoja/diálogo de dos columnas, icono
+  en la banda y foto ampliable dentro, contexto «De la lista de X», nota, «Dónde comprarlo» con dominio + URL,
+  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit `39ebd15`
+- [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
+  hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · — · rama `feat/rediseno-05b-reserva`
+  (desde T5a) · commit —
+- [ ] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
+  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · — · rama `feat/rediseno-05c-propio` (desde T5b) · commit —
 - [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
@@ -300,3 +321,36 @@ guarda moneda» reescritos por la decisión del propietario + edición conserva 
 del borrador, puesta sólo por la pantalla del enlace al leer); R3-002, A4 y R3-003 5 RED en
 `__tests__/wishlist/WishForm.test.tsx`. `docs/DESIGN.md` al día. Checks: tsc 0, eslint 0, Vitest 113 ficheros /
 1 196 + 1 todo, e2e locales de deseos (21) verdes en :8082. Assess: riesgo medio, revisión no debida.
+
+L21 — 2026-11-30. CI de #105 con T4c verde. Propietario: «Squash de #104 y luego #105 (Recomendado)» → #104
+squash `525120f` en `feat/rediseno`; #105 reapuntado a `feat/rediseno`, `origin/feat/rediseno` traído por merge
+`c054b83` (conflictos resueltos con la versión de T4b: el árbol del squash era idéntico a la punta de
+`feat/rediseno-04-lista`, ya contenida en T4b; el merge no cambió ningún fichero), CI verde, squash `54528d7`.
+`feat/rediseno` = árbol de `c054b83`. Revisión nativa del rango entero de la rama: el propietario la dejó sin
+revisar («Dejarla sin revisar (Recomendado)»). T4 cerrada; sigue T5.
+
+L22 — 2026-11-30. Propietario: «adelante» (empezar T5). Mapa del explorador del artboard 08 frente al código (8
+pantallas; todo UI salvo la fecha de reserva, el parentesco, la categoría —T9— y el aviso de reserva retirada —T8).
+Respuestas del propietario, verbatim en S16; a la primera pidió «Necesito ver de nuevo el artboard para opinar» →
+canvas abierto → «Arriba en el titulo se sigue mostrando el icono pero dentro del deseo se muestra la foto la cual
+se le puede hacer clic para ampliar». T5 partida en T5a/T5b/T5c, PRs apilados.
+
+L23 — 2026-11-30, T5a (worker). Detalle del deseo **ajeno**, de lectura (08 P1, P4 sin las acciones de reserva, P6,
+D1) sobre `components/WishDetailModal.tsx` más tres piezas nuevas en `components/wishlist/` y `lib/wishlist/detail.ts`:
+cabecera «De la lista de X» con la fecha que se acerca y los días que faltan («Su santo, 3 de diciembre · faltan 7
+días»), banda con el **icono** y el precio (la foto no va ahí), la ilusión en tercera persona, la nota entera, «Dónde
+comprarlo» con el dominio entero y la URL, la línea de P6 cuando no hay enlace ni nota, «Para quién es» (nombre, grupos
+en común —los que deja leer la RLS de `group_members`— y tallas, sin parentesco), «Otros deseos de X» siempre que los
+haya, y la foto del producto dentro de la ficha como botón que abre la ampliación (se cierra con su botón, con atrás y
+con Escape). La forma no cambia: hoja en móvil y diálogo de dos columnas de 880 px en escritorio sobre la lista, con el
+`?wish=` de los avisos y el atrás que cierra. Las acciones siguen siendo las de siempre (`wish-reserve-button` y
+`wish-cancel-reserve-button` en la tarjeta, `wish-detail-reserve-button` y `wish-detail-cancel-reserve-button` en el
+detalle): las palabras del estado, la barra fija, la hoja «¿Lo regalas tú?» y la carrera `23505` son T5b; el detalle
+propio es T5c. RED→GREEN: `__tests__/wishlist/detail-copy.test.ts` (el módulo no existía → 16/16) y
+`__tests__/wishlist/WishDetailModal.test.tsx` (16 de 24 rojos contra el modal viejo → 24/24). Checks: tsc 0, eslint 0,
+Vitest 115 ficheros / 1 236 pruebas + 1 todo; e2e locales en :8082 con config temporal no versionada (ya borrada):
+`responsive-wishlist`, `wish-edit-y-cero` y `mobile-screens` en chromium 10 verdes y 10 saltados (las capturas móviles
+no corren en chromium); `mobile-screens` y `mobile-layout` en «Mobile Chrome» 17 verdes + 1 que pasó al reintentar
+(`/reset-password` agotó los 30 s en el primer arranque del servidor, no es de este tramo). `docs/DESIGN.md` y
+`docs/DEVELOPMENT.md` al día. El `0,00 €` de `wish-edit-y-cero` pasa a comprobarse por `wish-detail-price-<id>`, porque
+el modal ya tiene más de una fila con precio (las de «Otros deseos de X»). Commit `39ebd15`.
