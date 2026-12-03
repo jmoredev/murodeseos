@@ -106,6 +106,18 @@ ni consultas nuevas a `wishlist_reservations` (sólo el RPC `get_wishlist_reserv
 reservas (`23505`) deja el deseo como reservado por otra persona y lo dice; se conservan o sustituyen los testID
 que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-button`, `wish-cancel-reserve-button`).
 
+S17 — Alcance de T6, artboard 07 (propietario, L34, verbatim): vista inicial — «Personas, y recuerda la última vista
+(Recomendado)» (se abre «Personas»; si dejaste «Grupos», al volver sigue en «Grupos»; se guarda en el dispositivo);
+fila propia — «No, solo las demás personas»; unirse — «Hoja, con los textos del artboard (Recomendado)» («Ese código
+no existe», «Ya estás en…» con sus personas, «Pegar el código»; los enlaces de invitación siguen igual); alias —
+«Desde su ficha, «Editar alias» (Recomendado)» (botón en `/wishlist/[id]` que abre la hoja «Alias de X»; el alias de
+grupo desaparece). Por defecto del agente (el propietario puede cambiarlo): «N deseos» cuenta los deseos que puedes
+ver (RLS), no el total; sin la línea «entraste con un código» (no se guarda y pediría migración); el nombre público
+del grupo y su cambio por quien administra siguen como hoy (la ficha de grupo es T7); escritorio como D1 (dos columnas,
+sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin migraciones (la columna
+`group_members.group_alias` queda sin uso, no se borra); `?tab=groups`, `tab-grupos` y los objetivos del tour
+`grupos-lista`, `grupos-unirse` y `grupos-crear` siguen funcionando hasta T11 (S7).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -136,15 +148,22 @@ que fijan los e2e (`wish-detail-modal`, `wish-detail-title`, `wish-reserve-butto
   `feat/rediseno-04b-formulario` (desde T4a) · PR #105, squash `54528d7`
 - [x] T4c — Avisos de T4 (R3-001, R3-002, R3-003, A4, A2). S15 · inline · rama `feat/rediseno-04b-formulario`
   (PR #105) · commit `66cf1f5`, squash `54528d7`
-- [ ] T5a — Detalle de deseo ajeno, lectura (08 P1, P4 sin acciones, P6, D1): hoja/diálogo de dos columnas, icono
+- [x] T5a — Detalle de deseo ajeno, lectura (08 P1, P4 sin acciones, P6, D1): hoja/diálogo de dos columnas, icono
   en la banda y foto ampliable dentro, contexto «De la lista de X», nota, «Dónde comprarlo» con dominio + URL,
-  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit `39ebd15`
-- [ ] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
+  «Para quién es», «Otros deseos de X». S4, S7, S14, S16 · worker · rama `feat/rediseno-05-detalle` · commit `39ebd15` · PR #106, squash `3b33328`
+- [x] T5b — Reserva con palabras y confirmación (08 P2, P3, P4): barra fija «Lo regalo yo» / «Dejar de reservarlo»,
   hoja «¿Lo regalas tú?» en detalle y tarjeta, carrera `23505`. S4, S7, S16 · worker · rama `feat/rediseno-05b-reserva`
-  (desde T5a) · commit d56b5af
+  (desde T5a) · commit d56b5af · PR #107, squash `5409236`
 - [x] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
-  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44
-- [ ] T6 — Personas con selector «Personas | Grupos», sin alias de grupo (07). S4, S7 · — · commit —
+  sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44 · PR #108
+- [ ] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
+  una vez (sin ti), sus deseos visibles, sus grupos como enlaces y la próxima fecha; «Grupos» sin alias de grupo;
+  búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · — · rama
+  `feat/rediseno-06-personas` · commit —
+- [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · — · rama
+  `feat/rediseno-06b-unirse` (desde T6a) · commit —
+- [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
+  `feat/rediseno-06c-alias` (desde T6b) · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
@@ -488,3 +507,10 @@ que no hay decisión ni barra. R3-001: caso nuevo «sin enlace ni nota» con la 
 `get_wishlist_reservation_states`. Lápiz (`edit-2`) en «Editar» del detalle, como en el artboard. RED 2 (lápiz,
 pregúntale) → GREEN. Checks: tsc 0; eslint 0; vitest 120 ficheros / 1 294 + 1 todo; e2e locales en :8082 (wishlist +
 mobile-screens; chromium + Mobile Chrome) 24 verdes, 11 saltados. Commit 6fea7c2.
+
+L34 — 2026-12-03, propietario: «Si, seguimos» (merges de T5 en cadena: #106 squash `3b33328`, #107 squash `5409236`,
+#108 con su base ya en `feat/rediseno`). Alcance de T6 con el mapa del explorador (artboard 07, 9 pantallas + D1;
+hoy la pestaña sólo pinta grupos con `GroupCard` y el alias de grupo vive en `group_members.group_alias`). Respuestas
+del propietario: «Personas, y recuerda la última vista (Recomendado)»; «No, solo las demás personas»; «Hoja, con los
+textos del artboard (Recomendado)»; «Desde su ficha, «Editar alias» (Recomendado)». → S17; T6 partido en T6a/T6b/T6c,
+tres PRs apilados como en T5.
