@@ -160,8 +160,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   una vez (sin ti), sus deseos visibles, sus grupos como enlaces y la próxima fecha; «Grupos» sin alias de grupo;
   búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · worker · rama
   `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b`
-- [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · — · rama
-  `feat/rediseno-06b-unirse` (desde T6a) · commit —
+- [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
+  `feat/rediseno-06b-unirse` (desde T6a) · commit cb85d12
 - [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
   `feat/rediseno-06c-alias` (desde T6b) · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
@@ -666,3 +666,61 @@ reglas más `readAliasesSafe`, `invitarDesdeElVacio` y las pruebas nuevas). Chec
 e2e locales en :8082 con config temporal bajo `test-results/` (no versionada), `groups-navigation` + `desktop-layout` +
 `mobile-layout` + `tour` en `chromium` + `Mobile Chrome` con `--workers=1`: **44 verdes, 1 saltado** (la captura que sólo
 corre en móvil). Commit afb72e4.
+
+L40 — 2026-12-04, T6b (worker). «Unirme con un código» es una **hoja** sobre la pestaña, con los textos del
+artboard 07 · P4–P6 (S17: «Hoja, con los textos del artboard (Recomendado)»; S4, S7). La **ruta no se toca**:
+`app/groups/join/index.tsx`, su `?code=` y `e2e/join-group.spec.ts` siguen siendo la puerta de los enlaces de
+invitación (S7).
+Textos y reglas en `lib/people/join.ts` (copiados del HTML: P4 «Unirme con un código» / «Pídeselo a quien te
+invita y escríbelo aquí.» / «Código del grupo» / «Ej.: K7P2QX» / «6 letras y números. No importan las
+mayúsculas.» / «Unirme al grupo» / «Pegar el código» / «Si te han pasado un enlace, ábrelo: entras al grupo sin
+escribir nada.»; P5 «Ese código no existe» + «Revisa que esté bien copiado: son 6 letras y números. Si sigue sin
+funcionar, pide el código otra vez.» y «Los códigos no llevan las letras que se confunden: nunca hay O, I ni L.»;
+P6 «Ya estás en «X»» + «Cuatro personas, contigo dentro. Ya ves lo que quieren y nadie repetirá regalo.» + «Ver el
+grupo» / «Seguir en Personas»; D1 «¿Tienes un código?», «Unirme con el código», «6 letras y números. El código te
+lo pasa quien te invita.»). La hoja nueva es `components/people/JoinGroupSheet.tsx`; `GroupsTab` sólo la abre y le
+pasa el alta.
+Decisiones: (a) **el alta no se duplica**: una llamada a `joinGroup` por intento (que ya normaliza con
+`trim().toUpperCase()`), la misma para la hoja y para la tarjeta; el código se escribe ya en mayúsculas y sin
+espacios (6 a 8 caracteres: `generateUniqueGroupCode` sube a 7 y 8 y un tope de 6 rompería esas invitaciones).
+(b) **el vacío no manda nada**: el botón se apaga por debajo de 6 caracteres y el de la tarjeta lo dice en la
+tarjeta. (c) **sólo «ese código no existe» se cuenta con P5**: el mensaje de `joinGroup` se reconoce y cualquier
+otro fallo dice lo suyo, sin mandar a revisar un código que estaba bien. (d) **al entrar la hoja no se cierra
+sola**: se queda en P6 (es lo que dibuja el artboard) y la pestaña se vuelve a leer para que el grupo esté en
+«Grupos» —lo mismo que consigue hoy la ruta al reemplazar por la portada—; «Ver el grupo» abre la ficha y «Seguir
+en Personas» cierra y deja esa vista. La recarga no repinta el esqueleto, para no perder la confirmación. (e) **en
+escritorio, la opción menor**: el campo de D1 abre **la misma hoja** y la manda sola con el código escrito, así que
+P5 y P6 existen una sola vez (descartado: repetir el error y la confirmación dentro de la tarjeta). (f) **«Pegar
+el código» con la API del navegador** (`navigator.clipboard.readText`; `expo-clipboard` no está en el repo y copiar
+se hace con `navigator.clipboard.writeText`), entiende el código a secas y el enlace `…?code=`, y sin API, sin
+permiso o con texto que no es un código lo dice en la hoja sin tocar el campo (descartado: ocultar el botón, que
+dejaría al usuario sin saber si existe). (g) con datos de ejemplo del tour la acción **no abre la hoja**: el grupo
+de ejemplo no existe y unirse escribiría donde no se debe; `grupos-unirse` sigue registrado una sola vez y
+`unirse-form`, en `/groups/join`, sigue igual para el guion.
+RED→GREEN: `__tests__/people/join.test.ts` (17: texto exacto del artboard, normalización, código vacío, pegado,
+error y líneas de P6) y `__tests__/people/join-sheet.test.tsx` (21: abre en vez de navegar, se cierra con ✕ / velo
+/ atrás, campo vacío deshabilitado, normalización, P5 y su nota de O/I/L, error de red sin disfraz, P6 con sus
+personas y los dos botones, refresco al entrar, pegado con y sin portapapeles, la tarjeta de D1 y los datos del
+tour inertes) escritos antes de la hoja y observados en rojo (21/21 contra el código de T6a); `join.test.ts` nace
+verde con el módulo (es texto, no comportamiento) y su RED es el de la hoja, que lo usa. `GroupsTab.test.tsx`: el
+caso que fijaba «Unirme con un código» → `/groups/join` se reescribe por el de la hoja (S7: los tests que fijan
+textos viejos se actualizan en el mismo tramo) y el de escritorio pasa a contar `Unirme con el código` en la
+tarjeta. E2E: `groups-navigation` (la acción abre la hoja y no navega, y el campo vacío no manda nada),
+`join-group` (un código inexistente desde la hoja dice «Ese código no existe»; el caso de «volver» llega a la ruta
+por su dirección, que es la de las invitaciones) y `desktop-layout` (el campo de D1, el aviso del vacío y P5 en la
+hoja). Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vitest run` **129 ficheros /
+1 416 pruebas + 1 todo**. e2e locales en :8082 con config temporal bajo `test-results/` (no versionada):
+`join-group`, `groups-navigation`, `desktop-layout`, `mobile-layout` y `tour` en `chromium` + `Mobile Chrome` con
+`--workers=1`: **56 verdes, 1 saltado** (la captura que sólo corre en móvil). En la primera pasada completa
+`mobile-layout · no horizontal overflow on the main in-app routes at 360px` (chromium) agotó los 30 s en un
+`page.goto('/groups/E2E001')` —el roce de arranque del servidor que ya vieron L23/L24, no una aserción—: repetido
+solo, 7/7 verdes. En el camino aparecieron tres cosas
+del propio e2e, arregladas aquí: los dos casos nuevos tenían que probar **las dos formas** de la pestaña (en
+escritorio el código se escribe en la tarjeta), el vacío del botón se comprueba con `aria-disabled` (el `Pressable`
+de RNW deshabilita así), y el ✕ de la hoja se busca dentro de ella porque el velo del diálogo también se llama
+«Cerrar». Y una del código, con su RED: `app/groups/join/index.tsx` no podía volver cuando era la primera pantalla del
+historial (`GO_BACK` sin atender, el botón no hacía nada); ahora usa la salida de «‹ Perfil»
+(`router.dismissTo('/?tab=groups')`, `components/profile/useProfileRoute.ts`), que descarta pantallas hasta la
+pestaña y, si no está, la pone en su lugar. `__tests__/join-route.test.tsx` nuevo, observado en rojo contra el
+`back()` anterior → verde. `docs/DESIGN.md` (apartado «Unirme con un código como hoja») y
+`docs/DEVELOPMENT.md` al día. Siguiente: T6c.
