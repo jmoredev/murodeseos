@@ -731,3 +731,18 @@ uniendo; «Volver» de `/groups/join` llega al mismo sitio que antes desde la ap
 pantalla; base de datos intacta). Aviso: el campo de D1 se pinta también con los datos del tour (detrás del velo; enviar
 no hace nada). Sondas del verificador añadidas: `?code=` en `__tests__/join-route.test.tsx` y en
 `e2e/join-group.spec.ts`, y `toHaveBeenCalledTimes(1)` en `__tests__/people/join-sheet.test.tsx`.
+
+L42 — 2026-12-03, PAUSA (propietario: «guardamos para continuar más adelante, tengo que apagar»). Estado:
+- T6a: PR #109 → `feat/rediseno`, CI verde; merge pendiente de decisión del propietario.
+- T6b en `feat/rediseno-06b-unirse` (desde T6a): `cb85d12`, `95b6757`, `71913db` (sondas del verificador), sin push.
+  Verificación independiente PASS (L41). Revisión nativa `review-11ddafd2240f50bf` (base `db67e4b`, riesgo 3) en
+  **correction_required**: R4-001 (CRITICAL, inferencial, causado por el cambio, `components/GroupsTab.tsx:319`): tras un
+  `joinGroup` que ya funcionó, `loadGroupPeople` se espera sin `catch`; si falla, la hoja dice que no pudo unirse aunque
+  la membresía existe e invita a reintentar. Presupuesto de corrección 200; falta enviar el plan (`correctionLines`), el
+  arreglo con su test, commit y retomar el linaje con `gentle_review_run` (lineageId + la misma baseRef completa).
+  Avisos no bloqueantes de esa revisión (para después): R3-001 los tests de la hoja no controlan `joinGroup`
+  (`__tests__/people/join-sheet.test.tsx:60`); R3-002/R4-003 `decodeURIComponent` sin `catch` al pegar un enlace con
+  `%` mal formado (`lib/people/join.ts:85-91`); R3-003/R4-002 si falla la lectura de miembros, P6 dice «Una persona,
+  contigo dentro» (`lib/people/load.ts:162-166`); R3-004 un resultado tardío puede caer en la hoja reabierta
+  (`JoinGroupSheet.tsx:151-160`); R3-005 pegar un token de 9+ caracteres se recorta a 8 y se acepta (`join.ts:89-104`).
+- Sin hacer: T6c (alias desde la ficha). Rama de copia local `backup/t6a-d3aa093` (borrar con OK del propietario).
