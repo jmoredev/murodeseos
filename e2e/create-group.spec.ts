@@ -49,14 +49,24 @@ test.describe('Flujo de Creación de Grupo', () => {
         await expect(page).toHaveURL(/\/$/)
         await page.goto('/?tab=groups')
 
-        // Esperar a que se cargue la pestaña de grupos
-        await expect(page.getByText(/Mis grupos/i)).toBeVisible()
+        // Esperar a que la pestaña esté cargada: T6a la llamó «Personas» y la vista «Grupos» es
+        // donde viven «Crear un grupo» y «Unirme con un código» (07). En escritorio las dos
+        // columnas se ven a la vez y no hay selector (D1); y en móvil, con dos grupos, el selector
+        // puede aparecer después del primer pintado, así que se espera la acción de crear —que
+        // está en las dos formas— y sólo después se decide si hay selector que pulsar.
+        const selectorGrupos = page.getByRole('tab', { name: 'Grupos' })
+        const crear = page.getByRole('button', { name: 'Crear un grupo' }).first()
 
-        // 2. Hacer clic en el botón "Crear Grupo"
-        // En la UI actual el botón/enlace suele ser "Crear" y navega a `/groups/create`.
-        const createGroupButton = page.getByRole('button', { name: 'Crear grupo' }).first()
-        await expect(createGroupButton).toBeVisible({ timeout: 10000 })
-        await createGroupButton.click()
+        await expect(crear.or(selectorGrupos).first()).toBeVisible({ timeout: 20000 })
+
+        if ((await selectorGrupos.count()) > 0) {
+            await selectorGrupos.first().click()
+            await expect(crear).toBeVisible({ timeout: 10000 })
+        }
+
+        // 2. Hacer clic en el botón «Crear un grupo», que navega a `/groups/create`, y esperar a
+        // que la pantalla de alta esté delante antes de rellenar nada.
+        await crear.click()
 
         // 3. Verificar que estamos en la página de creación de grupo
         await expect(page).toHaveURL(/\/groups\/create/)
@@ -119,12 +129,12 @@ test.describe('Flujo de Creación de Grupo', () => {
             throw new Error(`El grupo "${groupName}" se creó, pero no tiene miembros en group_members`)
         }
 
-        // Validar que la navegación vuelve a "Mis grupos"
-        // (La grilla puede tardar en refetch por caché/estado SPA, así que no validamos el nombre exacto aquí).
+        // Validar que la navegación vuelve a la pestaña «Personas»
+        // (La lista puede tardar en refetch por caché/estado SPA, así que no validamos el nombre exacto aquí).
         await page.goto('/?tab=groups')
         await page.reload()
         await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => null)
-        await expect(page.getByText(/Mis grupos/i).first()).toBeVisible({ timeout: 20000 })
+        await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 20000 })
     })
 
     test('El formulario de creación valida el nombre mínimo', async ({ page }) => {

@@ -146,10 +146,11 @@ test.describe('Unirse a Grupo', () => {
 
         expect(membershipFinal, 'La membresía no apareció en DB tras unir').toBeTruthy()
 
-        // UI: validar que estamos viendo la sección de grupos (sin depender del texto exacto del card)
+        // UI: validar que estamos viendo la pestaña «Personas» (T6a), que es la que sirve
+        // `?tab=groups` desde el rediseño (07 · S17).
         await page.goto('/?tab=groups')
         await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => null)
-        await expect(page.getByText(/Gestiona tus intercambios/i).first()).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
     test('debería mostrar mensaje si ya es miembro', async ({ page }) => {
@@ -216,7 +217,7 @@ test.describe('Unirse a Grupo', () => {
 
         await page.goto('/?tab=groups')
         await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => null)
-        await expect(page.getByText(/Gestiona tus intercambios/i).first()).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
     test('debería mostrar error con código inexistente', async ({ page }) => {
@@ -233,12 +234,26 @@ test.describe('Unirse a Grupo', () => {
 
     test('debería volver a mis grupos al hacer click en volver', async ({ page }) => {
         await page.goto('/?tab=groups')
+
+        // Desde T6a la acción de unirse vive en la vista «Grupos» (07 · P1). En móvil se llega por
+        // el selector; en escritorio las dos columnas se ven a la vez y no hay selector (D1), así
+        // que se esperan las dos formas y se decide después.
+        const selectorGrupos = page.getByRole('tab', { name: 'Grupos' })
+        const columnaEscritorio = page.getByRole('heading', { name: 'Tus grupos' })
+
+        await expect(selectorGrupos.or(columnaEscritorio).first()).toBeVisible({ timeout: 20000 })
+
+        if ((await selectorGrupos.count()) > 0) {
+            await selectorGrupos.first().click()
+        }
+
         await page.locator('a[href*="/groups/join"]').first().click()
         await expect(page).toHaveURL(/.*\/groups\/join/)
 
         await page.getByText(/Volver/i).first().click()
 
-        // "Volver" usa router.back(), así que validamos la UI más que la URL exacta.
-        await expect(page.getByText(/Mis grupos/i).first()).toBeVisible({ timeout: 15000 })
+        // "Volver" usa router.back(), así que validamos la UI más que la URL exacta: la pestaña se
+        // llama «Personas» desde T6a y la última vista recordada es «Grupos».
+        await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 })

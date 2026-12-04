@@ -121,7 +121,9 @@ describe('ResponsiveLayout: la tablist de escritorio sigue siendo la de siempre'
 
         expect(screen.getByRole('tablist', { name: 'Secciones principales' })).toBeInTheDocument();
         expect(screen.getByRole('tab', { name: 'Mis deseos' })).toHaveAttribute('aria-selected', 'true');
-        expect(screen.getByRole('tab', { name: 'Mis grupos' })).toHaveAttribute('aria-selected', 'false');
+        // T6a: la pestaña de grupos pasa a llamarse «Personas» (07, S17); el valor de la URL sigue
+        // siendo `groups` y el id del tour, `tab-grupos` (S7).
+        expect(screen.getByRole('tab', { name: 'Personas' })).toHaveAttribute('aria-selected', 'false');
         expect(screen.getByRole('tab', { name: 'Mi perfil' })).toHaveAttribute('aria-selected', 'false');
 
         // El contenido sigue donde estaba.
@@ -157,7 +159,7 @@ describe('ResponsiveLayout: el dock de móvil sigue siendo el de siempre', () =>
         expect(screen.getByRole('button', { name: 'Mis deseos' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Mi perfil' })).toBeInTheDocument();
 
-        fireEvent.click(screen.getByRole('button', { name: 'Mis grupos' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Personas' }));
 
         expect(onCambiarPestana).toHaveBeenCalledWith('groups');
     });

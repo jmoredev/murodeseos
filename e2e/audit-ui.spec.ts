@@ -39,7 +39,8 @@ const PANTALLAS: { nombre: string; preparar: (page: import('@playwright/test').P
             // Las pestañas de este layout son `accessibilityRole="button"`, no `role="tab"`: buscar
             // por rol no encontraba nada y el informe auditaba la pantalla anterior. Se busca por la
             // etiqueta accesible, que existe igual en la barra de escritorio y en la flotante móvil.
-            const tab = page.getByLabel('Mis grupos', { exact: true }).first();
+            // T6a: la pestaña de grupos pasa a llamarse «Personas» (07, S17).
+            const tab = page.getByLabel('Personas', { exact: true }).first();
             await tab.waitFor({ state: 'visible', timeout: 15000 });
             await tab.click();
             await page.waitForTimeout(400);

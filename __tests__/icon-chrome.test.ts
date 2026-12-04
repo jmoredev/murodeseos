@@ -29,6 +29,10 @@ const CHROME_FILES = [
     'app/wishlist/[id]/index.tsx',
     'components/GroupCard.tsx',
     'components/GroupsTab.tsx',
+    // T6a: las piezas nuevas de la pestaña «Personas» (07) también son chrome de control.
+    'components/people/GroupRow.tsx',
+    'components/people/PersonRow.tsx',
+    'components/people/pieces.tsx',
     'components/ResponsiveLayout.tsx',
     'components/WishDetailModal.tsx',
     'components/WishListTab.tsx',
