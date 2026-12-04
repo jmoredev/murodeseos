@@ -220,6 +220,15 @@ test.describe('Unirse a Grupo', () => {
         await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
+    test('el enlace de invitación prerellena el código (?code=)', async ({ page }) => {
+        // Sonda del verificador de T6b: la ruta de los enlaces sigue igual y no abre la hoja.
+        await page.goto('/groups/join?code=E2E001')
+        const campo = page.getByPlaceholder(/Ej/).first()
+        await expect(campo).toBeVisible({ timeout: 20000 })
+        await expect(campo).toHaveValue('E2E001')
+        await expect(page.getByTestId('join-sheet')).toHaveCount(0)
+    })
+
     test('debería mostrar error con código inexistente', async ({ page }) => {
         await page.goto('/groups/join')
         const codeInput = page.getByPlaceholder(/Ej:/).first()

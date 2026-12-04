@@ -522,6 +522,8 @@ describe('escritorio: el campo en línea de D1 usa la misma lógica (D1)', () =>
         const confirmacion = await screen.findByTestId('join-sheet-done');
 
         expect(joinGroupMock).toHaveBeenCalledWith({ groupCode: 'K7P2QX', userId: 'yo' });
+        // Una sola llamada por envío: `submitOnOpen` no puede mandar dos veces (sonda del verificador de T6b).
+        expect(joinGroupMock).toHaveBeenCalledTimes(1);
         expect(confirmacion).toHaveTextContent('Ya estás en «Pádel del martes»');
         // Y el estado de error/already se enseña en la misma hoja, no en la tarjeta.
         expect(screen.getByTestId('join-sheet')).toBeInTheDocument();

@@ -724,3 +724,10 @@ historial (`GO_BACK` sin atender, el botón no hacía nada); ahora usa la salida
 pestaña y, si no está, la pone en su lugar. `__tests__/join-route.test.tsx` nuevo, observado en rojo contra el
 `back()` anterior → verde. `docs/DESIGN.md` (apartado «Unirme con un código como hoja») y
 `docs/DEVELOPMENT.md` al día. Siguiente: T6c.
+
+L41 — 2026-12-03, verificación independiente de T6b (`cb85d12` + `95b6757`, riesgo 3): S4, S7, S17 e ítem 3 **PASS**
+(textos de P4/P5/P6/D1 literales; una llamada a `joinGroup` por envío y ninguna al cerrar; `?code=` sigue rellenando y
+uniendo; «Volver» de `/groups/join` llega al mismo sitio que antes desde la app y deja de ser un botón muerto como primera
+pantalla; base de datos intacta). Aviso: el campo de D1 se pinta también con los datos del tour (detrás del velo; enviar
+no hace nada). Sondas del verificador añadidas: `?code=` en `__tests__/join-route.test.tsx` y en
+`e2e/join-group.spec.ts`, y `toHaveBeenCalledTimes(1)` en `__tests__/people/join-sheet.test.tsx`.

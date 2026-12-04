@@ -17,6 +17,8 @@ import JoinGroupPage from '@/app/groups/join/index';
  * llegado desde la app— y, si no está, la pone en su lugar. El invitado nunca se queda encerrado.
  */
 
+const params = vi.hoisted(() => ({ actual: {} as Record<string, string> }));
+
 const router = vi.hoisted(() => ({
     push: vi.fn(),
     replace: vi.fn(),
@@ -28,7 +30,7 @@ const router = vi.hoisted(() => ({
 vi.mock('expo-router', () => ({
     useRouter: () => router,
     useNavigation: () => ({ canGoBack: () => false }),
-    useLocalSearchParams: () => ({}),
+    useLocalSearchParams: () => params.actual,
     useSegments: () => [],
     usePathname: () => '/groups/join',
     Link: ({ children }: { children: React.ReactNode }) => children,
@@ -36,6 +38,13 @@ vi.mock('expo-router', () => ({
 
 beforeEach(() => {
     vi.clearAllMocks();
+    params.actual = {};
+});
+
+it('prerellena el código que trae el enlace de invitación (sonda del verificador de T6b)', () => {
+    params.actual = { code: 'K7P2QX' };
+    render(<JoinGroupPage />);
+    expect(screen.getByPlaceholderText(/Ej/)).toHaveValue('K7P2QX');
 });
 
 describe('/groups/join · «Volver»', () => {
