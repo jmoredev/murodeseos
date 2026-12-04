@@ -22,7 +22,8 @@
  *   `app/groups/[id]`.
  *
  * Si una consulta secundaria falla, la pestaña se pinta con lo que hay: sin deseos cuenta cero, sin
- * perfiles la persona aparece como «Usuario». Lo que sí lanza es la lectura de tus pertenencias y de
+ * perfiles la persona aparece como «Usuario» y sin alias (`user_aliases` es lo más secundario de
+ * todo) se lee el nombre real. Lo que sí lanza es la lectura de tus pertenencias y de
  * tus grupos: sin ellas no hay pestaña que enseñar, y la pantalla lo dice.
  */
 
@@ -85,7 +86,10 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
     const [groupsResult, membersResult, aliases] = await Promise.all([
         supabase.from('groups').select('id, name, icon').in('id', groupIds),
         supabase.from('group_members').select('group_id, user_id').in('group_id', groupIds),
-        getUserAliases(),
+        // Los alias son un adorno privado: si `user_aliases` no contesta, la pestaña se pinta con
+        // los nombres reales. Sin esta guarda su rechazo tumbaba la carga entera desde dentro del
+        // `Promise.all`, justo lo que el módulo promete no hacer con lo secundario.
+        readAliasesSafe(),
     ]);
 
     if (groupsResult.error) {
@@ -135,6 +139,16 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
         }),
         profiles: profilesById,
     };
+}
+
+/** Los alias de persona, o ninguno: un fallo aquí no puede tumbar la lista (degradación). */
+async function readAliasesSafe(): Promise<Record<string, string>> {
+    try {
+        return await getUserAliases();
+    } catch (error) {
+        console.error('Error fetching aliases:', error);
+        return {};
+    }
 }
 
 /** Los perfiles de esas personas, por id. Sin perfiles la lista sigue pintándose. */

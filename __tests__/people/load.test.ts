@@ -159,6 +159,37 @@ describe('loadPersonas', () => {
         expect(datos.people[0].realName).toBe('Javier');
     });
 
+    it('si fallan los alias, la lista sigue cargando con los nombres reales (R3-002)', async () => {
+        // Los alias son un adorno: `user_aliases` es privado y secundario, así que su fallo no
+        // puede tumbar la pestaña entera (el módulo promete que lo secundario degrada).
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        (getUserAliases as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+            new Error('aliases caídos'),
+        );
+
+        mockSupabase({
+            group_members: [
+                { group_id: 'g1', role: 'member', user_id: 'yo' },
+                { group_id: 'g1', role: 'member', user_id: 'javier' },
+            ],
+            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸' }],
+            profiles: [{ id: 'javier', display_name: 'Javier', avatar_url: null, birth_date: null, name_day: null }],
+            wishlist_items: [{ user_id: 'javier' }],
+        });
+
+        const datos = await loadPersonas('yo');
+
+        expect(datos.groups.map((grupo) => grupo.id)).toEqual(['g1']);
+        expect(datos.people.map((persona) => persona.id)).toEqual(['javier']);
+        // Sin alias, el nombre que se ve es el público y no hay nada que tapar detrás.
+        expect(datos.people[0].name).toBe('Javier');
+        expect(datos.people[0].realName).toBeUndefined();
+        expect(datos.people[0].wishCount).toBe(1);
+        expect(consoleError).toHaveBeenCalledWith('Error fetching aliases:', expect.any(Error));
+
+        consoleError.mockRestore();
+    });
+
     it('sin grupos no pregunta nada más', async () => {
         const calls = mockSupabase({ group_members: [] });
 

@@ -41,8 +41,11 @@ import { setLastView, useLastView } from '@/lib/people/last-view';
  * - **«Grupos» llama a cada grupo por su nombre público**: el alias de grupo ya no se lee ni se
  *   edita en ninguna parte (S17).
  * - **Cada vista tiene su buscador** y la búsqueda no se borra sola: sin resultados se ofrece
- *   limpiarla y saltar a la otra vista con la misma palabra (07 · P2, P9).
- * - **Escritorio en dos columnas** «Tus personas» / «Tus grupos», sin selector (D1).
+ *   limpiarla y saltar a la otra vista con la misma palabra (07 · P2, P9). El salto **aterriza en la
+ *   palabra que anuncia** (la de la vista abierta) y en escritorio no se ofrece: allí las dos
+ *   columnas están a la vista y la de grupos no tiene buscador con el que ver o limpiar un filtro.
+ * - **Escritorio en dos columnas** «Tus personas» / «Tus grupos», sin selector (D1), con el mismo
+ *   aviso de carga que el móvil cuando la carga falla.
  *
  * Lo que **no** entra aquí: la hoja de «Unirme con un código» con los textos del artboard (T6b) y el
  * alias de persona desde su ficha (T6c). «Unirme con un código» sigue llevando a la ruta de siempre,
@@ -152,16 +155,35 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     };
 
     /**
-     * El salto a la otra vista (07 · P2, P9): se lleva la palabra que estabas escribiendo. Si la
-     * vista de destino ya tenía una búsqueda propia, se respeta la suya.
+     * El salto a la otra vista (07 · P2, P9): se lleva **la palabra que estabas escribiendo**, que es
+     * la que la línea del salto anuncia. Si la vista de destino tenía una búsqueda propia, se
+     * sustituye: anunciar «1 grupo coincide con «mar» en «Grupos»» y aterrizar en el «amig» que
+     * quedó allí era llegar a una pantalla distinta de la prometida (R3-002).
      */
     const saltarAOtraVista = (destino: 'people' | 'groups') => {
+        const palabra = destino === 'people' ? queries.groups : queries.people;
+
         setQueries((previo) =>
-            destino === 'people'
-                ? { ...previo, people: previo.people.trim() ? previo.people : previo.groups }
-                : { ...previo, groups: previo.groups.trim() ? previo.groups : previo.people },
+            destino === 'people' ? { ...previo, people: palabra } : { ...previo, groups: palabra },
         );
         cambiarVista(destino);
+    };
+
+    /**
+     * «Invitar a alguien» desde el vacío de «Personas» (el caso que el 07 no dibuja): el verbo y el
+     * comportamiento son los del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
+     * directamente el enlace y el código»—, y el código es de un grupo concreto. Con uno solo no hay
+     * nada que elegir; con varios se abre la vista «Grupos», donde cada fila lleva su «Compartir
+     * grupo» con el suyo. En escritorio no hay acción que ofrecer: la columna «Tus grupos» ya está a
+     * la vista con esos mismos botones (D1).
+     */
+    const invitarDesdeElVacio = () => {
+        if (groups.length === 1) {
+            abrirCompartir(groups[0].id);
+            return;
+        }
+
+        cambiarVista('groups');
     };
 
     const peopleResults = searchPeople(people, queries.people);
@@ -276,9 +298,14 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     // -----------------------------------------------------------------------------------------
     // Las piezas de cada vista, compartidas por las dos formas (móvil y escritorio).
     // -----------------------------------------------------------------------------------------
-    const listaDeGrupos = (conObjetivo: boolean) => (
+    /**
+     * La lista de grupos. `resultados` es lo que se pinta: en móvil, la búsqueda de la vista; en
+     * escritorio, **todos** los grupos —D1 no tiene buscador de grupos, así que una búsqueda que no
+     * se puede ver ni limpiar no puede filtrar esa columna (R3-003)—.
+     */
+    const listaDeGrupos = (conObjetivo: boolean, resultados: readonly GroupRowData[] = groupResults) => (
         <View className="mt-1" style={menuLayerStyle} {...(conObjetivo ? objetivoLista : {})}>
-            {groupResults.map((grupo) => (
+            {resultados.map((grupo) => (
                 <GroupRow
                     key={grupo.id}
                     group={grupo}
@@ -309,13 +336,20 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         </View>
     );
 
-    const avisoSinResultados = (vista: 'people' | 'groups', onClear: () => void) => (
+    /**
+     * El vacío de una búsqueda sin resultados. `conSalto` se apaga en escritorio: allí las dos
+     * columnas están a la vista y su columna de grupos no tiene buscador, así que un salto no lleva a
+     * ninguna parte y sí podría dejarla filtrada sin control a la vista (R3-003).
+     */
+    const avisoSinResultados = (vista: 'people' | 'groups', onClear: () => void, conSalto = true) => (
         <NoResults
             query={vista === 'people' ? queries.people : queries.groups}
             view={vista}
             onClear={onClear}
-            onJump={saltarAOtraVista}
-            otherViewHasResults={vista === 'people' ? groupsForQuery.length > 0 : peopleForQuery.length > 0}
+            onJump={conSalto ? saltarAOtraVista : undefined}
+            otherViewHasResults={
+                conSalto && (vista === 'people' ? groupsForQuery.length > 0 : peopleForQuery.length > 0)
+            }
         />
     );
 
@@ -516,6 +550,17 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         </>
     );
 
+    /**
+     * El aviso de que la carga falló, con el mismo texto en las dos formas de la pestaña. Antes sólo
+     * lo pintaba la rama del móvil: en escritorio el fallo se leía como una cuenta vacía («no tienes
+     * a nadie»), que es lo que el aviso existe para evitar (R3-001).
+     */
+    const avisoDeError = loadError ? (
+        <Text testID="personas-error" className="mt-3 text-[16px] leading-[1.4] text-danger">
+            {loadError}
+        </Text>
+    ) : null;
+
     if (loading) return <PersonasSkeleton isDesktop={isDesktop} />;
 
     // -----------------------------------------------------------------------------------------
@@ -525,6 +570,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         return (
             <View className="flex-1 p-1 pb-10">
                 {encabezado('Personas', peopleCountLine(people.length, groupCount), true)}
+                {avisoDeError}
 
                 <View className="mt-4 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
                     <View className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient">
@@ -559,7 +605,9 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                         actions={null}
                                     />
                                 ) : (
-                                    <EmptyAlone onInvite={() => router.push('/groups/join' as never)} />
+                                    // En escritorio la invitación no se repite: la columna «Tus
+                                    // grupos» ya lleva su «Compartir grupo» en cada fila (D1).
+                                    <EmptyAlone />
                                 )}
                             </View>
                         ) : peopleResults.length === 0 ? (
@@ -567,7 +615,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                 <Text className="text-[16px] leading-[1.3] text-ink-2">
                                     {resultsSummary(queries.people, 0, 'people')}
                                 </Text>
-                                {avisoSinResultados('people', () => setQueries((previo) => ({ ...previo, people: '' })))}
+                                {avisoSinResultados('people', () => setQueries((previo) => ({ ...previo, people: '' })), false)}
                             </View>
                         ) : (
                             <>
@@ -575,7 +623,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                     {resultsSummary(queries.people, peopleResults.length, 'people')}
                                 </Text>
                                 {listaDePersonas(true)}
-                                <CrossViewJump query={queries.people} target={crossTarget} onJump={saltarAOtraVista} />
                             </>
                         )}
                     </View>
@@ -616,7 +663,9 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                     Todavía no estás en ningún grupo.
                                 </Text>
                             ) : (
-                                listaDeGrupos(true)
+                                // Todos los grupos, sin la búsqueda de la otra columna: aquí no hay
+                                // buscador de grupos que enseñe o limpie un filtro (R3-003).
+                                listaDeGrupos(true, groups)
                             )}
                         </View>
 
@@ -655,11 +704,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 onChange={cambiarVista}
             />
 
-            {loadError ? (
-                <Text testID="personas-error" className="mt-3 text-[16px] leading-[1.4] text-danger">
-                    {loadError}
-                </Text>
-            ) : null}
+            {avisoDeError}
 
             {effectiveView === 'people' ? (
                 <View testID="personas-panel-people" role="tabpanel" aria-label="Personas">
@@ -678,7 +723,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                 onJoin={() => router.push('/groups/join' as never)}
                             />
                         ) : (
-                            <EmptyAlone onInvite={() => router.push('/groups/join' as never)} />
+                            <EmptyAlone onInvite={invitarDesdeElVacio} />
                         )
                     ) : peopleResults.length === 0 ? (
                         <>

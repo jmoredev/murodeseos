@@ -325,8 +325,18 @@ export function EmptyPeople({ onCreate, onJoin, actions }: EmptyPeopleProps) {
     );
 }
 
-/** Vacío de «Personas» cuando ya tienes grupos pero nadie más dentro. */
-export function EmptyAlone({ onInvite }: { onInvite: () => void }) {
+/**
+ * Vacío de «Personas» cuando ya tienes grupos pero nadie más dentro.
+ *
+ * La acción **invita**, no une a nadie: el verbo es el del artboard 04 (pantalla 1, «Invitar a
+ * alguien») y su nota 4 —«desde aquí ya sabe el grupo: no pregunta nada y abre directamente el
+ * enlace y el código»—. El 07 no dibuja este caso, así que las palabras salen de ahí; antes el
+ * botón decía «Unirme con un código», que es lo contrario de lo que el vacío propone.
+ *
+ * Con `onInvite` ausente el vacío no pinta acción: es lo que hace el escritorio, donde la columna
+ * «Tus grupos» ya lleva su «Compartir grupo» en cada fila (D1), igual que P8 no repite las suyas.
+ */
+export function EmptyAlone({ onInvite }: { onInvite?: () => void }) {
     return (
         <View testID="personas-empty-alone" className="pt-1.5">
             <View
@@ -340,17 +350,19 @@ export function EmptyAlone({ onInvite }: { onInvite: () => void }) {
                 {PEOPLE_ALONE_TITLE}
             </Text>
             <Text className="mt-2 text-[17px] leading-[1.4] text-ink-2">{PEOPLE_ALONE_SUBTITLE}</Text>
-            <View className="mt-3.5">
-                <Pressable
-                    onPress={onInvite}
-                    accessibilityRole="button"
-                    accessibilityLabel="Unirme con un código"
-                    className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
-                >
-                    <AppIcon name="key" size={20} className="text-primary-dark" accessibilityElementsHidden importantForAccessibility="no" />
-                    <Text className="text-[17px] font-sans-bold text-primary-dark">Unirme con un código</Text>
-                </Pressable>
-            </View>
+            {onInvite ? (
+                <View className="mt-3.5">
+                    <Pressable
+                        onPress={onInvite}
+                        accessibilityRole="button"
+                        accessibilityLabel="Invitar a alguien"
+                        className="min-h-[48px] flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
+                    >
+                        <AppIcon name="user-plus" size={20} className="text-primary-dark" accessibilityElementsHidden importantForAccessibility="no" />
+                        <Text className="text-[17px] font-sans-bold text-primary-dark">Invitar a alguien</Text>
+                    </Pressable>
+                </View>
+            ) : null}
         </View>
     );
 }

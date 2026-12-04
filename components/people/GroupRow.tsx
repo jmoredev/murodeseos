@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Platform, Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { emojiInCircle } from '@/lib/circle-glyph-styles';
@@ -20,6 +20,9 @@ import type { GroupRow as GroupRowData } from '@/lib/people/load';
  *   menú de siempre («Cambiar nombre», «Eliminar grupo»), porque la ficha del grupo es T7 y hasta
  *   entonces no hay otro sitio donde hacerlo. Sólo desaparece el lápiz del alias de grupo, que ya no
  *   existe, y el renombrado pasa por el menú en vez de por un diálogo propio de la tarjeta.
+ * - **El menú se cierra solo**: al tocar fuera y con Escape en web, y si la fila desaparece con él
+ *   abierto. Sin eso `menuOpen` y la capa que la pestaña sube con `onMenuOpenChange` se quedaban
+ *   arriba: la lista seguía en una capa de 60 que nadie iba a bajar.
  */
 
 export interface GroupRowProps {
@@ -41,6 +44,63 @@ export interface GroupRowProps {
 export function GroupRow({ group, onShare, onRename, onDelete, onMenuOpenChange, interactive = true }: GroupRowProps) {
     const router = useRouter();
     const [menuOpen, setMenuOpen] = useState(false);
+    const fila = useRef<View>(null);
+    /** El último estado del menú, para el cierre del desmontaje (el efecto de abajo no depende de él). */
+    const menuAbierto = useRef(false);
+
+    useEffect(() => {
+        menuAbierto.current = menuOpen;
+    }, [menuOpen]);
+
+    /**
+     * Si la fila se va con el menú abierto (se borra el grupo, cambia de vista, se desmonta la
+     * pestaña), la pestaña se queda con la capa subida y su `groupMenuOpen` en `true` para siempre:
+     * se avisa del cierre al desmontar. Sólo el desmontaje: cerrar el menú a mano ya avisa por
+     * `cambiarMenu`.
+     */
+    useEffect(
+        () => () => {
+            if (menuAbierto.current) onMenuOpenChange?.(false);
+        },
+        [onMenuOpenChange],
+    );
+
+    /**
+     * Un toque fuera del menú (o Escape, en web) lo cierra. El oyente es del documento porque el
+     * toque «fuera» aterriza en otro hermano —otra fila, el bloque de acciones, la cabecera—, no en
+     * un ancestro de esta fila. En nativo no hay documento: allí el menú se cierra con su disparador
+     * y con el aviso de desmontaje de arriba.
+     */
+    useEffect(() => {
+        if (!menuOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
+
+        const cerrar = () => {
+            setMenuOpen(false);
+            onMenuOpenChange?.(false);
+        };
+        const dentroDeLaFila = (target: EventTarget | null) => {
+            const nodo = fila.current as unknown as Node | null;
+
+            return !!nodo && !!target && typeof (target as Node).nodeType === 'number' && nodo.contains(target as Node);
+        };
+        const alPulsarFuera = (event: MouseEvent | TouchEvent) => {
+            if (dentroDeLaFila(event.target)) return;
+            cerrar();
+        };
+        const alTeclear = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') cerrar();
+        };
+
+        document.addEventListener('mousedown', alPulsarFuera);
+        document.addEventListener('touchstart', alPulsarFuera);
+        document.addEventListener('keydown', alTeclear);
+
+        return () => {
+            document.removeEventListener('mousedown', alPulsarFuera);
+            document.removeEventListener('touchstart', alPulsarFuera);
+            document.removeEventListener('keydown', alTeclear);
+        };
+    }, [menuOpen, onMenuOpenChange]);
 
     const abrirFicha = () => {
         if (!interactive) return;
@@ -54,6 +114,7 @@ export function GroupRow({ group, onShare, onRename, onDelete, onMenuOpenChange,
 
     return (
         <View
+            ref={fila}
             testID={`group-item-${group.id}`}
             className="flex-row items-center gap-1 border-t border-border first:border-t-0"
             // El menú se abre **sobre la fila de abajo**, que es otro botón hermano: sin subir la

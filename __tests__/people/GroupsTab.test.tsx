@@ -401,6 +401,30 @@ describe('la búsqueda es de cada vista, con salto a la otra', () => {
         expect(screen.getByTestId('group-row-g1')).toBeInTheDocument();
         expect(screen.queryByTestId('group-row-g2')).toBeNull();
     });
+
+    it('el salto aterriza en la búsqueda que anuncia, no en la que ya tenía la otra vista (R3-002)', async () => {
+        await pintar();
+
+        // En «Personas» escribo «mar»: la línea anuncia «1 grupo coincide con «mar» en «Grupos»».
+        fireEvent.change(screen.getByTestId('personas-search'), { target: { value: 'mar' } });
+        expect(screen.getByTestId('personas-cross-view')).toHaveTextContent(
+            '1 grupo coincide con «mar» en «Grupos»',
+        );
+
+        // La vista de destino ya tenía una búsqueda propia, distinta de la que se anuncia.
+        fireEvent.click(screen.getByTestId('personas-view-groups'));
+        fireEvent.change(screen.getByTestId('personas-search'), { target: { value: 'amig' } });
+        expect(screen.getByTestId('group-row-g2')).toBeInTheDocument();
+        expect(screen.queryByTestId('group-row-g1')).toBeNull();
+
+        // Vuelvo a «Personas» (su «mar» sigue ahí) y salto: lo que encuentro es lo anunciado.
+        fireEvent.click(screen.getByTestId('personas-view-people'));
+        fireEvent.click(screen.getByTestId('personas-cross-view'));
+
+        expect(screen.getByTestId('personas-search')).toHaveValue('mar');
+        expect(screen.getByTestId('group-row-g1')).toBeInTheDocument();
+        expect(screen.queryByTestId('group-row-g2')).toBeNull();
+    });
 });
 
 describe('la última vista se recuerda en el dispositivo', () => {
@@ -479,9 +503,38 @@ describe('los estados vacíos', () => {
         expect(screen.getByTestId('personas-empty-alone')).toBeInTheDocument();
         expect(screen.getByText('Todavía no hay nadie más')).toBeInTheDocument();
         expect(screen.queryByTestId('personas-empty')).toBeNull();
+    });
 
-        fireEvent.click(screen.getByRole('button', { name: 'Unirme con un código' }));
-        expect(routerMocks.push).toHaveBeenCalledWith('/groups/join');
+    it('con un solo grupo, «Invitar a alguien» comparte su código (R3-001)', async () => {
+        // El verbo es el del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
+        // directamente el enlace y el código»—, no el de unirse al grupo de otra persona.
+        loadPersonasMock.mockResolvedValue({
+            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, memberIds: ['yo'] }],
+            people: [],
+            profiles: {},
+        });
+        const user = userEvent.setup();
+
+        await pintar();
+
+        // Ni la etiqueta accesible ni el texto visible dicen «unirme»: la acción es invitar.
+        expect(screen.queryByRole('button', { name: 'Unirme con un código' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Invitar a alguien' }));
+
+        expect(await screen.findByText('Invita a tus amigos')).toBeInTheDocument();
+        expect(screen.getByText('g1')).toBeInTheDocument();
+    });
+
+    it('con varios grupos, invitar lleva a la lista, donde cada grupo comparte su código', async () => {
+        // El código es de cada grupo: con más de uno no hay nada que elegir por ti, así que la
+        // acción abre la vista «Grupos», donde cada fila tiene su «Compartir grupo».
+        loadPersonasMock.mockResolvedValue({ ...DATOS, people: [], profiles: {} });
+
+        await pintar();
+        fireEvent.click(screen.getByRole('button', { name: 'Invitar a alguien' }));
+
+        expect(screen.getByTestId('personas-panel-groups')).toBeInTheDocument();
+        expect(within(screen.getByTestId('group-item-g1')).getByLabelText('Compartir grupo')).toBeInTheDocument();
     });
 
     it('«Unirme con un código» sigue llevando a la ruta de siempre', async () => {
@@ -538,6 +591,65 @@ describe('escritorio: dos columnas sin selector (D1)', () => {
 
         expect(screen.getAllByLabelText('Crear un grupo')).toHaveLength(1);
         expect(screen.getAllByLabelText('Unirme con un código')).toHaveLength(1);
+    });
+
+    it('sin personas pero con grupos, la invitación no se repite: cada grupo comparte su código', async () => {
+        // D1 enseña la columna «Tus grupos» a la vez, y cada fila lleva su «Compartir grupo»: el
+        // vacío de «Tus personas» no repite la acción (la misma regla que P8 con `actions={null}`).
+        anchoDeVentana(1280);
+        loadPersonasMock.mockResolvedValue({ ...DATOS, people: [], profiles: {} });
+
+        await pintar();
+
+        expect(screen.getByTestId('personas-empty-alone')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Invitar a alguien' })).toBeNull();
+        expect(within(screen.getByTestId('group-item-g1')).getByLabelText('Compartir grupo')).toBeInTheDocument();
+    });
+
+    it('si la carga falla lo dice, en vez de enseñar una cuenta vacía (R3-001)', async () => {
+        // El escritorio salía antes por su rama y se dejaba el aviso detrás: un fallo de carga se
+        // veía como «no tienes a nadie», que es justo lo que el aviso existe para evitar.
+        anchoDeVentana(1280);
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        loadPersonasMock.mockRejectedValue(new Error('Database error'));
+
+        await pintar();
+
+        expect(screen.getByTestId('personas-error')).toHaveTextContent(
+            'No se han podido cargar tus grupos. Vuelve a entrar en la pestaña.',
+        );
+
+        consoleError.mockRestore();
+    });
+
+    it('no ofrece el salto a la otra columna, porque las dos están a la vista (R3-003, D1)', async () => {
+        anchoDeVentana(1280);
+
+        await pintar();
+
+        fireEvent.change(screen.getByTestId('personas-search'), { target: { value: 'mar' } });
+
+        // Sin salto: en D1 no hay nada a lo que saltar.
+        expect(screen.queryByTestId('personas-cross-view')).toBeNull();
+        // Y la columna de grupos sigue entera: sin buscador de grupos a la vista, no puede quedar
+        // filtrada por una búsqueda que nadie puede ver ni limpiar.
+        expect(screen.getByTestId('group-row-g1')).toBeInTheDocument();
+        expect(screen.getByTestId('group-row-g2')).toBeInTheDocument();
+    });
+
+    it('el vacío de una búsqueda sin resultados en escritorio no manda a filtrar la otra columna (R3-003)', async () => {
+        anchoDeVentana(1280);
+
+        await pintar();
+
+        // «fam» no coincide con ninguna persona y sí con el grupo «Familia Martín».
+        fireEvent.change(screen.getByTestId('personas-search'), { target: { value: 'fam' } });
+
+        const vacio = within(screen.getByTestId('personas-no-results'));
+
+        expect(vacio.queryByRole('button', { name: 'Buscar «fam» en tus grupos' })).toBeNull();
+        expect(screen.getByTestId('group-row-g1')).toBeInTheDocument();
+        expect(screen.getByTestId('group-row-g2')).toBeInTheDocument();
     });
 });
 
