@@ -239,4 +239,33 @@ test.describe('Diseño de escritorio a 1280px (D1)', () => {
             `en escritorio «Tus grupos» (x=${cajaGrupos!.x}) debería estar a la derecha de «Tus personas» (x=${cajaPersonas!.x}): D1 son dos columnas, no una lista debajo de otra.`,
         ).toBeGreaterThan(cajaPersonas!.x + cajaPersonas!.width - 40);
     });
+
+    test('«Crear o unirme» trae el campo de código de D1 y su botón abre la hoja (T6b)', async ({ page }) => {
+        await page.goto('/?tab=groups');
+
+        // D1 (07, líneas 1745-1756): «¿Tienes un código?», el campo, «Unirme con el código» y su pista.
+        await expect(page.getByText('¿Tienes un código?')).toBeVisible({ timeout: 15000 });
+        await expect(page.getByTestId('join-inline-input')).toHaveAttribute('placeholder', 'Ej.: K7P2QX');
+        await expect(page.getByLabel('Unirme con el código')).toBeVisible();
+        await expect(
+            page.getByText('6 letras y números. El código te lo pasa quien te invita.'),
+        ).toBeVisible();
+
+        // El campo vacío no manda nada (ni navega): lo dice en la tarjeta.
+        await page.getByLabel('Unirme con el código').click();
+        await expect(page.getByTestId('join-inline-notice')).toContainText('Escribe el código de 6 caracteres');
+        await expect(page.getByTestId('join-sheet')).toHaveCount(0);
+
+        // Con un código escrito, el botón abre la hoja y el código viaja ya en el campo.
+        await page.getByTestId('join-inline-input').fill('INV999');
+        await page.getByLabel('Unirme con el código').click();
+
+        await expect(page.getByTestId('join-sheet')).toBeVisible();
+        await expect(page.getByTestId('join-code-input')).toHaveValue('INV999');
+        // Y el resultado se enseña en la hoja: el código no existe (07 · P5).
+        await expect(page.getByTestId('join-sheet-error')).toContainText('Ese código no existe', {
+            timeout: 15000,
+        });
+        await expect(page).toHaveURL(/.*\?tab=groups/);
+    });
 });

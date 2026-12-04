@@ -132,6 +132,47 @@ export function peopleCountLine(people: number, groups: number): string {
     return `${personas} en ${groups} ${groups === 1 ? 'grupo' : 'grupos'}`;
 }
 
+/**
+ * Los miembros de un grupo tal y como los pinta la hoja de «ya estás en el grupo» (07 · P6): su
+ * nombre, su avatar, los deseos que puedes ver y la fecha que se acerca. Se resuelve aquí, sin
+ * render y con las mismas piezas que la vista «Personas», porque la hoja no debe traer su propia
+ * copia de los deseos ni de las fechas.
+ */
+export interface GroupMemberLine {
+    id: string;
+    name: string;
+    avatar?: string;
+    /** «2 deseos · cumpleaños el 21 de mayo», ya dicho. */
+    meta: string;
+}
+
+export interface GroupMembersInput {
+    /** Las personas que ya están en el grupo, en el orden en que llegaron. */
+    members: readonly PersonSource[];
+    /** Tus alias de persona, por `user_id`: el nombre que ves manda, como en la lista. */
+    aliases: Record<string, string>;
+    /** Los deseos que puedes ver de cada persona, ya contados. */
+    wishCounts: Record<string, number>;
+    today: Date;
+    /** Las palabras de la línea de cada persona: la hoja de unirse es quien las decide. */
+    line: (wishes: number, celebration: PersonCelebration | null) => string;
+}
+
+/** Una fila por persona del grupo (sin ti), con su nombre y su línea de deseos y fecha. */
+export function groupMemberLines({ members, aliases, wishCounts, today, line }: GroupMembersInput): GroupMemberLine[] {
+    return members.map((miembro) => {
+        const alias = aliases[miembro.id]?.trim();
+        const publico = miembro.display_name?.trim() || 'Usuario';
+
+        return {
+            id: miembro.id,
+            name: alias || publico,
+            avatar: miembro.avatar_url ?? undefined,
+            meta: line(wishCounts[miembro.id] ?? 0, nearestCelebration(miembro, today)),
+        };
+    });
+}
+
 /** «6 personas · administras tú» / «4 personas» (07 · P2/P3, D1). */
 export function groupMetaLine(members: number, isAdmin: boolean): string {
     const personas = `${members} ${members === 1 ? 'persona' : 'personas'}`;

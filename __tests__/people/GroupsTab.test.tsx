@@ -537,16 +537,17 @@ describe('los estados vacíos', () => {
         expect(within(screen.getByTestId('group-item-g1')).getByLabelText('Compartir grupo')).toBeInTheDocument();
     });
 
-    it('«Unirme con un código» sigue llevando a la ruta de siempre', async () => {
+    it('«Unirme con un código» abre la hoja del artboard y no navega (T6b, S17)', async () => {
         loadPersonasMock.mockResolvedValue({ groups: [], people: [], profiles: {} });
 
         await pintar();
 
-        // En el vacío la acción es un botón porque en T6b abrirá la hoja del artboard; hasta
-        // entonces navega a `/groups/join`, que es la ruta de hoy y la que abren las invitaciones.
+        // Desde T6b la acción abre la hoja con los textos del artboard; la ruta de siempre sigue
+        // siendo la de las invitaciones (S7), pero ya no es adonde lleva este botón.
         fireEvent.click(screen.getByRole('button', { name: 'Unirme con un código' }));
 
-        expect(routerMocks.push).toHaveBeenCalledWith('/groups/join');
+        expect(await screen.findByTestId('join-sheet')).toBeInTheDocument();
+        expect(routerMocks.push).not.toHaveBeenCalledWith('/groups/join');
     });
 });
 
@@ -590,7 +591,10 @@ describe('escritorio: dos columnas sin selector (D1)', () => {
         await pintar();
 
         expect(screen.getAllByLabelText('Crear un grupo')).toHaveLength(1);
-        expect(screen.getAllByLabelText('Unirme con un código')).toHaveLength(1);
+        // En D1 el campo de código y su botón viven en la tarjeta «Crear o unirme» (T6b): un solo
+        // sitio, como las acciones de P8.
+        expect(screen.getAllByLabelText('Unirme con el código')).toHaveLength(1);
+        expect(screen.getByText('¿Tienes un código?')).toBeInTheDocument();
     });
 
     it('sin personas pero con grupos, la invitación no se repite: cada grupo comparte su código', async () => {

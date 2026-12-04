@@ -17,6 +17,25 @@ export default function JoinGroupPage() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
+    /**
+     * «Volver» de la cabecera, a la pestaña de siempre.
+     *
+     * Desde T6b esta ruta ya no se abre con el botón de la pestaña —que ahora abre la hoja
+     * `components/people/JoinGroupSheet.tsx`—: se llega por su dirección, que es la de los enlaces de
+     * invitación. Y así hay dos formas de llegar: desde la app (hay historial detrás) o como primera
+     * pantalla (un enlace abierto en una pestaña nueva, un `page.goto`), donde `router.back()` no
+     * tiene a dónde volver: React Navigation avisa de un `GO_BACK` sin atender y el botón no hace
+     * nada.
+     *
+     * La salida es la misma que la de «‹ Perfil» (`components/profile/useProfileRoute.ts`): un
+     * `dismissTo` al índice de la pestaña, que descarta pantallas hasta ella si está en el historial
+     * —volver a lo de siempre— y, si no está, la pone en su lugar. Nadie se queda encerrado en la
+     * pantalla de invitación.
+     */
+    const volver = () => {
+        router.dismissTo('/?tab=groups' as never);
+    };
+
     const handleJoin = async () => {
         if (!code.trim()) {
             setError('Debes introducir un código de grupo');
@@ -47,7 +66,7 @@ export default function JoinGroupPage() {
     return (
         <SafeAreaView className="flex-1 bg-surface">
             <View className="px-6 py-4 flex-row items-center justify-between bg-surface-container-low">
-                <Pressable onPress={() => router.back()} className="p-2">
+                <Pressable onPress={volver} accessibilityLabel="Volver" className="p-2">
                     <Text className="text-primary font-sans-bold">Volver</Text>
                 </Pressable>
                 <Text className="text-lg font-display text-on-background">Unirse a un grupo</Text>
