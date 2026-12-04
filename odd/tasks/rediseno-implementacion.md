@@ -599,3 +599,23 @@ código». Historia local reescrita (sin push; copia en `backup/t6a-d3aa093`) en
 verificador), `1383eab` la pestaña (`GroupsTab`, `GroupCard`, `ResponsiveLayout`, `lib/group-utils` + tests de UI),
 `8aceb5b` e2e y docs. Los hashes `5c15960`/`daae121` (L35) y `c3f7962`/`d3aa093` (L36) ya no existen en la rama: su
 contenido está repartido en esos cuatro.
+
+L38 — 2026-12-03, revisiones nativas de T6a por commits (riesgo 3), las tres **aprobadas** y quemadas:
+1/3 `611cca7` carga y modelo — `review-ba6746e1426a04ae`: dos envíos rechazados por el relé (un revisor devolvió un campo
+`findings` desconocido; otro agotó 32 768 tokens de razonamiento con el JSON cortado), sin gastar el hueco; después
+**corrección** R3-001 (CRITICAL, determinista: si `localStorage` no deja guardar, el selector no cambiaba de vista) →
+`4e9fdc7` (la vista sin guardar se queda en memoria; `__tests__/people/last-view.test.tsx`, RED 2 → GREEN; 58 líneas de
+las 60 planeadas), validador conforme. Aviso: R3-002 (`lib/people/load.ts:85-89`, un fallo de `getUserAliases` tumba la
+carga entera). Los commits 2/4–4/4 se reubicaron sobre `4e9fdc7` (`6c646ae`, `08dc201`, `e705d3c`; mismo árbol que antes
+más la corrección).
+2/3 `6c646ae` filas y piezas — `review-9dc3ff44182f5497`, ocho avisos: R2-001 comentario 48 px vs `min-h-[44px]` en
+`PersonRow.tsx:111-114`; R2-002 etiquetas de grupo duplicadas en la rama de escritorio de `PersonRow.tsx:214-244`; R2-003
+`crossViewLine`/`crossViewAction` usan `view` con sentidos opuestos (`pieces.tsx:53-68`); R2-004 pista de búsqueda
+duplicada (`pieces.tsx:406-409`); R3-001 el vacío «grupos sin nadie más» llama a `onInvite` pero dice «Unirme con un
+código» (`pieces.tsx:343-350`); R3-002 fila no interactiva sigue siendo botón (`GroupRow.tsx:64-71`); R3-003 el menú no se
+cierra al tocar fuera ni al desmontarse (`GroupRow.tsx:126-137`); R3-004 la sonda no comprueba que no haya otros enlaces
+dentro de la persona.
+3/3 `08dc201` la pestaña — `review-5ff007e88f16fb64`, tres avisos: R3-001 en escritorio un fallo de carga pinta los
+vacíos en vez del error (`GroupsTab.tsx:524`); R3-002 el salto entre vistas conserva la búsqueda de destino aunque anuncia
+la de origen (`GroupsTab.tsx:158-164`); R3-003 en escritorio el salto filtra la columna de grupos sin buscador para
+limpiarlo (`GroupsTab.tsx:578`).
