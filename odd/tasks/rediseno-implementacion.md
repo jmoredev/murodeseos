@@ -623,3 +623,46 @@ Tras reubicar, `__tests__/GroupsTab.test.tsx` falló 10/19 en la rama: sin `loca
 corrección R3-001 deja la vista elegida en memoria del módulo y pasaba de una prueba a la siguiente (la primera cambia a
 «Grupos»; la siguiente arranca ahí). Es el comportamiento pedido en la app; el arreglo es de aislamiento: `beforeEach`
 vuelve a «Personas» con `setLastView('people')`. Checks: tsc 0; eslint 0; vitest 125 ficheros / 1 364 + 1 todo.
+
+L39 — 2026-12-03, propietario: «Arreglar los 6 de comportamiento y abrir el PR». Se arreglan los seis avisos de
+comportamiento de las tres revisiones nativas de T6a (L38), test-first, un RED por aviso observado antes del arreglo
+(10 pruebas en rojo). **R3-001 (3/3, `GroupsTab.tsx:524`)** — en escritorio un fallo de carga se leía como una cuenta
+vacía: la rama de escritorio salía antes del bloque del aviso. Ahora el aviso (`personas-error`, «No se han podido cargar
+tus grupos. Vuelve a entrar en la pestaña.») se pinta en las dos formas desde un solo sitio (`avisoDeError`). RED: en
+`__tests__/people/GroupsTab.test.tsx` el caso de escritorio a 1 280 px no encontraba `personas-error` → GREEN.
+**R3-002 (3/3, `GroupsTab.tsx:158-164`)** — el salto entre vistas respetaba la búsqueda que ya tenía la vista de destino,
+así que anunciaba una palabra y aterrizaba en otra; ahora `saltarAOtraVista` escribe **la palabra de la vista abierta**
+(la que anuncia la línea) y sustituye la de destino. RED: «Personas» con «mar» + «Grupos» con «amig» → el salto dejaba
+`personas-search` en «amig» y pintaba el grupo de «amig» → GREEN («mar» y «Familia Martín»).
+**R3-003 (3/3, `GroupsTab.tsx:578`)** — en escritorio el salto filtraba la columna de grupos sin buscador que lo enseñara
+ni lo limpiara. Se elige la opción menor y coherente con D1: **no se ofrece el salto** —las dos columnas están a la
+vista— y la columna de grupos pinta **todos** los grupos (`listaDeGrupos(true, groups)`), y el vacío de «sin resultados»
+de escritorio no lleva su botón de salto (`avisoSinResultados(..., false)`). RED: a 1 280 px aparecía
+`personas-cross-view` y el vacío ofrecía «Buscar «fam» en tus grupos» → GREEN (ni salto ni botón; los dos grupos
+siguen en la columna).
+**R3-003 (2/3, `GroupRow.tsx:126-137`)** — el menú de una fila sólo se cerraba con su disparador o eligiendo una acción,
+y la capa que sube la lista (L36) se quedaba arriba. `GroupRow` cierra ahora con un toque fuera y con Escape en web
+(oyentes de `mousedown`/`touchstart`/`keydown` en el documento, ignorando lo que cae dentro de la fila) y avisa de
+`onMenuOpenChange(false)` al desmontarse con el menú abierto. RED: `__tests__/people/GroupRow.test.tsx` nuevo, 3 de 5 en
+rojo (toque fuera, Escape, desmontaje) → GREEN 5/5; la regresión e2e de «Cambiar nombre» en la última fila
+(`groups-navigation.spec.ts`, 390 y 1 280 px) sigue en verde, y una prueba fija que tocar dentro del menú **no** lo cierra.
+**R3-001 (2/3, `pieces.tsx:343-350`)** — el vacío «tienes grupos pero nadie más» decía «Unirme con un código» con una
+acción de invitar. El 07 no dibuja ese estado, así que el verbo sale del artboard 04 (pantalla 1, «Invitar a alguien», y
+su nota 4: «desde aquí ya sabe el grupo: no pregunta nada y abre directamente el enlace y el código»): el botón dice
+**«Invitar a alguien»** (etiqueta accesible y texto visible, icono `user-plus`). Con un solo grupo abre su hoja de código
+en el sitio; con varios cambia a la vista «Grupos», donde cada fila lleva su «Compartir grupo» con el suyo; en escritorio
+no se pinta, porque la columna «Tus grupos» ya está a la vista con esos botones (D1), igual que P8 con `actions={null}`.
+RED: los dos casos nuevos (un grupo → hoja «Invita a tus amigos» con el código; varios → vista «Grupos») y el de
+escritorio (sin botón, con «Compartir grupo» en la fila) en rojo → GREEN; el caso viejo que fijaba «Unirme con un código»
+→ `/groups/join` se reescribe (S7).
+**R3-002 (1/3, `load.ts:85-89`)** — la lectura de alias iba dentro del `Promise.all` sin guarda: su rechazo tumbaba la
+carga entera aunque los alias son lo más secundario de todo. Ahora `readAliasesSafe()` degrada a `{}` (con su
+`console.error`) y la lista se pinta con los nombres reales. RED: en `__tests__/people/load.test.ts` el caso nuevo
+(`getUserAliases` rechaza) propagaba el error → GREEN (grupo, persona, deseos y `name: 'Javier'` sin alias).
+Docs: `docs/DESIGN.md` (salto que aterriza en lo anunciado, D1 sin salto y con la columna de grupos sin filtrar, aviso
+de carga en las dos formas, el vacío «sin nadie más» invita, menú que se cierra solo) y `docs/DEVELOPMENT.md` (las mismas
+reglas más `readAliasesSafe`, `invitarDesdeElVacio` y las pruebas nuevas). Checks: `npx tsc --noEmit -p .` 0;
+`npx eslint . --max-warnings=0` 0; `npx vitest run` **126 ficheros / 1 377 pruebas + 1 todo** (+1 fichero, +11 pruebas);
+e2e locales en :8082 con config temporal bajo `test-results/` (no versionada), `groups-navigation` + `desktop-layout` +
+`mobile-layout` + `tour` en `chromium` + `Mobile Chrome` con `--workers=1`: **44 verdes, 1 saltado** (la captura que sólo
+corre en móvil). Commit afb72e4.
