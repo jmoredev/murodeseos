@@ -619,3 +619,7 @@ dentro de la persona.
 vacíos en vez del error (`GroupsTab.tsx:524`); R3-002 el salto entre vistas conserva la búsqueda de destino aunque anuncia
 la de origen (`GroupsTab.tsx:158-164`); R3-003 en escritorio el salto filtra la columna de grupos sin buscador para
 limpiarlo (`GroupsTab.tsx:578`).
+Tras reubicar, `__tests__/GroupsTab.test.tsx` falló 10/19 en la rama: sin `localStorage` en el entorno de pruebas, la
+corrección R3-001 deja la vista elegida en memoria del módulo y pasaba de una prueba a la siguiente (la primera cambia a
+«Grupos»; la siguiente arranca ahí). Es el comportamiento pedido en la app; el arreglo es de aislamiento: `beforeEach`
+vuelve a «Personas» con `setLastView('people')`. Checks: tsc 0; eslint 0; vitest 125 ficheros / 1 364 + 1 todo.

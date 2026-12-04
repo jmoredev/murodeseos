@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { getUserAliases } from '@/lib/aliases'
 import { updateGroupName, deleteGroup } from '@/lib/group-utils'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
+import { setLastView } from '@/lib/people/last-view'
 
 /**
  * La pestaña «Personas» con la **carga de verdad** (T6a · S17).
@@ -82,6 +83,9 @@ describe('GroupsTab (con la carga de verdad)', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         sessionStorage.clear()
+        // La vista recordada vive fuera del componente (y, sin `localStorage` en este entorno, en
+        // memoria del módulo): cada prueba empieza en «Personas», como una primera visita.
+        setLastView('people')
         Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
         ;(getUserAliases as any).mockResolvedValue({})
     })
