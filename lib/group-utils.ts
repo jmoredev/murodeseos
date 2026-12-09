@@ -203,16 +203,28 @@ export async function shareGroup(groupName: string, groupCode: string): Promise<
 
 /**
  * Actualiza el nombre de un grupo
+ *
+ * La RLS de `groups` sólo deja escribir al creador del grupo o a un miembro con
+ * `group_members.role = 'admin'` (migración `20261209120000`). Cuando la política
+ * no deja tocar la fila, PostgREST **no** devuelve error: la actualización afecta
+ * a cero filas. Por eso se piden las filas tocadas (`.select('id')`) y cero filas
+ * es un error de permiso, nunca un éxito.
  */
 export async function updateGroupName(groupId: string, newName: string) {
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from('groups')
         .update({ name: newName })
         .eq('id', groupId)
+        .select('id')
 
     if (error) {
         console.error('Error updating group name:', error)
         throw new Error('No se pudo actualizar el nombre del grupo')
+    }
+
+    // La RLS filtra filas en silencio: cero filas tocadas es «no tienes permiso».
+    if (!data || data.length === 0) {
+        throw new Error('No tienes permiso para cambiar el nombre de este grupo')
     }
 
     return true
@@ -220,21 +232,27 @@ export async function updateGroupName(groupId: string, newName: string) {
 
 /**
  * Elimina un grupo y todos sus miembros
+ *
+ * Los miembros se van con la clave foránea `on delete cascade`, así que basta con
+ * borrar la fila del grupo. Como en `updateGroupName`, la RLS de `groups` filtra
+ * filas sin devolver error: se piden las filas borradas (`.select('id')`) y cero
+ * filas es un error de permiso.
  */
 export async function deleteGroup(groupId: string) {
-    // Primero eliminar los miembros (aunque ON DELETE CASCADE debería encargarse, es bueno ser explícito o manejarlo si no hay cascade)
-    // Asumimos que hay ON DELETE CASCADE en la FK de group_members -> groups.
-    // Si no, tendríamos que borrar miembros primero.
-    // Vamos a intentar borrar el grupo directamente.
-
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from('groups')
         .delete()
         .eq('id', groupId)
+        .select('id')
 
     if (error) {
         console.error('Error deleting group:', error)
         throw new Error('No se pudo eliminar el grupo')
+    }
+
+    // La RLS filtra filas en silencio: cero filas borradas es «no tienes permiso».
+    if (!data || data.length === 0) {
+        throw new Error('No tienes permiso para eliminar este grupo')
     }
 
     return true

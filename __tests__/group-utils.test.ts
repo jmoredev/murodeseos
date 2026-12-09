@@ -259,6 +259,7 @@ describe('joinGroup', () => {
 
     it('une a un usuario a un grupo existente', async () => {
         const mockGroup = { id: 'ABC123', name: 'Grupo Test', icon: '🎉' }
+        const mockMemberInsert = vi.fn().mockResolvedValue({ error: null })
 
             ; (supabase.from as any).mockImplementation((table: string) => {
                 if (table === 'groups') {
@@ -272,7 +273,7 @@ describe('joinGroup', () => {
                         select: vi.fn().mockReturnThis(),
                         eq: vi.fn().mockReturnThis(),
                         single: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
-                        insert: vi.fn().mockResolvedValue({ error: null })
+                        insert: mockMemberInsert
                     }
                 }
             })
@@ -281,6 +282,14 @@ describe('joinGroup', () => {
             groupCode: 'ABC123',
             userId: 'user-456'
         })
+
+        // La política de INSERT de `group_members` (migración `20261209120000`) sólo
+        // deja entrar como `member`: el alta de quien se une no puede mandar `admin`.
+        expect(mockMemberInsert).toHaveBeenCalledWith(expect.objectContaining({
+            group_id: 'ABC123',
+            user_id: 'user-456',
+            role: 'member'
+        }))
 
         expect(result).toEqual({
             group: mockGroup,
@@ -400,23 +409,27 @@ describe('updateGroupName', () => {
 
     it('actualiza el nombre del grupo correctamente', async () => {
         const mockUpdate = vi.fn().mockReturnThis()
-        const mockEq = vi.fn().mockResolvedValue({ error: null })
+        const mockEq = vi.fn().mockReturnThis()
+        const mockSelect = vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
 
                 ; (supabase.from as any).mockReturnValue({
                     update: mockUpdate,
-                    eq: mockEq
+                    eq: mockEq,
+                    select: mockSelect
                 })
 
         await updateGroupName('ABC123', 'Nuevo Nombre')
 
         expect(mockUpdate).toHaveBeenCalledWith({ name: 'Nuevo Nombre' })
         expect(mockEq).toHaveBeenCalledWith('id', 'ABC123')
+        expect(mockSelect).toHaveBeenCalledWith('id')
     })
 
     it('retorna true en caso de éxito', async () => {
         ; (supabase.from as any).mockReturnValue({
             update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: null })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
         })
 
         const result = await updateGroupName('ABC123', 'Nuevo Nombre')
@@ -426,11 +439,23 @@ describe('updateGroupName', () => {
     it('lanza error si falla la actualización', async () => {
         ; (supabase.from as any).mockReturnValue({
             update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: { message: 'Update failed' } })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: null, error: { message: 'Update failed' } })
         })
 
         await expect(updateGroupName('ABC123', 'Nuevo Nombre'))
             .rejects.toThrow('No se pudo actualizar el nombre del grupo')
+    })
+
+    it('lanza un error de permiso si la RLS no deja tocar ninguna fila', async () => {
+        ; (supabase.from as any).mockReturnValue({
+            update: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [], error: null })
+        })
+
+        await expect(updateGroupName('ABC123', 'Nuevo Nombre'))
+            .rejects.toThrow('No tienes permiso para cambiar el nombre de este grupo')
     })
 })
 
@@ -444,23 +469,27 @@ describe('deleteGroup', () => {
 
     it('elimina un grupo correctamente', async () => {
         const mockDelete = vi.fn().mockReturnThis()
-        const mockEq = vi.fn().mockResolvedValue({ error: null })
+        const mockEq = vi.fn().mockReturnThis()
+        const mockSelect = vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
 
                 ; (supabase.from as any).mockReturnValue({
                     delete: mockDelete,
-                    eq: mockEq
+                    eq: mockEq,
+                    select: mockSelect
                 })
 
         await deleteGroup('ABC123')
 
         expect(mockDelete).toHaveBeenCalled()
         expect(mockEq).toHaveBeenCalledWith('id', 'ABC123')
+        expect(mockSelect).toHaveBeenCalledWith('id')
     })
 
     it('retorna true en caso de éxito', async () => {
         ; (supabase.from as any).mockReturnValue({
             delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: null })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
         })
 
         const result = await deleteGroup('ABC123')
@@ -470,11 +499,23 @@ describe('deleteGroup', () => {
     it('lanza error si falla la eliminación', async () => {
         ; (supabase.from as any).mockReturnValue({
             delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: { message: 'Delete failed' } })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: null, error: { message: 'Delete failed' } })
         })
 
         await expect(deleteGroup('ABC123'))
             .rejects.toThrow('No se pudo eliminar el grupo')
+    })
+
+    it('lanza un error de permiso si la RLS no deja eliminar ninguna fila', async () => {
+        ; (supabase.from as any).mockReturnValue({
+            delete: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [], error: null })
+        })
+
+        await expect(deleteGroup('ABC123'))
+            .rejects.toThrow('No tienes permiso para eliminar este grupo')
     })
 })
 

@@ -957,3 +957,15 @@ las tres celebraciones más cercanas sin ventana, «Su santo» siempre, «Tú» 
 la ruta. RED→GREEN: `group-page.test.ts` (7 rojos → 28), `group-page-screen.test.tsx` (18, rojo por módulo ausente) y la
 expectativa de `load.test.ts` al tope nuevo (aprobada por el padre). Cinco e2e abren la lista con `getByLabel('Ver la lista
 de …')`, **sin ejecutar en local**. tsc 0, eslint 0. `contrast-floor` queda en 61 usos sobre un suelo de 60.
+
+L58 — 2026-12-09, T7c (worker). Renombrar y eliminar para cualquier admin, y cerrar la escalada de membresía (S18
+«Cualquier admin, con migración»; propietario: «Cerrarlo en T7c antes del commit (Recomendado)»; riesgo alto, commit
+propio): `20261209120000_group_admin_rename_delete.sql` cambia sólo las dos políticas de escritura de `groups` («El creador
+o un admin puede actualizar/eliminar el grupo»: creador o `role = 'admin'` vía `private.is_group_admin`) y cierra
+`group_members`: disparador `group_members_prevent_change` → 42501 («El papel de un miembro no se puede cambiar», «Una
+membresía no se puede mover a otro grupo», «… no se puede cambiar de persona») para sesiones de usuario, y la política de
+INSERT exige `role = 'member'` o ser el creador (`private.is_group_creator`); `createGroup`/`joinGroup` siguen igual.
+`creator_id` inmutable (`groups_prevent_creator_change`). Cliente: `updateGroupName`/`deleteGroup` piden `.select('id')` y
+cero filas lanza «No tienes permiso…» (antes, éxito falso). Antes de T7c un miembro podía ponerse `role = 'admin'` (filas=1).
+RED→GREEN unitario 6 → 34; suite 137 / 1567 + 1 todo; tsc 0; eslint 0. RLS en la pila local: 29/29 por psql y 24/24 por
+HTTP con JWT reales; migración reejecutable (scripts en `test-results/t7c/`, sin versionar).
