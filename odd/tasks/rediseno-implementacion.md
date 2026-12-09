@@ -156,14 +156,14 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   (desde T5a) · commit d56b5af · PR #107, squash `5409236`
 - [x] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
   sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44 · PR #108
-- [ ] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
+- [x] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
   una vez (sin ti), sus deseos visibles, sus grupos como enlaces y la próxima fecha; «Grupos» sin alias de grupo;
   búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · worker · rama
-  `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b`
-- [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
-  `feat/rediseno-06b-unirse` (desde T6a) · commit cb85d12
+  `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b` · PR #109, squash `1e23f55` en `feat/rediseno`
+- [x] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
+  `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
 - [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
-  `feat/rediseno-06c-alias` (desde T6b) · commit —
+  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
@@ -780,3 +780,113 @@ Verificación independiente de L44 (riesgo 4, concurrencia): **PASS** en S4, S7,
 **fallo** tardío no pinta el error en la hoja reabierta y en ella se puede unir (`join-sheet.test.tsx`, roja contra
 `9e6b6aa`). Aviso del verificador, inalcanzable hoy: si `initialCode` cambiara con la hoja abierta, un alta en vuelo
 aún pintaría su resultado (sus únicos setters están detrás del velo).
+
+L45 — 2026-12-09, propietario: «Squash de #109 y después #110». #109 (T6a) → squash `1e23f55`; #110 reapuntado a
+`feat/rediseno` y puesto al día con `merge -s ours` (el árbol del squash era el de `db67e4b`, base de T6b; ningún fichero
+cambió), CI verde (tipos y unitarias; e2e Chromium) → squash `ad5d9a3`, mismo árbol que la punta de T6b. T6c sale de ahí.
+
+L46 — 2026-12-10, T6c (worker). El alias de persona se edita **desde su ficha** (07 · P7 · S4, S7, S17; decisión del
+propietario en L34: «Desde su ficha, «Editar alias»»). Piezas nuevas: `lib/people/alias.ts` (las palabras y las reglas:
+título «Alias de X» con el nombre **público**, subtítulo, «¿Cómo la llamas tú?», la pista «Solo lo ves tú: los demás
+siguen viendo «Carmen».», la nota «Los grupos no tienen alias: «Familia Martín» se llama igual para todos.», «Guardar el
+alias» / «Quitar el alias», la línea de quién es «En Familia Martín · su santo, el 16 de julio», el recorte del alias y
+los mensajes de fallo) y `components/people/AliasSheet.tsx` (la hoja: el mismo patrón de `JoinGroupSheet` —hoja con asa
+en móvil, diálogo de 520 px en escritorio, ✕, velo, `useBackToClose` y Escape—). La ficha `app/wishlist/[id]` gana el
+botón «Editar alias» (píldora con borde de control bajo la cabecera, `alias-edit-button`), lee el alias al entrar con
+`getUserAliases()` y aplica el nombre que ves a la cabecera, a `ProfileInfoSection` y al `person` del detalle. **No hay UI
+de alias que sustituir**: los lápices de alias de la tarjeta de grupo los retiró T6a (L35/L36) y `setUserAlias` se había
+quedado **sin ningún llamador**; este tramo le devuelve el suyo y `getUserAliases` gana el de la ficha. Sin migraciones
+(`user_aliases` ya existe) y sin tocar `group_members.group_alias`, que sigue en la base sin uso.
+Decisiones: (a) la hoja **no escribe**: recibe `onSave` / `onRemove` y la ficha llama a `setUserAlias(id, alias)` **una
+sola vez** con el alias recortado; quitar es `setUserAlias(id, '')`, el camino que ya usa `lib/aliases.ts` para borrar la
+fila, así que no se duplica ni el `upsert` ni el `delete`; (b) **el campo vacío o de sólo espacios no guarda nada** (el
+botón se apaga): para dejarlo sin alias está «Quitar el alias», que también se apaga cuando no hay alias guardado; (c)
+`setUserAlias` devuelve `false` cuando no puede (sin sesión o error de la base), y eso **no** es un guardado: la ficha
+lanza y la hoja pinta `alias-sheet-error` (`role="alert"`) **sin cerrarse**, conserva lo escrito y no toca el nombre; (d)
+el **nombre que ves manda**: con alias, la cabecera de la ficha pasa a «Lista de Abuela Carmen» (y el panel y el contexto
+del detalle), mientras el título de la hoja sigue diciendo el nombre público («Alias de Carmen»), porque el alias es tuyo
+y el nombre es suyo; (e) **el botón no sale en tu propia ficha** (S17: «No, sólo las demás personas») **ni con los datos
+del tour** (ese miembro no existe en `user_aliases` y el alias escribiría fuera de la demostración), y su lectura degrada
+al nombre público si `user_aliases` no contesta; (f) **«Personas» lo refleja al volver**: la pestaña se relee en el foco
+con un `useCallback` estable que salta **el primero** (el del montaje, que ya tiene su carga en marcha), porque la ficha
+se abre encima y la pestaña se queda montada detrás —el mismo patrón de `WishListTab`—; la recarga no repinta el
+esqueleto y de paso pone al día los deseos visibles de cada persona; (g) un resultado tardío (fallo o guardado) con la
+hoja cerrada y reabierta no se pinta en la nueva, con el contador de aperturas de T6b (R3-004); (h) sin grupos en común
+la nota de P7 no inventa un nombre de grupo: «Los grupos no tienen alias: se llaman igual para todos.».
+RED→GREEN: `__tests__/people/alias.test.ts` (14: textos literales de P7, la nota con y sin grupo, la línea de quién es,
+el recorte, el vacío y los mensajes de fallo) y `__tests__/people/alias-sheet.test.tsx` (16: las palabras de P7, el campo
+con el alias guardado, guardar recortado y una sola vez, vacío/espacios sin escribir, quitar, «Quitar» apagado sin alias,
+fallo sin cerrar y sin perder lo escrito, ✕/Escape/atrás, escritorio como diálogo, y el resultado tardío que no cae en la
+hoja reabierta) escritos antes de la hoja y observados en rojo por módulo ausente; `__tests__/people/alias-refresh.test.tsx`
+(3) en rojo contra `ad5d9a3` por la razón esperada (la pestaña no se releía en el foco: no había ni un `useFocusEffect` y
+el nombre seguía siendo el viejo); `__tests__/wishlist/person-alias.test.tsx` (10) en rojo contra `ad5d9a3` por la razón
+esperada («Unable to find a label with the text of: Editar alias»): el botón en la ficha de otra persona y no en la propia,
+la hoja con P7, `setUserAlias('u-2', 'Abuela Carmen')` una sola vez y recortado, la cabecera que pasa al alias y vuelve
+al nombre público al quitarlo, el alias leído al entrar, la degradación si la lectura falla, el vacío sin escribir y el
+`false` de `setUserAlias` que se cuenta sin cerrar. PRESERVE: `__tests__/tour/demo-data.test.tsx` gana una línea (con los
+datos del tour no hay «Editar alias», como no hay reservar ni cancelar) y el resto de la ficha sigue igual; los tests que
+fijaban el nombre de la cabecera («Lista de X») siguen verdes sin cambios (S7). E2E: un caso mínimo en
+`e2e/responsive-wishlist.spec.ts` (la ficha de otra persona ofrece «Editar alias», la hoja se abre con su título y sus dos
+botones y se cierra con su ✕ **sin guardar**, para no cambiar el nombre que enseñan las demás capturas de la suite); **no
+se ha podido ejecutar en local** (necesita la pila sembrada de `test:e2e` y su base). Checks en la rama
+`feat/rediseno-06c-alias` (desde `ad5d9a3`): `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vitest run`
+**133 ficheros / 1 467 pruebas + 1 todo**, todo verde. Docs: `docs/DESIGN.md` (apartado «El alias de una persona, desde su
+ficha (T6c, 07 · P7)») y `docs/DEVELOPMENT.md` (la ficha de otra persona, el releído en el foco de la pestaña y los
+ficheros de prueba nuevos). Commit 07b0ade, ac17da0. Siguiente: T7 (ficha de grupo).
+
+L47 — 2026-12-10, corrección de T6c (R3-001, R4-ALIAS-STALE). La ficha **encola** las escrituras del alias (`aliasEnFila` + `aliasPedido`): cada `setUserAlias` espera a la anterior y `setAlias` sólo lo aplica el **último** pedido.
+La hoja reinicia campo y candado **al abrirse** (no en cada cambio de `alias`) y su `finally` sólo suelta candado y spinner si el resultado es de esa apertura.
+RED→GREEN: `alias-sheet.test.tsx` «no borra lo escrito, ni apaga el spinner ni suelta el candado del envío nuevo» (rojo: el campo volvía al alias viejo) y `person-alias.test.tsx` «van en fila y el nombre que manda es el del último que pediste» (rojo: `setUserAlias` 2 veces sin esperar).
+Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour`, `npx tsc --noEmit -p .` y `npx eslint . --max-warnings=0` en verde.
+
+L48 — 2026-12-10, corrección de T6c (REG-001, R2-001/R3-004, R3-005, R3-002/R4-ALIAS-LOAD). Decisión del propietario: «Arreglar REG-001 y los avisos visibles, revisar y PR».
+- **REG-001 — el alias que la base confirmó no se pierde.** La ficha sigue **encolando** las escrituras (`aliasEnFila`) y sigue mandando el **último** pedido (`aliasPedido`), pero ahora recuerda el último alias que la base **confirmó** (`aliasConfirmado`: el de la lectura o el de la última escritura que fue bien) y lo aplica cuando la última escritura termina, **sea cual sea su resultado**. Antes, una escritura anterior que se hubiera guardado se descartaba (`guardado && pedido === aliasPedido.current`) y el fallo de la última no aplicaba nada: el alias de la base y el que veías no coincidían. Ahora, con dos escrituras encoladas en las que la primera se guarda y la segunda falla, el nombre que ves es el de la primera y el fallo se sigue contando en la hoja (que no se cierra).
+- **R2-001/R3-004 — el avatar de quién es, de verdad.** La ficha le pasaba a la hoja `perfilMostrado?.avatar_url` y la hoja lo pintaba como texto, así que la dirección de una foto se leía como si fuera el dibujo. La regla pasa a `lib/people/alias.ts` (`esFotoDeAvatar`: `http(s)://` es una foto; `avatarTextual`: el glifo guardado o, sin nada, su inicial) y es **la misma de «Personas»** (`components/people/PersonRow.tsx`): URL → `Image` en el círculo, emoji → emoji, sin avatar → inicial. `PersonRow` la tiene privada; se deja dicha la regla en el módulo del alias en vez de tocar su fichero.
+- **R3-005 — el velo cierra también en móvil.** El velo sólo era un `Pressable` en escritorio (en móvil era el fondo del contenedor), así que el patrón documentado —«se cierra con su ✕, con el velo, con el gesto de atrás y con Escape» (`docs/DESIGN.md`, T6b)— no se cumplía en el móvil. Ahora hay un solo velo para los dos tamaños, con la forma de `AvatarSheet`/`ConfirmModal` (`testID="alias-sheet-backdrop"`); en escritorio conserva su nombre accesible «Cerrar» y en móvil va oculto al lector de pantalla, que ya tiene el ✕. **Aviso**: `JoinGroupSheet`, `ReserveConfirmSheet` y `WishDetailModal` arrastran la misma asimetría (el velo no cierra en móvil) aunque `docs/DESIGN.md` diga que sí; no se tocan aquí porque no son de este tramo.
+- **R3-002/R4-ALIAS-LOAD — la lectura del alias no retrasa la ficha.** Estaba `await` antes del perfil y de los deseos, así que un `user_aliases` lento paraba la pantalla entera. Pasa a un efecto propio que corre **en paralelo** a la carga y aplica el alias cuando llega; no se pide en tu propia ficha (el alias nunca se pinta) ni con los datos del tour, se descarta si ya has guardado uno (`aliasPedido`) y un fallo se queda en el nombre público. La lectura dejó de leerse en serie, así que dos pruebas que leían el alias nada más pintar la ficha ahora esperan a que llegue (`findByText`).
+RED→GREEN (cada una roja por la razón dicha antes del arreglo): `alias-sheet.test.tsx` «una foto se pinta como imagen, no como texto», «un emoji se sigue pintando como emoji» y «sin avatar se pinta su inicial» (rojo: no había `alias-avatar`; la dirección salía como texto); «en móvil, un toque en el velo la cierra» y «en escritorio también» (rojo: no había velo con `alias-sheet-backdrop` en móvil); `person-alias.test.tsx` «la primera se guardó y la segunda falla: el nombre que ves es el de la primera» (rojo: «Unable to find an element with the text: Lista de Primera» — se quedaba en «Lista de Carmen»), «con una lectura que no contesta, la ficha se pinta igual» (rojo: la ficha no salía del esqueleto, no había «Wishlist pública») y «no se ofrece en tu propia ficha» (rojo: `getUserAliases` se llamaba 1 vez en la ficha propia). PRESERVE: las 35 pruebas de las dos hojas siguen verdes (la fila de escrituras, el ✕/Escape/atrás, guardar/quitar, el fallo sin cerrar) y `alias.test.ts` gana dos casos de la regla del avatar. Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour` **44 ficheros / 591 pruebas**, `npx tsc --noEmit -p .` 0 y `npx eslint . --max-warnings=0` 0. Docs: `docs/DESIGN.md` (apartado de T6c: el avatar, el velo en móvil y las dos reglas nuevas). Sin commit: el propietario revisa y hace el PR.
+Verificación independiente de L48 (riesgos 3 y 4): **PASS** en S4, S17 y en escrituras en fila, lectura sin bloqueo,
+avatar y velo (25 sondas en scratch). Único bloqueo, de test: `person-alias.test.tsx` comprobaba `getUserAliases` sin
+esperar, y la lectura ya va en su propio efecto (1 fallo en 5 corridas; es el fallo suelto de la suite completa). Se
+espera con `waitFor`; tres corridas de `__tests__/people __tests__/wishlist __tests__/tour` en verde (591).
+
+L49 — 2026-12-10, corrección de T6c (R4-001, CRITICAL causado por el cambio): `aliasPedido` era de la pantalla, no de la persona. La generación de escrituras, lo confirmado y el nombre se reinician al cambiar `targetUserId`, una escritura sólo aplica si es de la ficha abierta y una lectura descartada queda de base por si esa escritura falla. RED→GREEN: 4 casos nuevos en `person-alias.test.tsx` (rojos contra `9843c1a` por «Unable to find…»), 17/17 en verde;
+checks: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour`, `npx tsc --noEmit -p .` y `npx eslint . --max-warnings=0` en verde.
+
+L50 — 2026-12-10, corrección de T6c (R4-001, aviso del validador de la revisión nativa) con la decisión del propietario
+(verbatim): «Una ficha por persona (montarla de nuevo al cambiar)». El aviso, verbatim: «Resetting aliasPedido to 0 on target
+change lets a pending write from the previous target collide with a new write on the new target. Since deEstaFicha is
+captured at write start, the previous target's late success can pass the generation check and call setAlias with the
+previous person's private alias on the new profile.» Escenario: abrir A, guardar su alias (escritura en vuelo), pasar a B
+en la misma pantalla montada, guardar el alias de B y, cuando llega la de A, su alias privado se pinta en B.
+- **El arreglo, en la raíz**: `app/wishlist/[id]/index.tsx` gana una cáscara que sólo lee el `id` de la ruta y pinta
+  `<PersonPage key={id} targetUserId={id} />`; el cuerpo de la ficha pasa a `PersonPage`. Al cambiar de persona React
+  desmonta la anterior y monta una nueva, así que el alias que ves, la fila de escrituras (`aliasEnFila`), el último
+  pedido (`aliasPedido`), lo que la base confirmó (`aliasConfirmado`), los contadores de la hoja y la lectura son **de esa
+  persona** y no pueden tocar a la siguiente. Un `montada` (ref + efecto) impide que una escritura de una ficha ya
+  desmontada aplique nada (ni el alias ni el aviso).
+- **Lo que se retira por no hacer falta**: el bloque de reinicio por cambio de objetivo del efecto de lectura, `aliasObjetivo`
+  y `deEstaFicha`, y sus comentarios. Siguen igual, dentro de una persona, la fila de escrituras (R3-001), REG-001 (el
+  nombre que ves es el último alias que la base confirmó cuando la última escritura termina, sea cual sea su resultado), la
+  lectura del alias sin bloquear la ficha (R3-002) y la regla de que una lectura pedida después de una escritura queda de
+  base por si esa escritura falla. La pantalla no cambia en nada más: datos del tour, ficha propia, errores, testID y textos.
+RED→GREEN en `__tests__/wishlist/person-alias.test.tsx` (describe «R4-001 (revisión nativa)»), rojos contra `b55a097`:
+«con la de A en vuelo y el alias de B pedido, la de A no cambia el nombre de B» (rojo: «Unable to find an element with the
+text: Lista de Begoña» — se pintaba «Lista de Abuela», el alias privado de A, en la ficha de B) y «la hoja de A no sigue
+abierta en la ficha de B, y su fallo no se cuenta ahí» (rojo: `queryByTestId('alias-sheet')` seguía encontrando la hoja de
+A sobre la ficha de B, con su envío en vuelo). Los otros dos casos nuevos —«si A contesta antes de que B escriba, B sigue
+diciendo su alias» y «lo que llega tarde de la ficha anterior no avisa por consola ni toca el nombre» (lectura y escritura
+de A resueltas después del cambio, sin un solo `console.error`)— ya pasaban en `b55a097` y quedan como guardianes de la
+invariante. Los R4-001 de L49 y las 17 pruebas anteriores del fichero siguen verdes sin cambios: 21/21.
+Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour` **44 ficheros /
+599 pruebas**, dos corridas seguidas en verde (sin fallos intermitentes); `npx tsc --noEmit -p .` 0 y
+`npx eslint . --max-warnings=0` 0. Docs: `docs/DESIGN.md` (apartado de T6c: «Una ficha por persona»). Sin commit: el
+propietario revisa y hace el PR.
+
+L51 — 2026-12-09, verificación independiente de L50 (riesgos 3 y 4): **PASS** en S4, S7, S17 y en el choque de escrituras
+entre personas, lo de una sola persona, el remontado (tour, ficha propia, `?wish=`, `name`, id en lista) y las recargas
+(una por persona). Revisión nativa `review-ada0fa9604983c87` (base `32f4f69`, toda la serie de correcciones) **aprobada**;
+avisos para después: alias viejo repintado tras «Quitar» + fallo con lectura lenta (R3-001), aviso de consola de una
+lectura tardía que falla (R3-002), cola sin tiempo límite si una escritura se cuelga (R4-001), lectura que llega tras un
+fallo no repinta el alias (R4-002), foto sin respaldo si no carga (R4-003), andamiaje de test duplicado (R2-001). Las
+revisiones `review-92657be03d3660b1` y `review-821efffc86149c42` quedaron `escalated` (L47-L49). e2e sin correr en local.

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View, type ViewStyle } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { updateGroupName, deleteGroup, joinGroup } from '@/lib/group-utils';
 import { getSiteBaseUrl } from '@/lib/site-url';
@@ -69,9 +69,10 @@ import { setLastView, useLastView } from '@/lib/people/last-view';
  * - **Escritorio en dos columnas** «Tus personas» / «Tus grupos», sin selector (D1), con el mismo
  *   aviso de carga que el móvil cuando la carga falla.
  *
- * Lo que **no** entra aquí: la hoja de «Unirme con un código» con los textos del artboard (T6b) y el
- * alias de persona desde su ficha (T6c). «Unirme con un código» sigue llevando a la ruta de siempre,
- * `/groups/join`, que es la que existe hoy y la que abren los enlaces de invitación.
+ * Lo que **no** entra aquí: el alias de persona se edita **en su ficha** (T6c, `app/wishlist/[id]`,
+ * 07 · P7), no en esta lista, y al volver de la ficha la pestaña se relee en el foco para que el
+ * nombre que ves sea el que acabas de guardar. «Unirme con un código» es la hoja de T6b; la ruta de
+ * siempre, `/groups/join`, sigue siendo la de los enlaces de invitación.
  */
 
 export interface GroupsTabProps {
@@ -183,6 +184,33 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
             }
         })();
     }, [userId, demoGroups, reloadCount]);
+
+    /**
+     * Volver a la pestaña la vuelve a leer (07 · P7, T6c · S17).
+     *
+     * El alias de persona se edita en **su ficha** (`/wishlist/[id]`), que se abre encima: esta
+     * pestaña se queda montada detrás, así que un efecto de montaje no se vuelve a ejecutar y el
+     * nombre seguiría siendo el viejo al volver. Es la misma razón por la que `WishListTab` relee en
+     * el foco, y también trae al día los deseos que has podido ver de cada persona.
+     *
+     * El **primer** foco es el del montaje: la carga de arriba ya está en marcha, así que no se pide
+     * dos veces lo mismo al abrir la app. La recarga no repinta el esqueleto (`loading` sólo mira al
+     * usuario), de modo que la lista sigue a la vista mientras llega la nueva.
+     */
+    const primerFoco = useRef(true);
+    useFocusEffect(
+        useCallback(() => {
+            if (primerFoco.current) {
+                primerFoco.current = false;
+                return;
+            }
+
+            // Con los datos del tour no se consulta nada, como en el resto de la pestaña.
+            if (demoGroups) return;
+
+            setReloadCount((cuenta) => cuenta + 1);
+        }, [demoGroups]),
+    );
 
     const groups: readonly GroupRowData[] = data.groups;
     const people = data.people;

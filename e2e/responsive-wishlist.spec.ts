@@ -260,6 +260,32 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         await expect(page.getByTestId('reserve-sheet')).toHaveCount(0);
     });
 
+    test('la ficha de otra persona ofrece «Editar alias» y la hoja se abre y se cierra sin escribir (T6c)', async ({ page }) => {
+        // El alias de persona se edita desde su ficha (S17). Aquí sólo se abre la hoja y se cierra:
+        // escribir un alias en la base sembrada cambiaría el nombre que enseñan las demás capturas
+        // de la suite (la pestaña «Personas» y esta misma ficha), y esta prueba no necesita medirlo.
+        const friendUserId = await getUserIdByEmail(E2E_CONFIG.secondaryUser.email);
+        await page.goto(`/wishlist/${friendUserId}`);
+
+        const editar = page.getByTestId('alias-edit-button');
+        await expect(editar).toBeVisible({ timeout: 15000 });
+        await editar.click();
+
+        const hoja = page.getByTestId('alias-sheet');
+        await expect(hoja).toBeVisible({ timeout: 10000 });
+        await expect(hoja.getByTestId('alias-sheet-title')).toHaveText(
+            `Alias de ${E2E_CONFIG.secondaryUser.displayName}`,
+        );
+        await expect(hoja.getByText('¿Cómo la llamas tú?')).toBeVisible();
+        await expect(hoja.getByLabel('Guardar el alias')).toBeVisible();
+        await expect(hoja.getByLabel('Quitar el alias')).toBeVisible();
+
+        // Se cierra con su ✕ (en escritorio el velo también se llama «Cerrar»: se busca dentro).
+        await hoja.getByLabel('Cerrar').click();
+        await expect(hoja).toHaveCount(0);
+        await expect(page).toHaveURL(new RegExp(`/wishlist/${friendUserId}`));
+    });
+
     test('debe mostrar el FAB y el Bottom Sheet en móvil', async ({ page }) => {
         // Forzar viewport móvil
         await page.setViewportSize({ width: 375, height: 667 });
