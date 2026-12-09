@@ -784,3 +784,52 @@ aún pintaría su resultado (sus únicos setters están detrás del velo).
 L45 — 2026-12-09, propietario: «Squash de #109 y después #110». #109 (T6a) → squash `1e23f55`; #110 reapuntado a
 `feat/rediseno` y puesto al día con `merge -s ours` (el árbol del squash era el de `db67e4b`, base de T6b; ningún fichero
 cambió), CI verde (tipos y unitarias; e2e Chromium) → squash `ad5d9a3`, mismo árbol que la punta de T6b. T6c sale de ahí.
+
+L46 — 2026-12-10, T6c (worker). El alias de persona se edita **desde su ficha** (07 · P7 · S4, S7, S17; decisión del
+propietario en L34: «Desde su ficha, «Editar alias»»). Piezas nuevas: `lib/people/alias.ts` (las palabras y las reglas:
+título «Alias de X» con el nombre **público**, subtítulo, «¿Cómo la llamas tú?», la pista «Solo lo ves tú: los demás
+siguen viendo «Carmen».», la nota «Los grupos no tienen alias: «Familia Martín» se llama igual para todos.», «Guardar el
+alias» / «Quitar el alias», la línea de quién es «En Familia Martín · su santo, el 16 de julio», el recorte del alias y
+los mensajes de fallo) y `components/people/AliasSheet.tsx` (la hoja: el mismo patrón de `JoinGroupSheet` —hoja con asa
+en móvil, diálogo de 520 px en escritorio, ✕, velo, `useBackToClose` y Escape—). La ficha `app/wishlist/[id]` gana el
+botón «Editar alias» (píldora con borde de control bajo la cabecera, `alias-edit-button`), lee el alias al entrar con
+`getUserAliases()` y aplica el nombre que ves a la cabecera, a `ProfileInfoSection` y al `person` del detalle. **No hay UI
+de alias que sustituir**: los lápices de alias de la tarjeta de grupo los retiró T6a (L35/L36) y `setUserAlias` se había
+quedado **sin ningún llamador**; este tramo le devuelve el suyo y `getUserAliases` gana el de la ficha. Sin migraciones
+(`user_aliases` ya existe) y sin tocar `group_members.group_alias`, que sigue en la base sin uso.
+Decisiones: (a) la hoja **no escribe**: recibe `onSave` / `onRemove` y la ficha llama a `setUserAlias(id, alias)` **una
+sola vez** con el alias recortado; quitar es `setUserAlias(id, '')`, el camino que ya usa `lib/aliases.ts` para borrar la
+fila, así que no se duplica ni el `upsert` ni el `delete`; (b) **el campo vacío o de sólo espacios no guarda nada** (el
+botón se apaga): para dejarlo sin alias está «Quitar el alias», que también se apaga cuando no hay alias guardado; (c)
+`setUserAlias` devuelve `false` cuando no puede (sin sesión o error de la base), y eso **no** es un guardado: la ficha
+lanza y la hoja pinta `alias-sheet-error` (`role="alert"`) **sin cerrarse**, conserva lo escrito y no toca el nombre; (d)
+el **nombre que ves manda**: con alias, la cabecera de la ficha pasa a «Lista de Abuela Carmen» (y el panel y el contexto
+del detalle), mientras el título de la hoja sigue diciendo el nombre público («Alias de Carmen»), porque el alias es tuyo
+y el nombre es suyo; (e) **el botón no sale en tu propia ficha** (S17: «No, sólo las demás personas») **ni con los datos
+del tour** (ese miembro no existe en `user_aliases` y el alias escribiría fuera de la demostración), y su lectura degrada
+al nombre público si `user_aliases` no contesta; (f) **«Personas» lo refleja al volver**: la pestaña se relee en el foco
+con un `useCallback` estable que salta **el primero** (el del montaje, que ya tiene su carga en marcha), porque la ficha
+se abre encima y la pestaña se queda montada detrás —el mismo patrón de `WishListTab`—; la recarga no repinta el
+esqueleto y de paso pone al día los deseos visibles de cada persona; (g) un resultado tardío (fallo o guardado) con la
+hoja cerrada y reabierta no se pinta en la nueva, con el contador de aperturas de T6b (R3-004); (h) sin grupos en común
+la nota de P7 no inventa un nombre de grupo: «Los grupos no tienen alias: se llaman igual para todos.».
+RED→GREEN: `__tests__/people/alias.test.ts` (14: textos literales de P7, la nota con y sin grupo, la línea de quién es,
+el recorte, el vacío y los mensajes de fallo) y `__tests__/people/alias-sheet.test.tsx` (16: las palabras de P7, el campo
+con el alias guardado, guardar recortado y una sola vez, vacío/espacios sin escribir, quitar, «Quitar» apagado sin alias,
+fallo sin cerrar y sin perder lo escrito, ✕/Escape/atrás, escritorio como diálogo, y el resultado tardío que no cae en la
+hoja reabierta) escritos antes de la hoja y observados en rojo por módulo ausente; `__tests__/people/alias-refresh.test.tsx`
+(3) en rojo contra `ad5d9a3` por la razón esperada (la pestaña no se releía en el foco: no había ni un `useFocusEffect` y
+el nombre seguía siendo el viejo); `__tests__/wishlist/person-alias.test.tsx` (10) en rojo contra `ad5d9a3` por la razón
+esperada («Unable to find a label with the text of: Editar alias»): el botón en la ficha de otra persona y no en la propia,
+la hoja con P7, `setUserAlias('u-2', 'Abuela Carmen')` una sola vez y recortado, la cabecera que pasa al alias y vuelve
+al nombre público al quitarlo, el alias leído al entrar, la degradación si la lectura falla, el vacío sin escribir y el
+`false` de `setUserAlias` que se cuenta sin cerrar. PRESERVE: `__tests__/tour/demo-data.test.tsx` gana una línea (con los
+datos del tour no hay «Editar alias», como no hay reservar ni cancelar) y el resto de la ficha sigue igual; los tests que
+fijaban el nombre de la cabecera («Lista de X») siguen verdes sin cambios (S7). E2E: un caso mínimo en
+`e2e/responsive-wishlist.spec.ts` (la ficha de otra persona ofrece «Editar alias», la hoja se abre con su título y sus dos
+botones y se cierra con su ✕ **sin guardar**, para no cambiar el nombre que enseñan las demás capturas de la suite); **no
+se ha podido ejecutar en local** (necesita la pila sembrada de `test:e2e` y su base). Checks en la rama
+`feat/rediseno-06c-alias` (desde `ad5d9a3`): `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0` 0; `npx vitest run`
+**133 ficheros / 1 467 pruebas + 1 todo**, todo verde. Docs: `docs/DESIGN.md` (apartado «El alias de una persona, desde su
+ficha (T6c, 07 · P7)») y `docs/DEVELOPMENT.md` (la ficha de otra persona, el releído en el foco de la pestaña y los
+ficheros de prueba nuevos). Commit 07b0ade, ac17da0. Siguiente: T7 (ficha de grupo).
