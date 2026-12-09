@@ -94,11 +94,13 @@ export function AliasSheet({
         apertura.current += 1;
     }, [visible]);
 
-    // Cada vez que se abre (o cambia el alias guardado) la hoja empieza donde toca: el alias que hay,
-    // sin errores de la vez anterior.
+    // La hoja se reinicia **al abrirse**, no en cada cambio del alias: un resultado tardío de la
+    // ficha no puede borrar lo que estás escribiendo en la hoja reabierta (R4-ALIAS-STALE).
+    const campoDeLaApertura = useRef(-1);
     useEffect(() => {
-        if (!visible) return;
+        if (!visible || campoDeLaApertura.current === apertura.current) return;
 
+        campoDeLaApertura.current = apertura.current;
         setValor(normalizarAlias(alias ?? ''));
         setGuardando(false);
         setQuitando(false);
@@ -139,8 +141,11 @@ export function AliasSheet({
             if (!sigueAbierta()) return;
             setError(aliasFailureMessage(fallo, ALIAS_SAVE_ERROR));
         } finally {
-            enVuelo.current = false;
-            if (sigueAbierta()) setGuardando(false);
+            // Un resultado de otra apertura no suelta el candado ni el spinner de la nueva (R4-ALIAS-STALE).
+            if (sigueAbierta()) {
+                enVuelo.current = false;
+                setGuardando(false);
+            }
         }
     }, [valor, onSave, onClose]);
 
@@ -161,8 +166,10 @@ export function AliasSheet({
             if (!sigueAbierta()) return;
             setError(aliasFailureMessage(fallo, ALIAS_REMOVE_ERROR));
         } finally {
-            enVuelo.current = false;
-            if (sigueAbierta()) setQuitando(false);
+            if (sigueAbierta()) {
+                enVuelo.current = false;
+                setQuitando(false);
+            }
         }
     }, [puedeQuitar, onRemove, onClose]);
 

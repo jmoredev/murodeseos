@@ -288,6 +288,43 @@ describe('quitar el alias', () => {
     });
 });
 
+describe('dos guardados seguidos no se pisan (R3-001)', () => {
+    it('van en fila y el nombre que manda es el del último que pediste', async () => {
+        const pendientes: { alias: string; resolver: (valor: boolean) => void }[] = [];
+        vi.mocked(setUserAlias).mockImplementation(
+            (_id: string, alias: string) =>
+                new Promise<boolean>((resolve) => {
+                    pendientes.push({ alias, resolver: resolve });
+                }),
+        );
+        const hoja = await abrirHoja();
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: 'Primera' } });
+        fireEvent.click(within(hoja).getByLabelText('Guardar el alias'));
+        await waitFor(() => expect(pendientes).toHaveLength(1));
+
+        // Se cierra con el primer guardado en vuelo y se vuelve a abrir para escribir otro.
+        fireEvent.click(within(screen.getByTestId('alias-sheet')).getByLabelText('Cerrar'));
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+        fireEvent.click(screen.getByLabelText('Editar alias'));
+        const segunda = await screen.findByTestId('alias-sheet');
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: 'Segunda' } });
+        fireEvent.click(within(segunda).getByLabelText('Guardar el alias'));
+
+        // La segunda no se escribe hasta que la primera termina: la base las recibe en orden.
+        await act(async () => {});
+        expect(setUserAlias).toHaveBeenCalledTimes(1);
+        // La primera contesta después: no manda, porque ya pediste la segunda.
+        await act(async () => pendientes[0].resolver(true));
+        await waitFor(() => expect(pendientes).toHaveLength(2));
+        expect(setUserAlias).toHaveBeenNthCalledWith(2, 'u-2', 'Segunda');
+        await act(async () => pendientes[1].resolver(true));
+
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+        expect(await screen.findByText('Lista de Segunda')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Primera')).toBeNull();
+    });
+});
+
 describe('un fallo no se disfraza de guardado', () => {
     it('si `setUserAlias` no puede guardar, la hoja lo dice y sigue abierta', async () => {
         vi.mocked(setUserAlias).mockResolvedValue(false);

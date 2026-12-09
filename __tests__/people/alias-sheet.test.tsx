@@ -294,6 +294,63 @@ describe('la hoja se cierra como las demás', () => {
     });
 });
 
+describe('un resultado de otra apertura no toca la hoja reabierta (R4-ALIAS-STALE)', () => {
+    it('no borra lo escrito, ni apaga el spinner ni suelta el candado del envío nuevo', async () => {
+        const pendientes: (() => void)[] = [];
+        const guardar = vi.fn(() => new Promise<void>((resolve) => pendientes.push(resolve)));
+        const quitar = vi.fn().mockResolvedValue(undefined);
+
+        // Un padre de verdad: la hoja le guarda el alias y él se lo devuelve como prop, que es lo
+        // que en la ficha dispara el cambio de `alias` con la hoja reabierta.
+        function Hoja() {
+            const [abierta, setAbierta] = React.useState(true);
+            const [alias, setAlias] = React.useState<string | null>('Abuela Carmen');
+
+            return (                <>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Reabrir la hoja" onPress={() => setAbierta(true)}>
+                        <Text>Editar alias</Text>
+                    </Pressable>
+                    <AliasSheet
+                        visible={abierta}
+                        publicName="Carmen"
+                        groups={GRUPOS}
+                        alias={alias}
+                        onSave={async (nuevo) => {
+                            await guardar();
+                            setAlias(nuevo);
+                        }}
+                        onRemove={quitar}
+                        onClose={() => setAbierta(false)}
+                    />
+                </>
+            );
+        }
+
+        render(<Hoja />);
+        escribirAlias('Abuela');
+        fireEvent.click(screen.getByLabelText('Guardar el alias'));
+
+        // Se cierra con el guardado en vuelo, se reabre y se escribe otro alias.
+        fireEvent.click(within(screen.getByTestId('alias-sheet')).getByLabelText('Cerrar'));
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+        fireEvent.click(screen.getByLabelText('Reabrir la hoja'));
+        await screen.findByTestId('alias-sheet');
+        escribirAlias('Yaya');
+        fireEvent.click(screen.getByLabelText('Guardar el alias'));
+        expect(pendientes).toHaveLength(2);
+        // La respuesta vieja llega ahora, con el alias de la apertura anterior.
+        await act(async () => {
+            pendientes[0]();
+        });
+
+        // Lo escrito sigue siendo lo de la nueva y su envío sigue en vuelo: ni un toque de más.
+        expect(screen.getByTestId('alias-input')).toHaveValue('Yaya');
+        expect(screen.getByLabelText('Guardar el alias')).toBeDisabled();
+        fireEvent.click(screen.getByLabelText('Guardar el alias'));
+        expect(guardar).toHaveBeenCalledTimes(2);
+    });
+});
+
 describe('un resultado tardío no cae en la hoja reabierta (R3-004)', () => {
     it('un fallo que llega con la hoja cerrada y reabierta no pinta su aviso', async () => {
         let fallar: (motivo: Error) => void = () => {};

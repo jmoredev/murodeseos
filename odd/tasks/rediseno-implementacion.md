@@ -833,3 +833,8 @@ se ha podido ejecutar en local** (necesita la pila sembrada de `test:e2e` y su b
 **133 ficheros / 1 467 pruebas + 1 todo**, todo verde. Docs: `docs/DESIGN.md` (apartado «El alias de una persona, desde su
 ficha (T6c, 07 · P7)») y `docs/DEVELOPMENT.md` (la ficha de otra persona, el releído en el foco de la pestaña y los
 ficheros de prueba nuevos). Commit 07b0ade, ac17da0. Siguiente: T7 (ficha de grupo).
+
+L47 — 2026-12-10, corrección de T6c (R3-001, R4-ALIAS-STALE). La ficha **encola** las escrituras del alias (`aliasEnFila` + `aliasPedido`): cada `setUserAlias` espera a la anterior y `setAlias` sólo lo aplica el **último** pedido.
+La hoja reinicia campo y candado **al abrirse** (no en cada cambio de `alias`) y su `finally` sólo suelta candado y spinner si el resultado es de esa apertura.
+RED→GREEN: `alias-sheet.test.tsx` «no borra lo escrito, ni apaga el spinner ni suelta el candado del envío nuevo» (rojo: el campo volvía al alias viejo) y `person-alias.test.tsx` «van en fila y el nombre que manda es el del último que pediste» (rojo: `setUserAlias` 2 veces sin esperar).
+Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour`, `npx tsc --noEmit -p .` y `npx eslint . --max-warnings=0` en verde.

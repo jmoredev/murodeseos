@@ -331,6 +331,23 @@ export default function UserWishlistPage() {
         }
     };
 
+    /** Las escrituras del alias, **en fila**: la base las recibe en el orden en que se pidieron (R3-001). */
+    const aliasEnFila = useRef<Promise<unknown>>(Promise.resolve());
+    /** El número del último alias pedido: sólo él cambia el nombre que ves. */
+    const aliasPedido = useRef(0);
+
+    /** Escribe el alias detrás de la escritura anterior (`''` borra la fila) y dice si se pudo. */
+    const escribirAlias = (valor: string): Promise<boolean> => {
+        const pedido = ++aliasPedido.current;
+        const escritura = aliasEnFila.current.then(() => setUserAlias(targetUserId, valor));
+        aliasEnFila.current = escritura.catch(() => undefined);
+
+        return escritura.then((guardado) => {
+            if (guardado && pedido === aliasPedido.current) setAlias(valor.trim() || null);
+            return guardado;
+        });
+    };
+
     /**
      * Guardar el alias, ya recortado por la hoja (`lib/people/alias.ts`): una sola escritura, con el
      * id de esa persona. `setUserAlias` devuelve `false` si no pudo (sin sesión o error de la base),
@@ -340,18 +357,12 @@ export default function UserWishlistPage() {
         const limpio = nuevoAlias.trim();
         if (!limpio) return;
 
-        const guardado = await setUserAlias(targetUserId, limpio);
-        if (!guardado) throw new Error(ALIAS_SAVE_ERROR);
-
-        setAlias(limpio);
+        if (!(await escribirAlias(limpio))) throw new Error(ALIAS_SAVE_ERROR);
     };
 
     /** Quitar el alias: el mismo camino de siempre, con el alias vacío (borra la fila). */
     const quitarAlias = async () => {
-        const borrado = await setUserAlias(targetUserId, '');
-        if (!borrado) throw new Error(ALIAS_REMOVE_ERROR);
-
-        setAlias(null);
+        if (!(await escribirAlias(''))) throw new Error(ALIAS_REMOVE_ERROR);
     };
 
     /**
