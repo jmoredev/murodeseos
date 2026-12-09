@@ -72,6 +72,8 @@ export default function UserWishlistPage() {
      * borra lo que la base sí guardó (REG-001).
      */
     const aliasConfirmado = useRef<string | null>(null);
+    /** De quién son las escrituras de ahora: el alias es de cada persona (R4-001). */
+    const aliasObjetivo = useRef(targetUserId);
     const { showToast, ToastComponent } = useToast();
     const isDesktop = useIsDesktop();
     const isOwner = !!user?.id && user.id === targetUserId;
@@ -227,6 +229,14 @@ export default function UserWishlistPage() {
      * `user_aliases`). Si la lectura falla, se queda el nombre público.
      */
     useEffect(() => {
+        // El alias es de cada persona (R4-001): al cambiar de ficha se olvidan el que se veía, lo confirmado y la fila.
+        if (aliasObjetivo.current !== targetUserId) {
+            aliasObjetivo.current = targetUserId;
+            aliasPedido.current = 0;
+            aliasConfirmado.current = null;
+            setAlias(null);
+        }
+
         if (!targetUserId || mostrarDemo) return undefined;
 
         // Sin saber quién eres no hay alias que leer; y en tu ficha no hay nada que enseñar.
@@ -240,9 +250,13 @@ export default function UserWishlistPage() {
 
         const leerAlias = async () => {
             const aliasMios = await getUserAliases();
-            // Si ya has guardado uno, lo que confirmó tu escritura manda sobre esta lectura.
-            if (cancelado || aliasPedido.current > 0) return;
+            if (cancelado) return;
             const leido = (aliasMios?.[targetUserId] ?? '').trim() || null;
+            // Con una escritura pedida manda ella; lo leído queda de base por si falla (R4-001).
+            if (aliasPedido.current > 0) {
+                aliasConfirmado.current ||= leido;
+                return;
+            }
             aliasConfirmado.current = leido;
             setAlias(leido);
         };
@@ -386,15 +400,16 @@ export default function UserWishlistPage() {
         /**
          * La última escritura manda, sí, pero **mande el resultado que mande**: si la que se guardó
          * fue una anterior, su alias es el que la base tiene y el que hay que enseñar. Nunca vuelve
-         * el nombre público por un fallo posterior (REG-001).
+         * el nombre público por un fallo posterior (REG-001) ni esta ficha (R4-001).
          */
+        const deEstaFicha = targetUserId === aliasObjetivo.current;
         const aplicarLoConfirmado = () => {
-            if (pedido === aliasPedido.current) setAlias(aliasConfirmado.current);
+            if (deEstaFicha && pedido === aliasPedido.current) setAlias(aliasConfirmado.current);
         };
 
         return escritura.then(
             (guardado) => {
-                if (guardado) aliasConfirmado.current = limpio;
+                if (guardado && deEstaFicha) aliasConfirmado.current = limpio;
                 aplicarLoConfirmado();
                 return guardado;
             },

@@ -849,3 +849,6 @@ Verificación independiente de L48 (riesgos 3 y 4): **PASS** en S4, S17 y en esc
 avatar y velo (25 sondas en scratch). Único bloqueo, de test: `person-alias.test.tsx` comprobaba `getUserAliases` sin
 esperar, y la lectura ya va en su propio efecto (1 fallo en 5 corridas; es el fallo suelto de la suite completa). Se
 espera con `waitFor`; tres corridas de `__tests__/people __tests__/wishlist __tests__/tour` en verde (591).
+
+L49 — 2026-12-10, corrección de T6c (R4-001, CRITICAL causado por el cambio): `aliasPedido` era de la pantalla, no de la persona. La generación de escrituras, lo confirmado y el nombre se reinician al cambiar `targetUserId`, una escritura sólo aplica si es de la ficha abierta y una lectura descartada queda de base por si esa escritura falla. RED→GREEN: 4 casos nuevos en `person-alias.test.tsx` (rojos contra `9843c1a` por «Unable to find…»), 17/17 en verde;
+checks: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour`, `npx tsc --noEmit -p .` y `npx eslint . --max-warnings=0` en verde.

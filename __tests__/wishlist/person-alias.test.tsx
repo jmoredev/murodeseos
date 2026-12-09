@@ -63,6 +63,9 @@ const DESEO = {
 
 const rpc = vi.fn();
 
+/** El perfil que contesta la ficha: R4-001 cambia de persona sin desmontarla. */
+let perfilMock: any = PERFIL;
+
 /** Las cadenas de Supabase de la ficha: el perfil de la otra persona y su lista. */
 function cadenas() {
     vi.mocked(supabase.from).mockImplementation((tabla: string) => {
@@ -79,7 +82,7 @@ function cadenas() {
             single: vi.fn().mockResolvedValue({ data: null, error: null }),
             maybeSingle: vi
                 .fn()
-                .mockResolvedValue({ data: tabla === 'profiles' ? PERFIL : null, error: null }),
+                .mockResolvedValue({ data: tabla === 'profiles' ? perfilMock : null, error: null }),
             then: (resolve: any) => Promise.resolve({ data: filas, error: null }).then(resolve),
         };
 
@@ -112,6 +115,7 @@ async function abrirHoja() {
 beforeEach(() => {
     vi.clearAllMocks();
     mockParams = { id: 'u-2' };
+    perfilMock = PERFIL;
 
     vi.mocked(supabase.auth.getUser).mockResolvedValue({ data: { user: { id: 'u-1' } }, error: null } as any);
     (supabase as any).channel = vi.fn(() => {
@@ -381,6 +385,81 @@ describe('REG-001: lo que la base confirmó no se pierde cuando la última escri
         expect(screen.getByTestId('alias-sheet')).toBeInTheDocument();
         expect(screen.getByText('Lista de Primera')).toBeInTheDocument();
         expect(screen.queryByText('Lista de Carmen')).toBeNull();
+    });
+});
+
+describe('R4-001: el alias es de cada persona, no de la pantalla', () => {
+    const PERFIL_B = { ...PERFIL, id: 'u-3', display_name: 'Begoña' };
+
+    /** Monta la ficha una vez; lo que devuelve cambia de persona **sin** desmontarla. */
+    async function montar() {
+        const vista = render(<UserWishlistPage />);
+        await screen.findByText('Wishlist pública');
+        return (id: string) => {
+            mockParams = { id };
+            vista.rerender(<UserWishlistPage />);
+        };
+    }
+
+    /** Escribe un alias en la hoja: el guardado sigue pendiente hasta que la prueba lo suelte. */
+    function escribir(valor: string) {
+        fireEvent.click(screen.getByLabelText('Editar alias'));
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: valor } });
+        fireEvent.click(screen.getByLabelText('Guardar el alias'));
+    }
+
+    it('la persona siguiente lee su alias («Tía»), no el de la anterior', async () => {
+        vi.mocked(getUserAliases).mockResolvedValue({ 'u-2': 'Abuela Carmen', 'u-3': 'Tía' });
+        const irA = await montar();
+        expect(await screen.findByText('Lista de Abuela Carmen')).toBeInTheDocument();
+        escribir('Abuela');
+        perfilMock = PERFIL_B;
+        irA('u-3');
+
+        expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+    });
+
+    it('la persona siguiente sin alias dice su nombre público', async () => {
+        vi.mocked(getUserAliases).mockResolvedValue({ 'u-2': 'Abuela Carmen' });
+        const irA = await montar();
+        escribir('Abuela');
+        perfilMock = PERFIL_B;
+        irA('u-3');
+
+        expect(await screen.findByText('Lista de Begoña')).toBeInTheDocument();
+    });
+
+    it('una escritura lenta de la anterior no cambia el nombre de la nueva', async () => {
+        let terminar: (valor: boolean) => void = () => {};
+        vi.mocked(setUserAlias).mockImplementation(() => new Promise<boolean>((listo) => { terminar = listo; }));
+        vi.mocked(getUserAliases).mockResolvedValue({ 'u-3': 'Tía' });
+        const irA = await montar();
+        escribir('Abuela');
+        await waitFor(() => expect(setUserAlias).toHaveBeenCalledTimes(1));
+
+        irA('u-3');
+        expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+        // El guardado de la anterior llega tarde: esta ficha no se entera.
+        await act(async () => terminar(true));
+        expect(screen.getByText('Lista de Tía')).toBeInTheDocument();
+    });
+
+    it('si la escritura falla, el nombre es el alias que la base ya tenía', async () => {
+        let terminar: (valor: boolean) => void = () => {};
+        vi.mocked(setUserAlias).mockImplementation(() => new Promise<boolean>((listo) => { terminar = listo; }));
+        let leer: (aliasMios: Record<string, string>) => void = () => {};
+        vi.mocked(getUserAliases).mockImplementation(() => new Promise((listo) => { leer = listo; }));
+        const hoja = await abrirHoja();
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: 'Abuela' } });
+        fireEvent.click(within(hoja).getByLabelText('Guardar el alias'));
+        await waitFor(() => expect(setUserAlias).toHaveBeenCalledTimes(1));
+
+        // La lectura llega con la escritura en vuelo: no manda, pero es lo que la base tiene.
+        await act(async () => leer({ 'u-2': 'Tía' }));
+        await act(async () => terminar(false));
+
+        expect(await screen.findByTestId('alias-sheet-error')).toHaveTextContent(ALIAS_SAVE_ERROR);
+        expect(screen.getByText('Lista de Tía')).toBeInTheDocument();
     });
 });
 
