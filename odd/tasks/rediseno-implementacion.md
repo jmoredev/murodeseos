@@ -969,3 +969,9 @@ INSERT exige `role = 'member'` o ser el creador (`private.is_group_creator`); `c
 cero filas lanza «No tienes permiso…» (antes, éxito falso). Antes de T7c un miembro podía ponerse `role = 'admin'` (filas=1).
 RED→GREEN unitario 6 → 34; suite 137 / 1567 + 1 todo; tsc 0; eslint 0. RLS en la pila local: 29/29 por psql y 24/24 por
 HTTP con JWT reales; migración reejecutable (scripts en `test-results/t7c/`, sin versionar).
+Verificación independiente de T7c (riesgos 1 y 2): **PASS**, sin bloqueos (políticas y funciones leídas del catálogo,
+matriz de papeles por psql y por PostgREST con JWT firmados, cascada, reejecución idéntica; sin probar la base vacía desde
+cero porque exigiría `db reset`). Su prueba queda versionada: `supabase/tests/rls/t7c_group_admin_rename_delete.sql` (5
+bloques `ok`, transacción con ROLLBACK). Avisos: `removeMemberFromGroup` sigue dando éxito con 0 filas (un admin no puede
+quitar a otro miembro: la RLS lo impide); un admin puede escribir cualquier columna del grupo que administra, como ya
+podía el creador; renombrar/eliminar un grupo inexistente dice «No tienes permiso…».
