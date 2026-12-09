@@ -22,19 +22,24 @@ export interface PreferenceSwitchProps {
     description: string;
     checked: boolean;
     onToggle: () => void;
+    /** Mientras se guarda: lo que se ve es lo que se está escribiendo, y no se toca. */
+    disabled?: boolean;
 }
 
-export function PreferenceSwitch({ title, description, checked, onToggle }: PreferenceSwitchProps) {
+export function PreferenceSwitch({ title, description, checked, onToggle, disabled }: PreferenceSwitchProps) {
     return (
         <Pressable
             onPress={onToggle}
+            disabled={disabled}
             role="switch"
             accessibilityRole="switch"
             accessibilityLabel={title}
             accessibilityHint={description}
-            accessibilityState={{ checked }}
+            accessibilityState={{ checked, disabled }}
             aria-checked={checked}
-            className={`min-h-[48px] shrink-0 flex-row items-center gap-2.5 rounded-full border-2 py-[5px] pl-2 pr-3 active:opacity-90 ${
+            className={`min-h-[48px] shrink-0 flex-row items-center gap-2.5 rounded-full border-2 py-[5px] pl-2 pr-3 ${
+                disabled ? 'opacity-60' : 'active:opacity-90'
+            } ${
                 checked ? 'border-accent-line bg-accent-soft' : 'border-border-strong bg-surface-container-lowest'
             }`}
         >

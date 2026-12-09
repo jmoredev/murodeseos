@@ -937,3 +937,6 @@ defaults o `UPCOMING_DAYS`. El modal `GroupNotificationSettingsModal`, sin llama
 ejecutar en local**. Verificación independiente de T7a (ítem 3): **PASS**, diferencial de `nearestCelebration`,
 `loadPersonas` y `loadGroupPeople` idéntico en 1 859 combinaciones; aviso: `readAliasesSafe` ya no rechaza si el alias
 llega `null` (inalcanzable por tipo).
+Corrección de la revisión nativa (2 CRITICAL): un **error** de `auth.getUser()` ya no se lee como «sin sesión» (enseña el
+error de carga con «Reintentar»; sólo un resultado limpio sin usuario manda a `/login`), y mientras se guarda los cinco
+interruptores y la antelación están deshabilitados (entrada ignorada). RED→GREEN: 2 casos nuevos (18) → verdes; tsc 0; eslint 0.

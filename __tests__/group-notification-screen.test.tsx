@@ -31,9 +31,12 @@ const db = vi.hoisted(() => ({
     preferences: [] as { notification_type: string; enabled: boolean }[],
     leadDays: 15 as number | null,
     user: { id: 'user-1' } as { id: string } | null,
+    userError: null as Error | null,
     groupName: 'Familia Martín' as string | null,
     failReads: [] as string[],
     failWrites: [] as string[],
+    holdWrites: false,
+    releaseWrite: () => {},
     upserts: [] as { table: string; payload: any }[],
 }));
 
@@ -68,7 +71,7 @@ vi.mock('@/lib/supabase', () => {
 
     return {
         supabase: {
-            auth: { getUser: async () => ({ data: { user: db.user }, error: null }) },
+            auth: { getUser: async () => ({ data: { user: db.user }, error: db.userError }) },
             from: (table: string) => {
                 const query: any = {
                     select: () => query,
@@ -79,6 +82,9 @@ vi.mock('@/lib/supabase', () => {
                         db.upserts.push({ table, payload });
                         if (db.failWrites.includes(table)) {
                             return Promise.resolve({ error: new Error('sin conexión') });
+                        }
+                        if (db.holdWrites) {
+                            return new Promise((resolve) => (db.releaseWrite = () => resolve({ error: null })));
                         }
                         return Promise.resolve({ error: null });
                     },
@@ -104,6 +110,9 @@ beforeEach(() => {
     db.preferences = [];
     db.leadDays = 15;
     db.user = { id: 'user-1' };
+    db.userError = null;
+    db.holdWrites = false;
+    db.releaseWrite = () => {};
     db.groupName = 'Familia Martín';
     db.failReads = [];
     db.failWrites = [];
@@ -324,6 +333,29 @@ describe('Avisos del grupo · guardar', () => {
         expect(screen.queryByText('Cambios guardados')).toBeNull();
     });
 
+    it('mientras guarda, un interruptor o la antelación no cambian nada; después sí', async () => {
+        db.holdWrites = true;
+        montarPantalla();
+        await esperarCarga();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+        await waitFor(() => expect(db.upserts).toHaveLength(1));
+
+        fireEvent.click(interruptor('Cumpleaños'));
+        fireEvent.click(screen.getByTestId('avisos-antelacion'));
+        fireEvent.click(screen.getByTestId('avisos-antelacion-option-3'));
+
+        expect(interruptor('Cumpleaños')).toBeChecked();
+        expect(screen.getByTestId('avisos-antelacion')).toHaveAttribute('aria-label', 'Avísame con antelación: 15 días antes');
+        expect(db.upserts).toHaveLength(1);
+
+        db.releaseWrite();
+        await waitFor(() => expect(screen.getByText('Cambios guardados')).toBeInTheDocument());
+
+        fireEvent.click(interruptor('Cumpleaños'));
+        expect(interruptor('Cumpleaños')).not.toBeChecked();
+    });
+
     it('si falla sólo la antelación, se cuenta el fallo y se conserva la elegida', async () => {
         db.failWrites = ['group_reminder_settings'];
 
@@ -419,6 +451,21 @@ describe('/groups/[id]/avisos · la ruta', () => {
 
         await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/login'));
         expect(screen.queryByRole('header', { name: 'Avisos' })).toBeNull();
+    });
+
+    it('si la sesión no se puede leer, enseña el error en vez de mandar al acceso', async () => {
+        db.user = null;
+        db.userError = new Error('sin conexión');
+        render(<AvisosPage />);
+
+        await waitFor(() => expect(screen.getByText('No se han podido cargar tus avisos. Inténtalo de nuevo.')).toBeInTheDocument());
+        expect(router.replace).not.toHaveBeenCalled();
+
+        db.userError = null;
+        db.user = { id: 'user-1' };
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+        await waitFor(() => expect(screen.getByRole('heading', { name: 'Avisos' })).toBeInTheDocument());
     });
 
     it('si el grupo no se puede leer lo dice y deja reintentar', async () => {

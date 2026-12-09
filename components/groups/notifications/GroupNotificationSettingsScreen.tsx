@@ -125,6 +125,7 @@ export function GroupNotificationSettingsScreen({
     }
 
     const toggle = (type: GroupNotificationType) => {
+        if (saving) return; // Lo que se ve es lo que se está escribiendo: no se toca.
         setPreferences((current) => (current ? { ...current, [type]: !current[type] } : current));
     };
 
@@ -195,17 +196,20 @@ export function GroupNotificationSettingsScreen({
                                     description={row.description}
                                     checked={preferences[row.type]}
                                     onToggle={() => toggle(row.type)}
+                                    disabled={saving}
                                 />
                             </View>
                         ))}
                     </View>
 
-                    <View className="mt-5">
+                    <View className="mt-5" pointerEvents={saving ? 'none' : 'auto'} aria-disabled={saving}>
                         <ProfileSelect
                             label={NOTIFICATIONS_COPY.leadDaysLabel}
                             value={String(leadDays)}
                             options={options}
-                            onChange={(value) => setLeadDays(Number(value))}
+                            onChange={(value) => {
+                                if (!saving) setLeadDays(Number(value));
+                            }}
                             testID="avisos-antelacion"
                         />
                     </View>

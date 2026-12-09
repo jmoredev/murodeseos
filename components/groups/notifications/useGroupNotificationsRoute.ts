@@ -51,8 +51,17 @@ export function useGroupNotificationsRoute(groupId: string): GroupNotificationsR
             try {
                 const {
                     data: { user },
+                    error: authError,
                 } = await supabase.auth.getUser();
                 if (cancelled) return;
+
+                // Un fallo al leer la sesión (red, token) no significa que no haya sesión: mandar al
+                // acceso tiraría una sesión válida. Se dice y se ofrece reintentar, como la carga.
+                if (authError) {
+                    console.error('No se pudo leer la sesión de los avisos:', authError);
+                    setFailed(true);
+                    return;
+                }
 
                 if (!user) {
                     router.replace('/login');
