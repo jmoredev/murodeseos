@@ -975,3 +975,12 @@ cero porque exigiría `db reset`). Su prueba queda versionada: `supabase/tests/r
 bloques `ok`, transacción con ROLLBACK). Avisos: `removeMemberFromGroup` sigue dando éxito con 0 filas (un admin no puede
 quitar a otro miembro: la RLS lo impide); un admin puede escribir cualquier columna del grupo que administra, como ya
 podía el creador; renombrar/eliminar un grupo inexistente dice «No tienes permiso…».
+
+L59 — 2026-12-09, PAUSA (propietario: «Cuando termines guarda y seguimos mañana»). Estado en `feat/rediseno-07-grupo`, sin
+push: T7a `054b726` y T7f `5752d10` + `32c1526` aprobados; T7b `69aaabf` aprobado; T7c `720bad5` + prueba `b38e7d7`, con
+verificación PASS pero la revisión nativa `review-f04410eda6ec2624` (base `69aaabf`) terminó **escalated** (causalidad
+desconocida de un hallazgo R4-001 cuyo texto no llegó); avisos no bloqueantes: un grupo inexistente o ya borrado dice «No
+tienes permiso…», la prueba RLS no corre en CI, las funciones `private.*` tienen EXECUTE para `authenticated`. La
+migración está aplicada en la base local. Siguiente: decidir qué hacer con esa revisión escalada; T7d (hoja «Opciones» y
+«Salir del grupo»), T7e (hoja «Invita a alguien»); revisar los avisos de T7b (`e2e/wishlist-visibility.spec.ts:129`
+podría apuntar a tu propia fila; `router` en las dependencias de la carga); después push y PR.
