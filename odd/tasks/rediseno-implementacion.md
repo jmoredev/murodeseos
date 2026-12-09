@@ -882,3 +882,11 @@ Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/
 599 pruebas**, dos corridas seguidas en verde (sin fallos intermitentes); `npx tsc --noEmit -p .` 0 y
 `npx eslint . --max-warnings=0` 0. Docs: `docs/DESIGN.md` (apartado de T6c: «Una ficha por persona»). Sin commit: el
 propietario revisa y hace el PR.
+
+L51 — 2026-12-09, verificación independiente de L50 (riesgos 3 y 4): **PASS** en S4, S7, S17 y en el choque de escrituras
+entre personas, lo de una sola persona, el remontado (tour, ficha propia, `?wish=`, `name`, id en lista) y las recargas
+(una por persona). Revisión nativa `review-ada0fa9604983c87` (base `32f4f69`, toda la serie de correcciones) **aprobada**;
+avisos para después: alias viejo repintado tras «Quitar» + fallo con lectura lenta (R3-001), aviso de consola de una
+lectura tardía que falla (R3-002), cola sin tiempo límite si una escritura se cuelga (R4-001), lectura que llega tras un
+fallo no repinta el alias (R4-002), foto sin respaldo si no carga (R4-003), andamiaje de test duplicado (R2-001). Las
+revisiones `review-92657be03d3660b1` y `review-821efffc86149c42` quedaron `escalated` (L47-L49). e2e sin correr en local.
