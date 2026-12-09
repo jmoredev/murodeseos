@@ -852,3 +852,33 @@ espera con `waitFor`; tres corridas de `__tests__/people __tests__/wishlist __te
 
 L49 — 2026-12-10, corrección de T6c (R4-001, CRITICAL causado por el cambio): `aliasPedido` era de la pantalla, no de la persona. La generación de escrituras, lo confirmado y el nombre se reinician al cambiar `targetUserId`, una escritura sólo aplica si es de la ficha abierta y una lectura descartada queda de base por si esa escritura falla. RED→GREEN: 4 casos nuevos en `person-alias.test.tsx` (rojos contra `9843c1a` por «Unable to find…»), 17/17 en verde;
 checks: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour`, `npx tsc --noEmit -p .` y `npx eslint . --max-warnings=0` en verde.
+
+L50 — 2026-12-10, corrección de T6c (R4-001, aviso del validador de la revisión nativa) con la decisión del propietario
+(verbatim): «Una ficha por persona (montarla de nuevo al cambiar)». El aviso, verbatim: «Resetting aliasPedido to 0 on target
+change lets a pending write from the previous target collide with a new write on the new target. Since deEstaFicha is
+captured at write start, the previous target's late success can pass the generation check and call setAlias with the
+previous person's private alias on the new profile.» Escenario: abrir A, guardar su alias (escritura en vuelo), pasar a B
+en la misma pantalla montada, guardar el alias de B y, cuando llega la de A, su alias privado se pinta en B.
+- **El arreglo, en la raíz**: `app/wishlist/[id]/index.tsx` gana una cáscara que sólo lee el `id` de la ruta y pinta
+  `<PersonPage key={id} targetUserId={id} />`; el cuerpo de la ficha pasa a `PersonPage`. Al cambiar de persona React
+  desmonta la anterior y monta una nueva, así que el alias que ves, la fila de escrituras (`aliasEnFila`), el último
+  pedido (`aliasPedido`), lo que la base confirmó (`aliasConfirmado`), los contadores de la hoja y la lectura son **de esa
+  persona** y no pueden tocar a la siguiente. Un `montada` (ref + efecto) impide que una escritura de una ficha ya
+  desmontada aplique nada (ni el alias ni el aviso).
+- **Lo que se retira por no hacer falta**: el bloque de reinicio por cambio de objetivo del efecto de lectura, `aliasObjetivo`
+  y `deEstaFicha`, y sus comentarios. Siguen igual, dentro de una persona, la fila de escrituras (R3-001), REG-001 (el
+  nombre que ves es el último alias que la base confirmó cuando la última escritura termina, sea cual sea su resultado), la
+  lectura del alias sin bloquear la ficha (R3-002) y la regla de que una lectura pedida después de una escritura queda de
+  base por si esa escritura falla. La pantalla no cambia en nada más: datos del tour, ficha propia, errores, testID y textos.
+RED→GREEN en `__tests__/wishlist/person-alias.test.tsx` (describe «R4-001 (revisión nativa)»), rojos contra `b55a097`:
+«con la de A en vuelo y el alias de B pedido, la de A no cambia el nombre de B» (rojo: «Unable to find an element with the
+text: Lista de Begoña» — se pintaba «Lista de Abuela», el alias privado de A, en la ficha de B) y «la hoja de A no sigue
+abierta en la ficha de B, y su fallo no se cuenta ahí» (rojo: `queryByTestId('alias-sheet')` seguía encontrando la hoja de
+A sobre la ficha de B, con su envío en vuelo). Los otros dos casos nuevos —«si A contesta antes de que B escriba, B sigue
+diciendo su alias» y «lo que llega tarde de la ficha anterior no avisa por consola ni toca el nombre» (lectura y escritura
+de A resueltas después del cambio, sin un solo `console.error`)— ya pasaban en `b55a097` y quedan como guardianes de la
+invariante. Los R4-001 de L49 y las 17 pruebas anteriores del fichero siguen verdes sin cambios: 21/21.
+Checks en `feat/rediseno-06c-alias`: `npx vitest run __tests__/people __tests__/wishlist __tests__/tour` **44 ficheros /
+599 pruebas**, dos corridas seguidas en verde (sin fallos intermitentes); `npx tsc --noEmit -p .` 0 y
+`npx eslint . --max-warnings=0` 0. Docs: `docs/DESIGN.md` (apartado de T6c: «Una ficha por persona»). Sin commit: el
+propietario revisa y hace el PR.

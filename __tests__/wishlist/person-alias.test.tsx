@@ -463,6 +463,165 @@ describe('R4-001: el alias es de cada persona, no de la pantalla', () => {
     });
 });
 
+describe('R4-001 (revisión nativa): la escritura de la persona anterior no se pinta en la siguiente', () => {
+    // Escenario del validador: se abre A, se guarda su alias (escritura en vuelo), se navega a B
+    // **en la misma pantalla montada** y se guarda el alias de B. Si la escritura de A llega tarde y
+    // con éxito, no puede pintar el alias privado de A sobre el perfil de B. La ficha se monta de
+    // nuevo al cambiar de persona (decisión del propietario), así que cada una tiene su alias, su
+    // fila de escrituras y su lectura: la de la anterior no llega a la siguiente.
+    const PERFIL_B = { ...PERFIL, id: 'u-3', display_name: 'Begoña' };
+
+    /** Monta la ficha una vez; lo que devuelve cambia de persona **sin** desmontar la pantalla. */
+    async function montar() {
+        const vista = render(<UserWishlistPage />);
+        await screen.findByText('Wishlist pública');
+        return (id: string) => {
+            mockParams = { id };
+            vista.rerender(<UserWishlistPage />);
+        };
+    }
+
+    /** Cada `setUserAlias` se queda en vuelo hasta que la prueba lo suelta, en el orden pedido. */
+    function escriturasPendientes() {
+        const pendientes: { id: string; alias: string; resolver: (valor: boolean) => void }[] = [];
+        vi.mocked(setUserAlias).mockImplementation(
+            (id: string, alias: string) =>
+                new Promise<boolean>((resolve) => {
+                    pendientes.push({ id, alias, resolver: resolve });
+                }),
+        );
+        return pendientes;
+    }
+
+    /** Las escrituras pedidas para una persona, en orden. */
+    const de = (
+        pendientes: { id: string; alias: string; resolver: (valor: boolean) => void }[],
+        id: string,
+    ) => pendientes.filter((pendiente) => pendiente.id === id);
+
+    /** Guarda un alias desde la hoja de la ficha que esté abierta. */
+    function guardar(valor: string) {
+        fireEvent.click(screen.getByLabelText('Editar alias'));
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: valor } });
+        fireEvent.click(screen.getByLabelText('Guardar el alias'));
+    }
+
+    /** Cierra la hoja sin esperar al guardado en vuelo: el ✕ no cancela la escritura. */
+    async function cerrarHoja() {
+        fireEvent.click(within(screen.getByTestId('alias-sheet')).getByLabelText('Cerrar'));
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+    }
+
+    it('con la de A en vuelo y el alias de B pedido, la de A no cambia el nombre de B', async () => {
+        const pendientes = escriturasPendientes();
+        const irA = await montar();
+        guardar('Abuela');
+        await waitFor(() => expect(de(pendientes, 'u-2')).toHaveLength(1));
+        await cerrarHoja();
+
+        perfilMock = PERFIL_B;
+        irA('u-3');
+        expect(await screen.findByText('Lista de Begoña')).toBeInTheDocument();
+
+        guardar('Tía');
+
+        // La de A llega tarde y **con éxito**: es el alias privado de A, así que en B no pinta nada.
+        await act(async () => de(pendientes, 'u-2')[0].resolver(true));
+
+        // B sigue con el nombre de B: ni el alias de A ni el de nadie más.
+        expect(screen.getByText('Lista de Begoña')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+
+        // La de B, con su id, es la que manda en la ficha de B.
+        await waitFor(() => expect(de(pendientes, 'u-3')).toHaveLength(1));
+        await act(async () => de(pendientes, 'u-3')[0].resolver(true));
+
+        expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+    });
+
+    it('si A contesta antes de que B escriba, B sigue diciendo su alias', async () => {
+        const pendientes = escriturasPendientes();
+        const irA = await montar();
+        guardar('Abuela');
+        await waitFor(() => expect(de(pendientes, 'u-2')).toHaveLength(1));
+        await cerrarHoja();
+
+        perfilMock = PERFIL_B;
+        irA('u-3');
+        expect(await screen.findByText('Lista de Begoña')).toBeInTheDocument();
+
+        await act(async () => de(pendientes, 'u-2')[0].resolver(true));
+        expect(screen.getByText('Lista de Begoña')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+
+        guardar('Tía');
+        await waitFor(() => expect(de(pendientes, 'u-3')).toHaveLength(1));
+        await act(async () => de(pendientes, 'u-3')[0].resolver(true));
+
+        expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+    });
+
+    it('la hoja de A no sigue abierta en la ficha de B, y su fallo no se cuenta ahí', async () => {
+        const pendientes = escriturasPendientes();
+        const irA = await montar();
+        guardar('Abuela');
+        await waitFor(() => expect(de(pendientes, 'u-2')).toHaveLength(1));
+
+        // Se cambia de persona con el guardado de A todavía en vuelo y su hoja abierta.
+        perfilMock = PERFIL_B;
+        irA('u-3');
+        expect(await screen.findByText('Lista de Begoña')).toBeInTheDocument();
+        expect(screen.queryByTestId('alias-sheet')).toBeNull();
+
+        guardar('Tía');
+        await waitFor(() => expect(de(pendientes, 'u-3')).toHaveLength(1));
+
+        // El fallo de A es de A: ni su aviso ni su nombre caen en la ficha de B.
+        await act(async () => de(pendientes, 'u-2')[0].resolver(false));
+
+        expect(screen.queryByTestId('alias-sheet-error')).toBeNull();
+        expect(screen.getByText('Lista de Begoña')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+
+        await act(async () => de(pendientes, 'u-3')[0].resolver(true));
+
+        expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Abuela')).toBeNull();
+    });
+
+    it('lo que llega tarde de la ficha anterior no avisa por consola ni toca el nombre', async () => {
+        const pendientes = escriturasPendientes();
+        let leerA: (aliasMios: Record<string, string>) => void = () => {};
+        vi.mocked(getUserAliases)
+            .mockImplementationOnce(() => new Promise<Record<string, string>>((listo) => { leerA = listo; }))
+            .mockResolvedValue({ 'u-3': 'Tía' });
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        try {
+            const irA = await montar();
+            guardar('Abuela');
+            await waitFor(() => expect(de(pendientes, 'u-2')).toHaveLength(1));
+            await cerrarHoja();
+
+            perfilMock = PERFIL_B;
+            irA('u-3');
+            expect(await screen.findByText('Lista de Tía')).toBeInTheDocument();
+
+            // La lectura y la escritura de A llegan cuando A ya no está: ni estado ni avisos.
+            await act(async () => leerA({ 'u-2': 'Abuela' }));
+            await act(async () => de(pendientes, 'u-2')[0].resolver(true));
+
+            expect(screen.getByText('Lista de Tía')).toBeInTheDocument();
+            expect(screen.queryByText('Lista de Abuela')).toBeNull();
+            expect(consola).not.toHaveBeenCalled();
+        } finally {
+            consola.mockRestore();
+        }
+    });
+});
+
 describe('un fallo no se disfraza de guardado', () => {
     it('si `setUserAlias` no puede guardar, la hoja lo dice y sigue abierta', async () => {
         vi.mocked(setUserAlias).mockResolvedValue(false);

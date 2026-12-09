@@ -31,10 +31,27 @@ import { AliasSheet } from '@/components/people/AliasSheet';
 import { ALIAS_EDIT_ACTION, ALIAS_REMOVE_ERROR, ALIAS_SAVE_ERROR } from '@/lib/people/alias';
 import { nearestCelebration } from '@/lib/people/personas';
 
+/**
+ * La ficha de una persona (`/wishlist/[id]`, 07 · S4, S7, S17).
+ *
+ * **Una ficha por persona** (decisión del propietario: «Una ficha por persona (montarla de nuevo al
+ * cambiar)»). Esta cáscara sólo lee el id de la ruta y la monta con él de `key`: al cambiar de
+ * persona, React desmonta la anterior y monta una nueva, así que el alias que ves, la fila de
+ * escrituras, los contadores, el alias que la base confirmó y la lectura de la anterior **se van con
+ * ella**. Nada de la persona que se fue puede pintar en la que llega: la escritura tardía de una no
+ * puede caer sobre el perfil de la otra (R4-001).
+ */
 export default function UserWishlistPage() {
-    const router = useRouter();
     const params = useLocalSearchParams();
     const targetUserId = typeof params.id === 'string' ? params.id : Array.isArray(params.id) ? params.id[0] : '';
+
+    return <PersonPage key={targetUserId} targetUserId={targetUserId} />;
+}
+
+/** La ficha de **una** persona: cada instancia tiene su alias y sus escrituras, y muere al cambiar. */
+function PersonPage({ targetUserId }: { targetUserId: string }) {
+    const router = useRouter();
+    const params = useLocalSearchParams();
     const targetUserName = params.name;
     /** El deseo concreto que trajo la notificación (`?wish=<id>`), para abrir su detalle al llegar. */
     const targetWishId = typeof params.wish === 'string' ? params.wish : undefined;
@@ -72,8 +89,11 @@ export default function UserWishlistPage() {
      * borra lo que la base sí guardó (REG-001).
      */
     const aliasConfirmado = useRef<string | null>(null);
-    /** De quién son las escrituras de ahora: el alias es de cada persona (R4-001). */
-    const aliasObjetivo = useRef(targetUserId);
+    /**
+     * La ficha sigue montada. Lo que llega tarde de una ficha que ya no está (una escritura o una
+     * lectura de la persona anterior) no pinta nada: su estado se fue con ella (R4-001).
+     */
+    const montada = useRef(true);
     const { showToast, ToastComponent } = useToast();
     const isDesktop = useIsDesktop();
     const isOwner = !!user?.id && user.id === targetUserId;
@@ -222,6 +242,15 @@ export default function UserWishlistPage() {
         loadWishlist();
     }, [targetUserId, mostrarDemo]);
 
+    /** La ficha sigue montada (ver `montada`): desmontada, lo que llegue tarde no pinta nada. */
+    useEffect(() => {
+        montada.current = true;
+
+        return () => {
+            montada.current = false;
+        };
+    }, []);
+
     /**
      * Tu alias de esa persona (`user_aliases`, S17) llega **cuando llega** (R3-002): va en paralelo
      * al perfil y a los deseos, y se aplica al recibirlo; la ficha no espera por él. En tu propia
@@ -229,14 +258,6 @@ export default function UserWishlistPage() {
      * `user_aliases`). Si la lectura falla, se queda el nombre público.
      */
     useEffect(() => {
-        // El alias es de cada persona (R4-001): al cambiar de ficha se olvidan el que se veía, lo confirmado y la fila.
-        if (aliasObjetivo.current !== targetUserId) {
-            aliasObjetivo.current = targetUserId;
-            aliasPedido.current = 0;
-            aliasConfirmado.current = null;
-            setAlias(null);
-        }
-
         if (!targetUserId || mostrarDemo) return undefined;
 
         // Sin saber quién eres no hay alias que leer; y en tu ficha no hay nada que enseñar.
@@ -252,7 +273,7 @@ export default function UserWishlistPage() {
             const aliasMios = await getUserAliases();
             if (cancelado) return;
             const leido = (aliasMios?.[targetUserId] ?? '').trim() || null;
-            // Con una escritura pedida manda ella; lo leído queda de base por si falla (R4-001).
+            // Con una escritura pedida manda ella; lo leído queda de base por si falla (REG-001).
             if (aliasPedido.current > 0) {
                 aliasConfirmado.current ||= leido;
                 return;
@@ -400,16 +421,17 @@ export default function UserWishlistPage() {
         /**
          * La última escritura manda, sí, pero **mande el resultado que mande**: si la que se guardó
          * fue una anterior, su alias es el que la base tiene y el que hay que enseñar. Nunca vuelve
-         * el nombre público por un fallo posterior (REG-001) ni esta ficha (R4-001).
+         * el nombre público por un fallo posterior (REG-001). Y si esta ficha ya no está —la persona
+         * cambió y se montó otra—, aquí no se pinta nada (R4-001).
          */
-        const deEstaFicha = targetUserId === aliasObjetivo.current;
         const aplicarLoConfirmado = () => {
-            if (deEstaFicha && pedido === aliasPedido.current) setAlias(aliasConfirmado.current);
+            if (!montada.current) return;
+            if (pedido === aliasPedido.current) setAlias(aliasConfirmado.current);
         };
 
         return escritura.then(
             (guardado) => {
-                if (guardado && deEstaFicha) aliasConfirmado.current = limpio;
+                if (guardado && montada.current) aliasConfirmado.current = limpio;
                 aplicarLoConfirmado();
                 return guardado;
             },
