@@ -96,6 +96,24 @@ describe('GroupCard', () => {
         })
     })
 
+    it('T6a: ya no ofrece editar el alias de una persona ni el del grupo (S17)', () => {
+        render(
+            <GroupCard
+                group={mockGroup}
+                isAdmin={true}
+                onShare={vi.fn()}
+                onRename={vi.fn()}
+                onDelete={vi.fn()}
+            />
+        )
+
+        // El alias de persona se edita desde su ficha (T6c) y el de grupo ya no existe: en la
+        // tarjeta no queda ningún lápiz ni ningún campo en línea.
+        expect(screen.queryByLabelText('Editar alias del grupo')).toBeNull()
+        expect(screen.queryByLabelText(`Editar alias de ${mockGroup.members[0].name}`)).toBeNull()
+        expect(screen.queryByRole('textbox')).toBeNull();
+    })
+
     it('NO muestra opciones de admin cuando isAdmin es false', () => {
         render(
             <GroupCard

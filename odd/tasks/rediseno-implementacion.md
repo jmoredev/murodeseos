@@ -158,8 +158,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44 · PR #108
 - [ ] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
   una vez (sin ti), sus deseos visibles, sus grupos como enlaces y la próxima fecha; «Grupos» sin alias de grupo;
-  búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · — · rama
-  `feat/rediseno-06-personas` · commit —
+  búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · worker · rama
+  `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b`
 - [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · — · rama
   `feat/rediseno-06b-unirse` (desde T6a) · commit —
 - [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
@@ -514,3 +514,155 @@ hoy la pestaña sólo pinta grupos con `GroupCard` y el alias de grupo vive en `
 del propietario: «Personas, y recuerda la última vista (Recomendado)»; «No, solo las demás personas»; «Hoja, con los
 textos del artboard (Recomendado)»; «Desde su ficha, «Editar alias» (Recomendado)». → S17; T6 partido en T6a/T6b/T6c,
 tres PRs apilados como en T5.
+
+L35 — 2026-12-03, T6a (worker). La pestaña que sirve `?tab=groups` deja de ser una rejilla y pasa a ser **una pestaña, dos
+vistas** con el selector «Personas | Grupos» (07 · P1–P3, P8, P9, D1 · S4, S7, S17). Piezas nuevas: `lib/people/last-view.ts`
+(la última vista en el dispositivo: `murodeseos.personas.lastView` en `localStorage`, leída con `useSyncExternalStore` antes
+del primer pintado, sin nada guardado → «Personas», valor desconocido → «Personas», almacenamiento que lanza → «Personas» y
+escribir se ignora), `lib/people/personas.ts` (modelo sin render: `buildPeople` junta las pertenencias —una fila por persona,
+sin ti, de la A a la Z por el nombre visible—, `searchPeople`/`searchGroups` pliegan tildes, `nearestCelebration` +
+`celebrationLine` + `isUpcoming` dicen la fecha, `peopleCountLine` y `groupMetaLine`), `lib/people/load.ts` (una sola carga
+para las dos vistas: `group_members` con `select('group_id, role')` —**sin `group_alias`**—, `groups(id, name, icon)`, los
+deseos con `select('user_id')` contados en el cliente (la RLS decide, es «lo que puedes ver», S17) y los perfiles aparte con
+`birth_date`/`name_day`; sin RPC ni migración) y las piezas de pintado `components/people/` (`pieces.tsx`, `PersonRow.tsx`,
+`GroupRow.tsx`, `PersonasSkeleton.tsx`). `components/GroupsTab.tsx` se reescribe sobre ellas: móvil con selector y una vista a
+la vez (cada una con su buscador, su línea de resultados y la línea del salto con la misma palabra), escritorio como D1
+(«Tus personas» + «Tus grupos» + «Crear o unirme», sin selector). `components/GroupCard.tsx` pierde los lápices de alias y los
+campos en línea —el alias de grupo ya no existe y el de persona se edita desde su ficha (T6c)— y se conserva para el grupo de
+ejemplo del tour; la pestaña del dock pasa a «Personas» (`components/ResponsiveLayout.tsx`) manteniendo `?tab=groups` y
+`tab-grupos`.
+Decisiones: (a) **la fila de grupo es un `button`**, no un `link`, porque lleva dentro sus propios controles (compartir y el
+menú de siempre: «Cambiar nombre» sobre el nombre público y «Eliminar grupo»), y un enlace no puede contener botones — el
+alias de persona que editaba el lápiz desaparece de aquí y vuelve en T6c; (b) **la fecha «cercana» son 15 días**, la
+antelación por defecto de los avisos (`group_reminder_settings.lead_days`), para que la lista no diga «la próxima» antes que
+el aviso; con la fecha lejos se lee el día del calendario, sin contar 232 días; (c) **cero deseos dice «Sin deseos todavía»**
+(el artboard no trae el caso), y tener grupos en los que estás tú solo no pide crear otro: «Todavía no hay nadie más»; (d) en D1 **el campo de código no se inventa**: «Unirme con el código» lleva a `/groups/join`,
+la ruta de hoy, y la hoja con los textos del artboard es T6b — la opción menor de las dos que dejaba la tarea; (e) las acciones «Crear un grupo» / «Unirme con un código» **sólo viven en la vista Grupos** (07 · P1), como en el
+artboard móvil, y en el vacío P8; (f) los grupos
+de cada persona son enlaces **fuera** del enlace de la persona, en su propia fila, con 44 px de alto medidos (el artboard pide
+48 de zona táctil: 40 pintados + aire); (g) el menú de la fila sube toda la fila a `zIndex` mientras está abierto: sin eso la
+fila de abajo (otro botón hermano) se comía el toque de «Cambiar nombre» en móvil a 360 px, medido.
+RED→GREEN: `__tests__/people/personas.test.ts` (19) y `__tests__/people/load.test.ts` (6) en rojo por módulo ausente →
+verde; `__tests__/people/GroupsTab.test.tsx` (29) escrito antes de la pantalla nueva y observado en rojo contra la vieja
+(selector, recuerdo entre montajes, enlaces no anidados, P8/P9, D1, esqueleto, objetivos del tour, datos de ejemplo) → verde;
+`__tests__/GroupsTab.test.tsx` reescrito sobre la carga real (19) y `__tests__/GroupCard.test.tsx` +1. Checks en la rama:
+`npx tsc --noEmit -p .` 0, `npx eslint . --max-warnings=0` 0, `npx vitest run` 122 ficheros / 1 346 pruebas + 1 todo (el
+único fichero en rojo es el guardián de `contrast-floor`, ver abajo). E2E locales en :8082 con config temporal bajo
+`test-results/` (no versionada): los ocho specs pedidos (`groups-navigation`, `create-group`, `join-group`, `mobile-layout`,
+`desktop-layout` con el caso nuevo de las dos columnas de D1 y la medición del nombre y la meta del grupo en la banda de
+769–1009 y a 768, `tour`, `mobile-screens` y `audit-ui`) en `chromium` + `Mobile Chrome`: **62 verdes, 12 saltados** (las
+capturas sólo móviles en chromium) y 3 roces de arranque en paralelo —`mobile-layout` «form controls render at least 16px»
+agotó los 30 s dos veces al navegar a `/reset-password`/`/signup` (el mismo roce de L23/L24) y `join-group` «ya es miembro»
+una vez—; los tres pasan al repetirlos con `--workers=1`. `audit-ui` cierra con 0 objetivos táctiles. Aparte, un fallo
+**esperado y ajeno**:
+`__tests__/contrast-floor.test.ts` cuenta 75 usos de `text-on-surface/NN` y su guardián de no-vacuidad exige > 80 porque el
+`GroupsTab` viejo tenía 9 y el nuevo 4 (el resto pasó a tokens sin opacidad); los offenders siguen en 0 y el propietario
+aprobó bajar el umbral a 70 en una línea de ese test, que el padre aplica (fuera de las superficies de este tramo). Siguiente:
+T6b (hoja de unirse con los textos del artboard).
+
+L36 — 2026-12-03, T6a, arreglo de los hallazgos del verificador independiente (FAIL sobre `5c15960` + `daae121`,
+base `58ae6b2`; c3f7962). Siete hallazgos, todos del cambio, ninguno de la base:
+(1) BLOCKER S7/S17 · ítem 3 — **el menú de una fila de grupo se pintaba por debajo del bloque de acciones**. Causa: en React
+Native Web cada `View` es un contexto de apilado propio (`position: relative` + `z-index: 0`), así que el `zIndex` de la fila
+(que ya se subía) quedaba encerrado dentro de la lista y el bloque de acciones —otro hermano posterior en el DOM— la pisaba;
+en la última fila, «Cambiar nombre» aterrizaba en «Crear un grupo» (URL → `/groups/create`) y «Eliminar grupo» en «Unirme con
+un código». Arreglo: `GroupRow` avisa con `onMenuOpenChange` y `GroupsTab` sube **la capa de la lista** mientras hay un menú
+abierto (el contenedor de las filas en móvil, la tarjeta «Tus grupos» en escritorio). RED e2e observado antes del arreglo a
+390×844: `locator.click` de «Cambiar nombre» bloqueado por «`mt-3.5 gap-2.5` / `bg-primary` intercepts pointer events».
+(2) BLOCKER S17 — **quien no administraba veía el menú**. Se restauran los permisos de la base: «Compartir grupo» para todo
+el mundo y «Opciones de grupo» («Cambiar nombre», «Eliminar grupo») sólo con `group.isAdmin`, como el `isAdmin ?` de
+`GroupCard.tsx` en `58ae6b2`.
+(3) S4 — la búsqueda sin resultados decía «0 personas para «zzz»»; ahora `resultsSummary()` usa `noResultsLine()` con las
+palabras del artboard («Ningún resultado para «bici» en personas» / «… en grupos») en las dos vistas y en escritorio.
+(4) S4 — P8 pintaba las acciones dos veces con cero grupos (móvil `EmptyPeople` + bloque de acciones; escritorio
+`EmptyPeople` + «Crear o unirme»). Ahora se pintan una sola vez, en el sitio del artboard: en móvil dentro del vacío (que
+recibe el bloque con los objetivos `grupos-crear` / `grupos-unirse`, registrados una sola vez) y en escritorio sólo en la
+tarjeta «Crear o unirme» (`actions={null}` en el vacío). (5) Se restaura el `it.todo` de `sessionStorage` de
+`58ae6b2:__tests__/GroupsTab.test.tsx`, literal. (6) Las sondas del verificador entran como
+`__tests__/people/t6a-verifier-probes.test.tsx`, verbatim (los imports ya existían). (7) `setGroupAlias` (`lib/group-utils.ts`)
+se borra: no le queda ningún llamador; la columna `group_members.group_alias` sigue en la base, sin migración.
+RED→GREEN: 6 pruebas de unidad en rojo contra el código del commit (`__tests__/people/GroupsTab.test.tsx`: las dos líneas de
+«Ningún resultado», las dos de P8 una sola vez —390 y 1280 px— y el menú del grupo no administrado) → verde; e2e de la última
+fila en `groups-navigation.spec.ts` en rojo (toque interceptado por «Crear un grupo») → verde; `mobile-layout.spec.ts` mide
+ahora la primera **y la última** fila del menú en el paso del renombrado. PRESERVE: «compartir sigue estando para quien no
+administra» y las pruebas de administración de `__tests__/GroupsTab.test.tsx` en verde. Checks: `npx tsc --noEmit -p .` 0;
+`npx eslint . --max-warnings=0` 0; `npx vitest run` **124 ficheros / 1 361 pruebas + 1 todo** (todo verde, el guardián de
+`contrast-floor` incluido tras el umbral aprobado en L35); e2e locales en :8082 con config temporal bajo `test-results/` (no
+versionada), `groups-navigation` + `mobile-layout` + `desktop-layout` + `tour` en `chromium` + `Mobile Chrome` con
+`--workers=1`: **42 verdes, 1 saltado**. Docs: `docs/DESIGN.md` (permisos, capa del menú, línea sin resultados, P8) y
+`docs/DEVELOPMENT.md` (permisos, `resultsSummary`, capas, sondas del verificador y las mediciones e2e nuevas). Siguiente: T6b.
+
+L37 — 2026-12-03, revisión nativa de T6a: el tramo entero (`58ae6b2..d3aa093`, ~5 000 líneas en 32 ficheros) se
+rechaza con `lens_context_budget_exceeded` (sin autoridad creada). Propietario: «Partir T6a en 3 commits y revisar los de
+código». Historia local reescrita (sin push; copia en `backup/t6a-d3aa093`) en cuatro commits con el mismo árbol:
+`611cca7` carga y modelo (`lib/people` + sus tests), `a475ef4` filas y piezas (`components/people` + sondas del
+verificador), `1383eab` la pestaña (`GroupsTab`, `GroupCard`, `ResponsiveLayout`, `lib/group-utils` + tests de UI),
+`8aceb5b` e2e y docs. Los hashes `5c15960`/`daae121` (L35) y `c3f7962`/`d3aa093` (L36) ya no existen en la rama: su
+contenido está repartido en esos cuatro.
+
+L38 — 2026-12-03, revisiones nativas de T6a por commits (riesgo 3), las tres **aprobadas** y quemadas:
+1/3 `611cca7` carga y modelo — `review-ba6746e1426a04ae`: dos envíos rechazados por el relé (un revisor devolvió un campo
+`findings` desconocido; otro agotó 32 768 tokens de razonamiento con el JSON cortado), sin gastar el hueco; después
+**corrección** R3-001 (CRITICAL, determinista: si `localStorage` no deja guardar, el selector no cambiaba de vista) →
+`4e9fdc7` (la vista sin guardar se queda en memoria; `__tests__/people/last-view.test.tsx`, RED 2 → GREEN; 58 líneas de
+las 60 planeadas), validador conforme. Aviso: R3-002 (`lib/people/load.ts:85-89`, un fallo de `getUserAliases` tumba la
+carga entera). Los commits 2/4–4/4 se reubicaron sobre `4e9fdc7` (`6c646ae`, `08dc201`, `e705d3c`; mismo árbol que antes
+más la corrección).
+2/3 `6c646ae` filas y piezas — `review-9dc3ff44182f5497`, ocho avisos: R2-001 comentario 48 px vs `min-h-[44px]` en
+`PersonRow.tsx:111-114`; R2-002 etiquetas de grupo duplicadas en la rama de escritorio de `PersonRow.tsx:214-244`; R2-003
+`crossViewLine`/`crossViewAction` usan `view` con sentidos opuestos (`pieces.tsx:53-68`); R2-004 pista de búsqueda
+duplicada (`pieces.tsx:406-409`); R3-001 el vacío «grupos sin nadie más» llama a `onInvite` pero dice «Unirme con un
+código» (`pieces.tsx:343-350`); R3-002 fila no interactiva sigue siendo botón (`GroupRow.tsx:64-71`); R3-003 el menú no se
+cierra al tocar fuera ni al desmontarse (`GroupRow.tsx:126-137`); R3-004 la sonda no comprueba que no haya otros enlaces
+dentro de la persona.
+3/3 `08dc201` la pestaña — `review-5ff007e88f16fb64`, tres avisos: R3-001 en escritorio un fallo de carga pinta los
+vacíos en vez del error (`GroupsTab.tsx:524`); R3-002 el salto entre vistas conserva la búsqueda de destino aunque anuncia
+la de origen (`GroupsTab.tsx:158-164`); R3-003 en escritorio el salto filtra la columna de grupos sin buscador para
+limpiarlo (`GroupsTab.tsx:578`).
+Tras reubicar, `__tests__/GroupsTab.test.tsx` falló 10/19 en la rama: sin `localStorage` en el entorno de pruebas, la
+corrección R3-001 deja la vista elegida en memoria del módulo y pasaba de una prueba a la siguiente (la primera cambia a
+«Grupos»; la siguiente arranca ahí). Es el comportamiento pedido en la app; el arreglo es de aislamiento: `beforeEach`
+vuelve a «Personas» con `setLastView('people')`. Checks: tsc 0; eslint 0; vitest 125 ficheros / 1 364 + 1 todo.
+
+L39 — 2026-12-03, propietario: «Arreglar los 6 de comportamiento y abrir el PR». Se arreglan los seis avisos de
+comportamiento de las tres revisiones nativas de T6a (L38), test-first, un RED por aviso observado antes del arreglo
+(10 pruebas en rojo). **R3-001 (3/3, `GroupsTab.tsx:524`)** — en escritorio un fallo de carga se leía como una cuenta
+vacía: la rama de escritorio salía antes del bloque del aviso. Ahora el aviso (`personas-error`, «No se han podido cargar
+tus grupos. Vuelve a entrar en la pestaña.») se pinta en las dos formas desde un solo sitio (`avisoDeError`). RED: en
+`__tests__/people/GroupsTab.test.tsx` el caso de escritorio a 1 280 px no encontraba `personas-error` → GREEN.
+**R3-002 (3/3, `GroupsTab.tsx:158-164`)** — el salto entre vistas respetaba la búsqueda que ya tenía la vista de destino,
+así que anunciaba una palabra y aterrizaba en otra; ahora `saltarAOtraVista` escribe **la palabra de la vista abierta**
+(la que anuncia la línea) y sustituye la de destino. RED: «Personas» con «mar» + «Grupos» con «amig» → el salto dejaba
+`personas-search` en «amig» y pintaba el grupo de «amig» → GREEN («mar» y «Familia Martín»).
+**R3-003 (3/3, `GroupsTab.tsx:578`)** — en escritorio el salto filtraba la columna de grupos sin buscador que lo enseñara
+ni lo limpiara. Se elige la opción menor y coherente con D1: **no se ofrece el salto** —las dos columnas están a la
+vista— y la columna de grupos pinta **todos** los grupos (`listaDeGrupos(true, groups)`), y el vacío de «sin resultados»
+de escritorio no lleva su botón de salto (`avisoSinResultados(..., false)`). RED: a 1 280 px aparecía
+`personas-cross-view` y el vacío ofrecía «Buscar «fam» en tus grupos» → GREEN (ni salto ni botón; los dos grupos
+siguen en la columna).
+**R3-003 (2/3, `GroupRow.tsx:126-137`)** — el menú de una fila sólo se cerraba con su disparador o eligiendo una acción,
+y la capa que sube la lista (L36) se quedaba arriba. `GroupRow` cierra ahora con un toque fuera y con Escape en web
+(oyentes de `mousedown`/`touchstart`/`keydown` en el documento, ignorando lo que cae dentro de la fila) y avisa de
+`onMenuOpenChange(false)` al desmontarse con el menú abierto. RED: `__tests__/people/GroupRow.test.tsx` nuevo, 3 de 5 en
+rojo (toque fuera, Escape, desmontaje) → GREEN 5/5; la regresión e2e de «Cambiar nombre» en la última fila
+(`groups-navigation.spec.ts`, 390 y 1 280 px) sigue en verde, y una prueba fija que tocar dentro del menú **no** lo cierra.
+**R3-001 (2/3, `pieces.tsx:343-350`)** — el vacío «tienes grupos pero nadie más» decía «Unirme con un código» con una
+acción de invitar. El 07 no dibuja ese estado, así que el verbo sale del artboard 04 (pantalla 1, «Invitar a alguien», y
+su nota 4: «desde aquí ya sabe el grupo: no pregunta nada y abre directamente el enlace y el código»): el botón dice
+**«Invitar a alguien»** (etiqueta accesible y texto visible, icono `user-plus`). Con un solo grupo abre su hoja de código
+en el sitio; con varios cambia a la vista «Grupos», donde cada fila lleva su «Compartir grupo» con el suyo; en escritorio
+no se pinta, porque la columna «Tus grupos» ya está a la vista con esos botones (D1), igual que P8 con `actions={null}`.
+RED: los dos casos nuevos (un grupo → hoja «Invita a tus amigos» con el código; varios → vista «Grupos») y el de
+escritorio (sin botón, con «Compartir grupo» en la fila) en rojo → GREEN; el caso viejo que fijaba «Unirme con un código»
+→ `/groups/join` se reescribe (S7).
+**R3-002 (1/3, `load.ts:85-89`)** — la lectura de alias iba dentro del `Promise.all` sin guarda: su rechazo tumbaba la
+carga entera aunque los alias son lo más secundario de todo. Ahora `readAliasesSafe()` degrada a `{}` (con su
+`console.error`) y la lista se pinta con los nombres reales. RED: en `__tests__/people/load.test.ts` el caso nuevo
+(`getUserAliases` rechaza) propagaba el error → GREEN (grupo, persona, deseos y `name: 'Javier'` sin alias).
+Docs: `docs/DESIGN.md` (salto que aterriza en lo anunciado, D1 sin salto y con la columna de grupos sin filtrar, aviso
+de carga en las dos formas, el vacío «sin nadie más» invita, menú que se cierra solo) y `docs/DEVELOPMENT.md` (las mismas
+reglas más `readAliasesSafe`, `invitarDesdeElVacio` y las pruebas nuevas). Checks: `npx tsc --noEmit -p .` 0;
+`npx eslint . --max-warnings=0` 0; `npx vitest run` **126 ficheros / 1 377 pruebas + 1 todo** (+1 fichero, +11 pruebas);
+e2e locales en :8082 con config temporal bajo `test-results/` (no versionada), `groups-navigation` + `desktop-layout` +
+`mobile-layout` + `tour` en `chromium` + `Mobile Chrome` con `--workers=1`: **44 verdes, 1 saltado** (la captura que sólo
+corre en móvil). Commit afb72e4.

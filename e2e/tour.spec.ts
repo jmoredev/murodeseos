@@ -157,7 +157,7 @@ async function cerrarNovedades(page: Page): Promise<void> {
  * recorrido vuelve de una sub-ruta, y sus elementos siguen contando para un localizador por
  * `aria-label`.
  */
-async function abrirPestana(page: Page, nombre: 'Mis deseos' | 'Mis grupos'): Promise<void> {
+async function abrirPestana(page: Page, nombre: 'Mis deseos' | 'Personas'): Promise<void> {
     await page.getByLabel(nombre, { exact: true }).filter({ visible: true }).click();
 }
 
@@ -337,10 +337,13 @@ test.describe('Tour de primer inicio', () => {
                 page.getByText('Tu lista está vacía').filter({ visible: true }),
             ).toBeVisible({ timeout: 20000 });
 
-            await abrirPestana(page, 'Mis grupos');
+            await abrirPestana(page, 'Personas');
             await expect(page.getByTestId('tour-demo-groups')).toHaveCount(0);
+
+            // T6a: con la cuenta vacía la pestaña enseña el vacío de «Personas» (07 · P8), que es
+            // el que dice, con sus palabras, que todavía no hay grupos.
             await expect(
-                page.getByText('No tienes grupos aún').filter({ visible: true }),
+                page.getByText('Aquí verás a las personas de tus grupos').filter({ visible: true }),
             ).toBeVisible({ timeout: 20000 });
             await expect(page.getByText('Bienvenida')).toHaveCount(0);
 

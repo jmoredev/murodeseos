@@ -92,8 +92,14 @@ test.describe('capturas móviles (con sesión)', () => {
 
     test('02 · pestaña de grupos', async ({ page }, testInfo) => {
         await page.goto('/?tab=groups');
-        await expect(page.getByText(/Mis grupos/i).first()).toBeVisible({ timeout: 20000 });
-        await captura(page, testInfo, '02-grupos');
+        // T6a: la pestaña se llama «Personas» y abre en esa vista (07 · P1); los grupos están a un
+        // toque, en su propia vista, y la captura los enseña.
+        await expect(page.getByTestId('personas-panel-people')).toBeVisible({ timeout: 20000 });
+        await captura(page, testInfo, '02-personas');
+
+        await page.getByRole('tab', { name: 'Grupos' }).click();
+        await expect(page.getByTestId('personas-panel-groups')).toBeVisible({ timeout: 20000 });
+        await captura(page, testInfo, '02b-grupos');
     });
 
     test('03 · pestaña de perfil', async ({ page }, testInfo) => {

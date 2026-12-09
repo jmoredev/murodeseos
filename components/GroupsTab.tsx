@@ -1,199 +1,206 @@
-import React, { useEffect, useState } from 'react'
-import { View, Text, Pressable, TextInput, ActivityIndicator, Platform } from 'react-native'
-import { Link, useRouter } from "expo-router"
-import { supabase } from '@/lib/supabase'
-import { useIsDesktop } from '@/lib/use-is-desktop'
-import { GroupCard, Group } from '@/components/GroupCard'
-import { updateGroupName, deleteGroup, setGroupAlias } from '@/lib/group-utils'
-import { getUserAliases, setUserAlias } from '@/lib/aliases'
-import { getSiteBaseUrl } from '@/lib/site-url'
-import { useToast } from '@/components/Toast'
-import { PrimaryButton } from '@/components/ui/PrimaryButton'
-import { AppIcon } from '@/components/ui/AppIcon'
-import { useTourTarget } from '@/components/tour/TourTargetProvider'
+import React, { useEffect, useMemo, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, View, type ViewStyle } from 'react-native';
+import { Link, useRouter } from 'expo-router';
+import { useIsDesktop } from '@/lib/use-is-desktop';
+import { updateGroupName, deleteGroup } from '@/lib/group-utils';
+import { getSiteBaseUrl } from '@/lib/site-url';
+import { useToast } from '@/components/Toast';
+import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { AppIcon } from '@/components/ui/AppIcon';
+import { useTourTarget } from '@/components/tour/TourTargetProvider';
+import { GroupCard, type Group } from '@/components/GroupCard';
+import { GroupRow } from '@/components/people/GroupRow';
+import { PersonRow } from '@/components/people/PersonRow';
+import { PersonasSkeleton } from '@/components/people/PersonasSkeleton';
+import {
+    CrossViewJump,
+    EmptyAlone,
+    EmptyPeople,
+    NoResults,
+    PersonasSearch,
+    PersonasSegmented,
+    RememberNote,
+    resultsSummary,
+} from '@/components/people/pieces';
+import { peopleCountLine, nearestCelebration, searchGroups, searchPeople } from '@/lib/people/personas';
+import { loadPersonas, type GroupRow as GroupRowData, type PersonasData } from '@/lib/people/load';
+import { setLastView, useLastView } from '@/lib/people/last-view';
+
+/**
+ * La pestaña «Personas» (07 · T6a · S4, S7, S17): una sola pestaña con **dos vistas** y un
+ * selector «Personas | Grupos».
+ *
+ * Lo que el tramo promete, y dónde se cumple:
+ *
+ * - **Abre en «Personas» y recuerda la última vista** en el dispositivo (`lib/people/last-view.ts`):
+ *   si dejaste «Grupos», al volver sigues en «Grupos». La apertura se decide antes del primer
+ *   pintado (la instantánea lee el dispositivo), así que la vista no parpadea.
+ * - **«Personas» lista a cada persona una vez, sin ti**, con los deseos que puedes ver, sus grupos
+ *   como enlaces **fuera** del enlace de la persona y la fecha que se acerca
+ *   (`components/people/PersonRow.tsx`, modelo en `lib/people/personas.ts`).
+ * - **«Grupos» llama a cada grupo por su nombre público**: el alias de grupo ya no se lee ni se
+ *   edita en ninguna parte (S17).
+ * - **Cada vista tiene su buscador** y la búsqueda no se borra sola: sin resultados se ofrece
+ *   limpiarla y saltar a la otra vista con la misma palabra (07 · P2, P9). El salto **aterriza en la
+ *   palabra que anuncia** (la de la vista abierta) y en escritorio no se ofrece: allí las dos
+ *   columnas están a la vista y la de grupos no tiene buscador con el que ver o limpiar un filtro.
+ * - **Escritorio en dos columnas** «Tus personas» / «Tus grupos», sin selector (D1), con el mismo
+ *   aviso de carga que el móvil cuando la carga falla.
+ *
+ * Lo que **no** entra aquí: la hoja de «Unirme con un código» con los textos del artboard (T6b) y el
+ * alias de persona desde su ficha (T6c). «Unirme con un código» sigue llevando a la ruta de siempre,
+ * `/groups/join`, que es la que existe hoy y la que abren los enlaces de invitación.
+ */
+
+export interface GroupsTabProps {
+    userId: string;
+    /**
+     * Grupos de demostración del tour (S4, D1; S17: «los datos de ejemplo del tour se siguen
+     * pintando»). Con esto puesto la pestaña pinta la tarjeta del grupo de ejemplo y **no**
+     * consulta ni escribe: ni Supabase, ni renombrar, ni eliminar, ni apodos. Se conserva la tarjeta
+     * de siempre porque lo que el recorrido enseña es justamente eso: un grupo con sus personas.
+     */
+    demoData?: { groups: readonly Group[] };
+}
 
 /**
  * «Compartir» de un grupo de demostración: no hace nada, a propósito.
  *
  * La tarjeta exige el manejador para pintarse, pero el código de invitación de un grupo que no
- * existe en la base de datos no sirve para nada, así que el botón está y no reparte nada. Una
- * función de verdad y no `undefined` porque el tipo de la tarjeta lo pide, y porque si algún día se
- * pudiera pulsar, el peor caso es que no pase nada.
+ * existe en la base de datos no sirve para nada, así que el botón está y no reparte nada.
  */
 function ignorarPulso() {}
 
-export interface GroupsTabProps {
-    userId: string;
-    /**
-     * Grupos de demostración del tour (S4, D1). Con esto puesto la lista pinta estos grupos y **no**
-     * consulta ni escribe: ni Supabase, ni renombrar, ni eliminar, ni apodos. Lo decide la lista, no
-     * el tour: quien la usa sólo pasa los datos.
-     */
-    demoData?: { groups: readonly Group[] };
-}
-
 export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const demoGroups = demoData?.groups;
-    // Objetivos del tour (S3, S7): la lista y el enlace de unirse con código. Como en la lista de
-    // deseos, se registran siempre y son inertes cuando no hay tour montado.
+    // Objetivos del tour (S3, S7): la lista y los dos botones de la vista «Grupos». Se registran
+    // siempre y son inertes cuando no hay tour montado.
     const objetivoLista = useTourTarget('grupos-lista');
     const objetivoUnirse = useTourTarget('grupos-unirse');
     const objetivoCrear = useTourTarget('grupos-crear');
     const router = useRouter();
-    // Umbral único `> 768`: vive en `lib/use-is-desktop.ts` y decide también el
-    // número de columnas de la rejilla de grupos más abajo (2 columnas en
-    // escritorio: con 3 quedaba ~240px de tarjeta, menos que un teléfono, y el
-    // chrome fijo de la tarjeta colapsaba el nombre a 0px — ver
-    // odd/tasks/group-name-visible.md).
     const isDesktop = useIsDesktop();
-    const [groups, setGroups] = useState<Group[]>([])
-    // Para qué usuario están cargados los datos. El estado de carga se deriva de ahí, así que
-    // al cambiar de usuario vuelve a encenderse solo, sin fijarlo desde el efecto.
-    const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null)
-    // Con datos de demostración no hay consulta a la que esperar: la lista ya está completa.
-    const loading = !demoGroups && loadedForUserId !== userId
+    const { showToast, ToastComponent } = useToast();
+
+    const [data, setData] = useState<PersonasData>({ groups: [], people: [], profiles: {} });
+    // Para qué usuario están cargados los datos: así la carga se vuelve a encender sola al cambiar
+    // de cuenta, sin fijar el estado desde el efecto.
+    const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null);
+    const loading = !demoGroups && loadedForUserId !== userId;
+
+    const [loadError, setLoadError] = useState<string | null>(null);
     const [shareModalOpen, setShareModalOpen] = useState(false);
     const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
     const [renameModalOpen, setRenameModalOpen] = useState(false);
-    const [groupToRename, setGroupToRename] = useState<{ id: string, name: string } | null>(null);
+    const [groupToRename, setGroupToRename] = useState<{ id: string; name: string } | null>(null);
     const [newName, setNewName] = useState('');
     const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-    const [groupToDelete, setGroupToDelete] = useState<{ id: string, name: string } | null>(null);
-    const [userRoles, setUserRoles] = useState<Map<string, string>>(new Map());
-    const { showToast, ToastComponent } = useToast();
+    const [groupToDelete, setGroupToDelete] = useState<{ id: string; name: string } | null>(null);
 
-    // Almacenamos aliases localmente para refresco rápido
-    const [aliases, setAliases] = useState<Record<string, string>>({});
+    /**
+     * ¿Hay un menú de grupo abierto? Mientras lo haya, la **capa** de la lista sube por encima del
+     * bloque de acciones que viene después en el DOM (07 · P2: el menú se abre encima de todo).
+     *
+     * Subir sólo la fila no basta: en React Native Web cada `View` es su propio contexto de
+     * apilado (`position: relative` + `z-index: 0`), así que el `zIndex` de la fila queda encerrado
+     * dentro de la lista y el bloque de acciones —otro hermano posterior, con su propio contexto—
+     * la pisa. Medido a 390, 360 y 768 px: el toque en «Cambiar nombre» de la última fila
+     * aterrizaba en «Crear un grupo» y la app se iba a `/groups/create`.
+     */
+    const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+    const menuLayerStyle: ViewStyle = { position: 'relative', zIndex: groupMenuOpen ? 60 : 0 };
 
-    const fetchUserGroups = async (userId: string) => {
-        try {
-            const { data: myMemberships, error: membershipError } = await supabase
-                .from('group_members')
-                .select('group_id, role, group_alias')
-                .eq('user_id', userId)
+    // La vista recordada en el dispositivo; con datos del tour se enseña «Grupos», que es el grupo
+    // de ejemplo que el recorrido acaba de anunciar.
+    const rememberedView = useLastView();
+    const [view, setView] = useState(rememberedView);
+    const effectiveView = demoGroups ? 'groups' : view;
+    // Cada vista tiene su búsqueda: cambiar de vista no borra lo escrito en la otra.
+    const [queries, setQueries] = useState<{ people: string; groups: string }>({ people: '', groups: '' });
 
-            if (membershipError) {
-                console.error('Error fetching memberships:', membershipError)
-                throw membershipError
-            }
-
-            if (!myMemberships || myMemberships.length === 0) {
-                setGroups([])
-                setLoadedForUserId(userId)
-                return
-            }
-
-            const groupIds = myMemberships.map(m => m.group_id)
-
-            const rolesMap = new Map();
-            myMemberships.forEach(m => {
-                rolesMap.set(m.group_id, m.role);
-            });
-            setUserRoles(rolesMap);
-
-            // Parallelize: grupos, filas de membresía (sin embed) y aliases.
-            // Los perfiles se cargan aparte como en `app/groups/[id]` — el select anidado
-            // `profiles(...)` desde `group_members` a veces falla o devuelve vacío en PostgREST/RLS.
-            const [groupsResult, membersResult, userAliases] = await Promise.all([
-                supabase
-                    .from('groups')
-                    .select('id, name, icon')
-                    .in('id', groupIds),
-                supabase
-                    .from('group_members')
-                    .select('group_id, user_id')
-                    .in('group_id', groupIds),
-                getUserAliases()
-            ]);
-
-            if (groupsResult.error) {
-                console.error('Error fetching groups:', groupsResult.error);
-                throw groupsResult.error;
-            }
-
-            let membersData: { group_id: string; user_id: string }[] = membersResult.data ?? [];
-            if (membersResult.error) {
-                console.error('Error fetching group members:', membersResult.error);
-                membersData = [];
-            }
-
-            const profileIds = [...new Set(membersData.map(m => m.user_id))];
-            const profilesByUserId = new Map<
-                string,
-                { display_name?: string | null; avatar_url?: string | null }
-            >();
-            if (profileIds.length > 0) {
-                const { data: profilesRaw, error: profilesError } = await supabase
-                    .from('profiles')
-                    .select('id, display_name, avatar_url')
-                    .in('id', profileIds);
-
-                if (profilesError) {
-                    console.error('Error fetching profiles for group list:', profilesError);
-                } else if (profilesRaw) {
-                    for (const p of profilesRaw) {
-                        profilesByUserId.set(p.id, p);
-                    }
-                }
-            }
-
-            const groupsData = groupsResult.data ?? [];
-
-            setAliases(userAliases);
-
-            const formattedGroups: Group[] = groupsData.map(g => {
-                const allGroupMembers = membersData.filter(m => m.group_id === g.id)
-
-                const groupMembers = allGroupMembers
-                    .filter(m => m.user_id !== userId)
-                    .map(m => {
-                        const profile = profilesByUserId.get(m.user_id);
-                        const alias = userAliases[m.user_id];
-                        return {
-                            id: m.user_id,
-                            name: alias || profile?.display_name || 'Usuario',
-                            originalName: alias ? (profile?.display_name || 'Usuario') : undefined,
-                            avatar: profile?.avatar_url ?? undefined
-                        }
-                    })
-
-                const myMembership = myMemberships.find(m => m.group_id === g.id);
-                const groupAlias = myMembership?.group_alias;
-
-                return {
-                    id: g.id,
-                    name: groupAlias || g.name,
-                    originalName: groupAlias ? g.name : undefined,
-                    icon: g.icon,
-                    totalMemberCount: allGroupMembers.length,
-                    members: groupMembers
-                }
-            })
-
-            setGroups(formattedGroups)
-
-        } catch (error) {
-            console.error('Error fetching groups:', error)
-        } finally {
-            // Los datos que quedan en pantalla son los de este cierre, tanto si salió bien
-            // como si falló.
-            setLoadedForUserId(userId)
-        }
-    }
+    const hoy = useMemo(() => new Date(), []);
 
     useEffect(() => {
-        // Con datos de demostración no se pregunta nada: la lista ya tiene lo que va a pintar, y
-        // pedir los reales encima sería mezclar los grupos del tour con los de la cuenta.
         if (demoGroups) return;
 
-        // La carga arranca en un límite asíncrono explícito: no fija estado de forma
-        // síncrona, y así el análisis estático puede comprobarlo.
         void (async () => {
-            await fetchUserGroups(userId)
-        })()
-    }, [userId, demoGroups])
+            try {
+                const datos = await loadPersonas(userId);
+                setData(datos);
+                setLoadError(null);
+            } catch (error) {
+                console.error('Error fetching groups:', error);
+                setData({ groups: [], people: [], profiles: {} });
+                setLoadError('No se han podido cargar tus grupos. Vuelve a entrar en la pestaña.');
+            } finally {
+                setLoadedForUserId(userId);
+            }
+        })();
+    }, [userId, demoGroups]);
 
-    const handleShare = (groupId: string) => {
+    const groups: readonly GroupRowData[] = data.groups;
+    const people = data.people;
+    const groupById = useMemo(() => new Map(groups.map((grupo) => [grupo.id, grupo])), [groups]);
+
+    const groupCount = demoGroups ? demoGroups.length : groups.length;
+    // Sin ningún grupo: el vacío P8 ya trae las dos acciones (con los objetivos del tour), así que
+    // el bloque de acciones no se pinta otra vez (el artboard las muestra una sola vez).
+    const sinGrupos = !demoGroups && groupCount === 0;
+
+    const cambiarVista = (siguiente: 'people' | 'groups') => {
+        setView(siguiente);
+        setLastView(siguiente);
+        // El menú de una fila se va con su vista: la capa que subió no puede quedarse arriba.
+        setGroupMenuOpen(false);
+    };
+
+    /**
+     * El salto a la otra vista (07 · P2, P9): se lleva **la palabra que estabas escribiendo**, que es
+     * la que la línea del salto anuncia. Si la vista de destino tenía una búsqueda propia, se
+     * sustituye: anunciar «1 grupo coincide con «mar» en «Grupos»» y aterrizar en el «amig» que
+     * quedó allí era llegar a una pantalla distinta de la prometida (R3-002).
+     */
+    const saltarAOtraVista = (destino: 'people' | 'groups') => {
+        const palabra = destino === 'people' ? queries.groups : queries.people;
+
+        setQueries((previo) =>
+            destino === 'people' ? { ...previo, people: palabra } : { ...previo, groups: palabra },
+        );
+        cambiarVista(destino);
+    };
+
+    /**
+     * «Invitar a alguien» desde el vacío de «Personas» (el caso que el 07 no dibuja): el verbo y el
+     * comportamiento son los del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
+     * directamente el enlace y el código»—, y el código es de un grupo concreto. Con uno solo no hay
+     * nada que elegir; con varios se abre la vista «Grupos», donde cada fila lleva su «Compartir
+     * grupo» con el suyo. En escritorio no hay acción que ofrecer: la columna «Tus grupos» ya está a
+     * la vista con esos mismos botones (D1).
+     */
+    const invitarDesdeElVacio = () => {
+        if (groups.length === 1) {
+            abrirCompartir(groups[0].id);
+            return;
+        }
+
+        cambiarVista('groups');
+    };
+
+    const peopleResults = searchPeople(people, queries.people);
+    const groupResults = searchGroups(groups, queries.groups);
+    // La cuenta de la otra vista se hace con la palabra de **la vista abierta**: es lo que se
+    // llevará el salto (07 · P2), así que lo que se anuncia es lo que se va a encontrar allí.
+    const groupsForQuery = searchGroups(groups, queries.people);
+    const peopleForQuery = searchPeople(people, queries.groups);
+
+    // El salto a la otra vista con la misma palabra (07 · P2): sólo cuando allí hay algo que ver.
+    const crossTarget = effectiveView === 'people' && queries.people.trim()
+        ? { view: 'groups' as const, count: groupsForQuery.length }
+        : effectiveView === 'groups' && queries.groups.trim()
+            ? { view: 'people' as const, count: peopleForQuery.length }
+            : null;
+
+    const abrirCompartir = (groupId: string) => {
         setSelectedGroupId(groupId);
         setShareModalOpen(true);
     };
@@ -220,10 +227,10 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 await navigator.share({
                     title: 'Únete a mi grupo en Muro de Deseos',
                     text: `Usa el código: ${selectedGroupId}`,
-                    url: `${getSiteBaseUrl()}/groups/join?code=${selectedGroupId}`
+                    url: `${getSiteBaseUrl()}/groups/join?code=${selectedGroupId}`,
                 });
             } catch {
-
+                // El usuario cerró la hoja del sistema: no es un error.
             }
         } else {
             copyToClipboard();
@@ -242,9 +249,12 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         try {
             await updateGroupName(groupToRename.id, newName.trim());
 
-            setGroups(groups.map(g =>
-                g.id === groupToRename.id ? { ...g, name: newName.trim() } : g
-            ));
+            setData((previo) => ({
+                ...previo,
+                groups: previo.groups.map((grupo) =>
+                    grupo.id === groupToRename.id ? { ...grupo, name: newName.trim() } : grupo,
+                ),
+            }));
 
             setRenameModalOpen(false);
             setGroupToRename(null);
@@ -265,7 +275,17 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         try {
             await deleteGroup(groupToDelete.id);
 
-            setGroups(groups.filter(g => g.id !== groupToDelete.id));
+            setData((previo) => ({
+                ...previo,
+                groups: previo.groups.filter((grupo) => grupo.id !== groupToDelete.id),
+                // Fuera el grupo, fuera su gente de la lista de personas.
+                people: previo.people
+                    .map((persona) => ({
+                        ...persona,
+                        groupIds: persona.groupIds.filter((id) => id !== groupToDelete.id),
+                    }))
+                    .filter((persona) => persona.groupIds.length > 0),
+            }));
 
             setDeleteModalOpen(false);
             setGroupToDelete(null);
@@ -275,203 +295,137 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         }
     };
 
-    const handleMemberEdit = async (memberId: string, newAlias: string): Promise<boolean> => {
-        try {
-            const success = await setUserAlias(memberId, newAlias);
-            if (success) {
-                // Actualizar estado local
-                const updatedAliases = { ...aliases };
-                if (newAlias.trim()) {
-                    updatedAliases[memberId] = newAlias.trim();
-                } else {
-                    delete updatedAliases[memberId];
-                }
-                setAliases(updatedAliases);
+    // -----------------------------------------------------------------------------------------
+    // Las piezas de cada vista, compartidas por las dos formas (móvil y escritorio).
+    // -----------------------------------------------------------------------------------------
+    /**
+     * La lista de grupos. `resultados` es lo que se pinta: en móvil, la búsqueda de la vista; en
+     * escritorio, **todos** los grupos —D1 no tiene buscador de grupos, así que una búsqueda que no
+     * se puede ver ni limpiar no puede filtrar esa columna (R3-003)—.
+     */
+    const listaDeGrupos = (conObjetivo: boolean, resultados: readonly GroupRowData[] = groupResults) => (
+        <View className="mt-1" style={menuLayerStyle} {...(conObjetivo ? objetivoLista : {})}>
+            {resultados.map((grupo) => (
+                <GroupRow
+                    key={grupo.id}
+                    group={grupo}
+                    onShare={demoGroups ? undefined : abrirCompartir}
+                    // El menú («Cambiar nombre», «Eliminar grupo») es de quien administra, como en
+                    // la tarjeta de siempre (58ae6b2 · `isAdmin ?`): compartir lo ve todo el mundo.
+                    onRename={demoGroups || !grupo.isAdmin ? undefined : openRenameModal}
+                    onDelete={demoGroups || !grupo.isAdmin ? undefined : openDeleteModal}
+                    onMenuOpenChange={demoGroups ? undefined : setGroupMenuOpen}
+                />
+            ))}
+        </View>
+    );
 
-                // Actualizar grupos
-                setGroups(groups.map(g => ({
-                    ...g,
-                    members: g.members.map(m => {
-                        if (m.id === memberId) {
-                            const realName = m.originalName || m.name;
-                            const trimmedAlias = newAlias.trim();
-                            const isSameAsOriginal = trimmedAlias === realName;
+    const listaDePersonas = (isDesktop: boolean) => (
+        <View className="mt-1">
+            {peopleResults.map((persona) => (
+                <PersonRow
+                    key={persona.id}
+                    person={persona}
+                    groups={persona.groupIds
+                        .map((id) => groupById.get(id))
+                        .filter((grupo): grupo is GroupRowData => !!grupo)}
+                    celebration={nearestCelebration(data.profiles[persona.id], hoy)}
+                    isDesktop={isDesktop}
+                />
+            ))}
+        </View>
+    );
 
-                            if (!trimmedAlias || isSameAsOriginal) {
-                                return {
-                                    ...m,
-                                    name: realName,
-                                    originalName: undefined
-                                };
-                            }
-
-                            return {
-                                ...m,
-                                name: trimmedAlias,
-                                originalName: realName
-                            };
-                        }
-                        return m;
-                    })
-                })));
+    /**
+     * El vacío de una búsqueda sin resultados. `conSalto` se apaga en escritorio: allí las dos
+     * columnas están a la vista y su columna de grupos no tiene buscador, así que un salto no lleva a
+     * ninguna parte y sí podría dejarla filtrada sin control a la vista (R3-003).
+     */
+    const avisoSinResultados = (vista: 'people' | 'groups', onClear: () => void, conSalto = true) => (
+        <NoResults
+            query={vista === 'people' ? queries.people : queries.groups}
+            view={vista}
+            onClear={onClear}
+            onJump={conSalto ? saltarAOtraVista : undefined}
+            otherViewHasResults={
+                conSalto && (vista === 'people' ? groupsForQuery.length > 0 : peopleForQuery.length > 0)
             }
-            return success;
-        } catch (error) {
-            console.error('Error setting alias:', error);
-            return false;
-        }
-    };
+        />
+    );
 
-    const handleGroupAliasEdit = async (groupId: string, newAlias: string): Promise<boolean> => {
-        try {
-            const success = await setGroupAlias(groupId, userId, newAlias.trim());
-            if (success) {
-                setGroups(groups.map(g => {
-                    if (g.id === groupId) {
-                        const realName = g.originalName || g.name;
-                        const trimmedAlias = newAlias.trim();
-                        const isSameAsOriginal = trimmedAlias === realName;
-
-                        if (!trimmedAlias || isSameAsOriginal) {
-                            return { ...g, name: realName, originalName: undefined };
-                        }
-
-                        return { ...g, name: trimmedAlias, originalName: realName };
-                    }
-                    return g;
-                }));
-            }
-            return success;
-        } catch (error) {
-            console.error('Error setting group alias:', error);
-            return false;
-        }
-    };
-
-    if (loading) {
-        return (
-            <View className="flex-1 items-center justify-center p-20">
-                <ActivityIndicator size="large" color="#B93D12" />
-                <Text className="mt-4 text-on-surface/70 font-sans-medium">Cargando grupos...</Text>
+    const accionesDeGrupos = (
+        <View className="mt-3.5 gap-2.5">
+            <View {...objetivoCrear}>
+                <PrimaryButton
+                    onPress={() => router.push('/groups/create' as never)}
+                    accessibilityLabel="Crear un grupo"
+                    className="w-full"
+                    textClassName="text-on-primary font-sans-bold"
+                >
+                    Crear un grupo
+                </PrimaryButton>
             </View>
-        );
-    }
-
-    return (
-        <View className="flex-1 p-4 pb-20">
-            {/* Header Local de la pestaña */}
-            <View className="flex-row justify-between items-end mb-10 px-2">
-                <View>
-                    <Text className="text-3xl font-display text-on-background tracking-tight">Mis grupos</Text>
-                    <Text className="text-on-surface/70 font-sans-bold uppercase text-xs tracking-widest mt-2">Gestiona tus intercambios</Text>
-                </View>
-                <View className="flex-row gap-3">
-                    <Link href={"/groups/join" as any} asChild>
-                        <Pressable {...objetivoUnirse} accessibilityRole="button" accessibilityLabel="Unirse a un grupo" className="w-12 h-12 rounded-2xl bg-surface-container-high items-center justify-center shadow-ambient">
-                            {/* 20px: el tamaño del glifo de persona anterior. */}
-                            <AppIcon name="user" size={20} className="text-on-surface/70" />
-                        </Pressable>
-                    </Link>
-                    {/* El botón de crear va envuelto para poder registrar su caja como objetivo del
-                        tour: `PrimaryButton` no reenvía propiedades al `Pressable` que pinta, y el
-                        rectángulo que mide el tour es el mismo con envoltorio. */}
-                    <View {...objetivoCrear}>
-                        <PrimaryButton
-                            onPress={() => router.push('/groups/create' as any)}
-                            accessibilityLabel="Crear grupo"
-                            variant="icon"
-                            className="w-12 h-12 rounded-2xl"
-                            textClassName="text-on-primary font-sans-bold text-2xl leading-none"
-                        >
-                            +
-                        </PrimaryButton>
-                    </View>
-                </View>
-            </View>
-
-            {/* Group List Grid */}
-            <View className="w-full" {...objetivoLista}>
-                {demoGroups ? (
-                    /* Datos de demostración del tour (S4, D1). Se pintan con la tarjeta de siempre y
-                       no se tocan: sin administración no hay menú de renombrar/eliminar, sin los
-                       manejadores de apodo no hay lápices, y compartir no reparte nada. Lo que la
-                       tarjeta sí sabe hacer por dentro (abrir el detalle, abrir la lista de un
-                       miembro) lo cierra `pointerEvents`. */
-                    <View
-                        testID="tour-demo-groups"
-                        style={{ pointerEvents: 'none' }}
-                        className="flex-row flex-wrap -m-3 items-stretch"
+            <View {...objetivoUnirse}>
+                <Link href={'/groups/join' as never} asChild>
+                    <Pressable
+                        accessibilityRole="link"
+                        accessibilityLabel="Unirme con un código"
+                        className="w-full min-h-[48px] flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
                     >
-                        {demoGroups.map(group => (
-                            <View key={group.id} className={`${isDesktop ? 'w-1/2' : 'w-full'} p-3 flex`}>
-                                <GroupCard group={group} isAdmin={false} onShare={ignorarPulso} />
-                            </View>
-                        ))}
-                    </View>
-                ) : groups.length > 0 ? (
-                    <View className="flex-row flex-wrap -m-3 items-stretch">
-                        {groups.map(group => (
-                            <View key={group.id} className={`${isDesktop ? 'w-1/2' : 'w-full'} p-3 flex`}>
-                                <GroupCard
-                                    group={group}
-                                    isAdmin={userRoles.get(group.id) === 'admin'}
-                                    onShare={handleShare}
-                                    onRename={openRenameModal}
-                                    onDelete={openDeleteModal}
-                                    onMemberEdit={handleMemberEdit}
-                                    onGroupAliasEdit={handleGroupAliasEdit}
-                                />
-                            </View>
-                        ))}
-                    </View>
-                ) : (
-                    <View className="items-center justify-center py-20 px-6 text-center">
-                        <View className="w-24 h-24 bg-surface-container-low rounded-full items-center justify-center mb-6">
-                            <AppIcon name="gift" size={40} className="text-on-surface/70" />
-                        </View>
-                        <Text className="text-2xl font-display text-on-background mb-2">No tienes grupos aún</Text>
-                        <Text className="text-on-surface/70 font-sans-medium max-w-xs mb-8">
-                            Crea un nuevo grupo para empezar a organizar tus intercambios de regalos.
+                        <AppIcon name="key" size={20} className="text-primary-dark" />
+                        <Text className="text-[17px] font-sans-bold text-primary-dark">
+                            Unirme con un código
                         </Text>
-                        <View className="flex-row gap-4 w-full max-w-xs">
-                            <Link href={"/groups/join" as any} asChild>
-                                <Pressable className="flex-1 py-4 rounded-full bg-surface-container-high items-center shadow-ambient">
-                                    <Text className="text-on-background font-sans-bold">Unirse</Text>
-                                </Pressable>
-                            </Link>
-                            <PrimaryButton
-                                onPress={() => router.push('/groups/create' as any)}
-                                className="flex-1"
-                                textClassName="text-on-primary font-sans-bold"
-                                accessibilityLabel="Crear grupo"
-                            >
-                                Crear
-                            </PrimaryButton>
-                        </View>
-                    </View>
-                )}
+                    </Pressable>
+                </Link>
             </View>
+        </View>
+    );
 
-            {/* Modals are kept using React Native Modal or simple Views if triggered correctly */}
+    const encabezado = (titulo: string, subtitulo: string, isDesktop: boolean) => (
+        <View className="px-1">
+            <Text
+                accessibilityRole="header"
+                className={`font-display-extrabold leading-[1.1] tracking-[-0.02em] text-ink ${
+                    isDesktop ? 'text-[24px]' : 'text-[30px]'
+                }`}
+            >
+                {titulo}
+            </Text>
+            <Text
+                testID={isDesktop ? undefined : 'personas-count'}
+                className="mt-1 text-[17px] leading-[1.3] text-ink-2"
+            >
+                {subtitulo}
+            </Text>
+        </View>
+    );
+
+    // -----------------------------------------------------------------------------------------
+    // Los tres diálogos de administración, intactos: la ficha del grupo es T7 y aquí sólo se
+    // conserva lo que hoy funciona (compartir, cambiar el nombre público y eliminar).
+    // -----------------------------------------------------------------------------------------
+    const modales = (
+        <>
             {shareModalOpen ? (
                 <View
                     className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as any } : {}}
+                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
                     accessibilityViewIsModal
                 >
                     <Pressable className="absolute inset-0" onPress={closeShareModal} />
-                    {/* C1: max-h con scroll interno — con el teclado abierto los botones
-                        siguen alcanzables (el foco desplaza el scroll hasta el campo). La
-                        clase conserva el fallback `vh` y el override inline usa `dvh`, el
-                        patrón de la Unidad A4 (WishListTab/WishDetailModal). */}
                     <View
                         className="w-full max-w-sm max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-8 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as any}
+                        style={{ maxHeight: '85dvh' } as never}
                     >
                         <View className="items-center mb-8">
                             <View className="w-20 h-20 bg-surface-container-low rounded-3xl items-center justify-center mb-4">
-                                {/* Decorativo: la acción accesible es el panel «Toca para copiar». */}
-                                <AppIcon name="arrow-up-right" size={32} className="text-on-surface/70" importantForAccessibility="no" />
+                                <AppIcon
+                                    name="arrow-up-right"
+                                    size={32}
+                                    className="text-on-surface/70"
+                                    importantForAccessibility="no"
+                                />
                             </View>
                             <Text className="text-2xl font-display text-on-background mb-2">Invita a tus amigos</Text>
                             <Text className="text-on-surface/70 font-sans-medium text-center">
@@ -483,14 +437,12 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                             onPress={copyToClipboard}
                             className="bg-surface-container-low rounded-3xl p-6 mb-8 items-center justify-center active:opacity-90"
                         >
-                            {/* C2: abajo de `md` el código baja de tamaño y usa `break-all`
-                                con tracking reducido: un UUID de 36 caracteres no parte el
-                                panel en 3–4 líneas a text-4xl tracking-widest. Escritorio
-                                igual que siempre. */}
                             <Text className="text-xl md:text-4xl font-mono font-sans-bold text-on-background tracking-wider md:tracking-widest uppercase break-all">
                                 {selectedGroupId}
                             </Text>
-                            <Text className="text-xs font-sans-bold text-on-surface/70 mt-2 uppercase tracking-widest">Toca para copiar</Text>
+                            <Text className="text-xs font-sans-bold text-on-surface/70 mt-2 uppercase tracking-widest">
+                                Toca para copiar
+                            </Text>
                         </Pressable>
 
                         <PrimaryButton
@@ -514,18 +466,16 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 </View>
             ) : null}
 
-            {/* Rename Modal */}
             {renameModalOpen ? (
                 <View
                     className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as any } : {}}
+                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
                     accessibilityViewIsModal
                 >
                     <Pressable className="absolute inset-0" onPress={() => setRenameModalOpen(false)} />
-                    {/* C1: mismo patrón max-h/scroll que el diálogo de compartir. */}
                     <View
                         className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as any}
+                        style={{ maxHeight: '85dvh' } as never}
                     >
                         <Text className="text-xl font-display text-on-background mb-4">Cambiar nombre del grupo</Text>
                         <TextInput
@@ -554,25 +504,27 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 </View>
             ) : null}
 
-            {/* Delete Modal */}
             {deleteModalOpen ? (
                 <View
                     className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as any } : {}}
+                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
                     accessibilityViewIsModal
                 >
                     <Pressable className="absolute inset-0" onPress={() => setDeleteModalOpen(false)} />
-                    {/* C1: mismo patrón max-h/scroll que el diálogo de compartir. */}
                     <View
                         className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as any}
+                        style={{ maxHeight: '85dvh' } as never}
                     >
                         <View className="w-12 h-12 rounded-full bg-primary/12 items-center justify-center mb-4">
-                            <Text style={{ fontSize: 24 }}>🗑</Text>
+                            <AppIcon name="trash-2" size={24} className="text-primary" />
                         </View>
                         <Text className="text-xl font-display text-on-background mb-2">¿Eliminar grupo?</Text>
                         <Text className="text-on-surface/70 mb-6 font-sans-medium">
-                            Estás a punto de eliminar el grupo <Text className="font-sans-bold text-on-background">&quot;{groupToDelete?.name}&quot;</Text>. Esta acción no se puede deshacer.
+                            Estás a punto de eliminar el grupo{' '}
+                            <Text className="font-sans-bold text-on-background">
+                                &quot;{groupToDelete?.name}&quot;
+                            </Text>
+                            . Esta acción no se puede deshacer.
                         </Text>
                         <View className="flex-row gap-3 justify-end">
                             <Pressable
@@ -595,6 +547,256 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                     </View>
                 </View>
             ) : null}
+        </>
+    );
+
+    /**
+     * El aviso de que la carga falló, con el mismo texto en las dos formas de la pestaña. Antes sólo
+     * lo pintaba la rama del móvil: en escritorio el fallo se leía como una cuenta vacía («no tienes
+     * a nadie»), que es lo que el aviso existe para evitar (R3-001).
+     */
+    const avisoDeError = loadError ? (
+        <Text testID="personas-error" className="mt-3 text-[16px] leading-[1.4] text-danger">
+            {loadError}
+        </Text>
+    ) : null;
+
+    if (loading) return <PersonasSkeleton isDesktop={isDesktop} />;
+
+    // -----------------------------------------------------------------------------------------
+    // Escritorio (D1): las dos listas a la vez, sin selector.
+    // -----------------------------------------------------------------------------------------
+    if (isDesktop) {
+        return (
+            <View className="flex-1 p-1 pb-10">
+                {encabezado('Personas', peopleCountLine(people.length, groupCount), true)}
+                {avisoDeError}
+
+                <View className="mt-4 grid grid-cols-[minmax(0,1fr)_340px] items-start gap-6">
+                    <View className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient">
+                        <View className="flex-row items-start justify-between gap-5">
+                            <View className="min-w-0">
+                                <Text
+                                    accessibilityRole="header"
+                                    className="text-[24px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink"
+                                >
+                                    Tus personas
+                                </Text>
+                                <Text className="mt-1 text-[17px] leading-[1.3] text-ink-2">
+                                    {peopleCountLine(people.length, groupCount)} · cada una, una sola vez
+                                </Text>
+                            </View>
+                            <PersonasSearch
+                                view="people"
+                                value={queries.people}
+                                onChange={(texto) => setQueries((previo) => ({ ...previo, people: texto }))}
+                                isDesktop
+                            />
+                        </View>
+
+                        {people.length === 0 ? (
+                            <View className="mt-4">
+                                {groupCount === 0 ? (
+                                    // Las acciones de P8 viven en la tarjeta «Crear o unirme» de la
+                                    // columna derecha: aquí no se repiten (D1).
+                                    <EmptyPeople
+                                        onCreate={() => router.push('/groups/create' as never)}
+                                        onJoin={() => router.push('/groups/join' as never)}
+                                        actions={null}
+                                    />
+                                ) : (
+                                    // En escritorio la invitación no se repite: la columna «Tus
+                                    // grupos» ya lleva su «Compartir grupo» en cada fila (D1).
+                                    <EmptyAlone />
+                                )}
+                            </View>
+                        ) : peopleResults.length === 0 ? (
+                            <View className="mt-4">
+                                <Text className="text-[16px] leading-[1.3] text-ink-2">
+                                    {resultsSummary(queries.people, 0, 'people')}
+                                </Text>
+                                {avisoSinResultados('people', () => setQueries((previo) => ({ ...previo, people: '' })), false)}
+                            </View>
+                        ) : (
+                            <>
+                                <Text className="mt-3 text-[16px] leading-[1.3] text-ink-2">
+                                    {resultsSummary(queries.people, peopleResults.length, 'people')}
+                                </Text>
+                                {listaDePersonas(true)}
+                            </>
+                        )}
+                    </View>
+
+                    <View className="gap-4">
+                        <View
+                            className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient"
+                            // La capa de la lista sube con el menú abierto: el bloque «Crear o
+                            // unirme» es otro hermano posterior y, sin esto, pinta por encima del
+                            // desplegable (su propio contexto de apilado gana al de la fila).
+                            style={menuLayerStyle}
+                        >
+                            <Text
+                                accessibilityRole="header"
+                                className="text-[24px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink"
+                            >
+                                Tus grupos
+                            </Text>
+                            <Text className="mt-1 text-[17px] leading-[1.3] text-ink-2">
+                                A la vista sin cambiar de pestaña: cada fila abre la ficha del grupo.
+                            </Text>
+                            {demoGroups ? (
+                                // El grupo de ejemplo del tour es la lista de grupos que el guion
+                                // señala (`grupos-lista`, S7): sin este objetivo, la parada no
+                                // tendría medida y la tarjeta del tour no aparecería.
+                                <View
+                                    testID="tour-demo-groups"
+                                    {...objetivoLista}
+                                    style={{ pointerEvents: 'none' } as never}
+                                    className="mt-2"
+                                >
+                                    {demoGroups.map((grupo) => (
+                                        <GroupCard key={grupo.id} group={grupo} isAdmin={false} onShare={ignorarPulso} />
+                                    ))}
+                                </View>
+                            ) : groups.length === 0 ? (
+                                <Text className="py-3 text-[17px] leading-[1.35] text-ink-2">
+                                    Todavía no estás en ningún grupo.
+                                </Text>
+                            ) : (
+                                // Todos los grupos, sin la búsqueda de la otra columna: aquí no hay
+                                // buscador de grupos que enseñe o limpie un filtro (R3-003).
+                                listaDeGrupos(true, groups)
+                            )}
+                        </View>
+
+                        <View className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient">
+                            <Text
+                                accessibilityRole="header"
+                                className="text-[24px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink"
+                            >
+                                Crear o unirme
+                            </Text>
+                            <View className="mt-2.5">{accionesDeGrupos}</View>
+                            <Text className="mt-2 text-[16px] leading-[1.4] text-ink-2">
+                                6 letras y números. El código te lo pasa quien te invita.
+                            </Text>
+                        </View>
+                    </View>
+                </View>
+
+                {modales}
+                {ToastComponent}
+            </View>
+        );
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Móvil: el selector arriba y **una** vista a la vez, cada una con su buscador.
+    // -----------------------------------------------------------------------------------------
+    return (
+        <View className="flex-1 px-1 pb-20">
+            {encabezado('Personas', peopleCountLine(people.length, groupCount), false)}
+
+            <PersonasSegmented
+                view={effectiveView}
+                peopleCount={people.length}
+                groupCount={groupCount}
+                onChange={cambiarVista}
+            />
+
+            {avisoDeError}
+
+            {effectiveView === 'people' ? (
+                <View testID="personas-panel-people" role="tabpanel" aria-label="Personas">
+                    <PersonasSearch
+                        view="people"
+                        value={queries.people}
+                        onChange={(texto) => setQueries((previo) => ({ ...previo, people: texto }))}
+                    />
+
+                    {people.length === 0 ? (
+                        groupCount === 0 ? (
+                            // El vacío P8 trae sus dos acciones y en la vista «Personas» no hay
+                            // bloque de acciones que las repita (07 · P8).
+                            <EmptyPeople
+                                onCreate={() => router.push('/groups/create' as never)}
+                                onJoin={() => router.push('/groups/join' as never)}
+                            />
+                        ) : (
+                            <EmptyAlone onInvite={invitarDesdeElVacio} />
+                        )
+                    ) : peopleResults.length === 0 ? (
+                        <>
+                            <Text className="mt-3 text-[16px] leading-[1.3] text-ink-2">
+                                {resultsSummary(queries.people, 0, 'people')}
+                            </Text>
+                            {avisoSinResultados('people', () => setQueries((previo) => ({ ...previo, people: '' })))}
+                        </>
+                    ) : (
+                        <>
+                            <Text className="mt-3 text-[16px] leading-[1.3] text-ink-2">
+                                {resultsSummary(queries.people, peopleResults.length, 'people')}
+                            </Text>
+                            {listaDePersonas(false)}
+                        </>
+                    )}
+
+                    <CrossViewJump query={queries.people} target={crossTarget} onJump={saltarAOtraVista} />
+                </View>
+            ) : (
+                <View testID="personas-panel-groups" role="tabpanel" aria-label="Grupos">
+                    <PersonasSearch
+                        view="groups"
+                        value={queries.groups}
+                        onChange={(texto) => setQueries((previo) => ({ ...previo, groups: texto }))}
+                    />
+
+                    {demoGroups ? (
+                        // El grupo de ejemplo del tour es la lista de grupos que el guion señala
+                        // (`grupos-lista`, S7): el objetivo va aquí para que la parada tenga medida.
+                        <View
+                            testID="tour-demo-groups"
+                            {...objetivoLista}
+                            style={{ pointerEvents: 'none' } as never}
+                            className="mt-2"
+                        >
+                            {demoGroups.map((grupo) => (
+                                <GroupCard key={grupo.id} group={grupo} isAdmin={false} onShare={ignorarPulso} />
+                            ))}
+                        </View>
+                    ) : groups.length === 0 ? (
+                        // P8: las dos acciones se pintan **aquí**, con los objetivos del tour, y el
+                        // bloque de acciones de debajo no se repite (el artboard las muestra una vez).
+                        <EmptyPeople
+                            onCreate={() => router.push('/groups/create' as never)}
+                            onJoin={() => router.push('/groups/join' as never)}
+                            actions={accionesDeGrupos}
+                        />
+                    ) : groupResults.length === 0 ? (
+                        <>
+                            <Text className="mt-3 text-[16px] leading-[1.3] text-ink-2">
+                                {resultsSummary(queries.groups, 0, 'groups')}
+                            </Text>
+                            {avisoSinResultados('groups', () => setQueries((previo) => ({ ...previo, groups: '' })))}
+                        </>
+                    ) : (
+                        <>
+                            <Text className="mt-3 text-[16px] leading-[1.3] text-ink-2">
+                                {resultsSummary(queries.groups, groupResults.length, 'groups')}
+                            </Text>
+                            {listaDeGrupos(true)}
+                        </>
+                    )}
+
+                    <CrossViewJump query={queries.groups} target={crossTarget} onJump={saltarAOtraVista} />
+
+                    {sinGrupos ? null : accionesDeGrupos}
+
+                    <RememberNote />
+                </View>
+            )}
+
+            {modales}
             {ToastComponent}
         </View>
     );

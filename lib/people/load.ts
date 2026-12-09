@@ -1,0 +1,198 @@
+/**
+ * Los datos de la pestaña «Personas» (07 · T6a · S4, S17).
+ *
+ * Una sola carga para las **dos** vistas: «Personas» se deriva de las mismas pertenencias que
+ * «Grupos», así que la pestaña no pregunta dos veces lo mismo ni puede contar cosas distintas en
+ * cada vista.
+ *
+ * Lo que este módulo decide, y por qué:
+ *
+ * - **El alias de grupo ya no se lee** (S17): la consulta de pertenencias pide `group_id` y `role` y
+ *   nada más. La columna `group_members.group_alias` sigue en la base, sin uso, y los grupos se
+ *   llaman por su nombre público (`groups.name`), que es el que ve todo el mundo y el que cambia
+ *   quien administra.
+ * - **El alias de persona sí se aplica** (S17): `user_aliases` es privado y sólo tuyo, así que el
+ *   nombre que ves sigue siendo el que tú pusiste.
+ * - **La cuenta de deseos es lo que puedes ver** (S17): se piden los `user_id` de `wishlist_items` y
+ *   se cuentan en el cliente; la política RLS de la tabla decide qué filas llegan, así que el número
+ *   es «los deseos que ves», no el total de la otra persona. Ninguna consulta nueva, ningún RPC y
+ *   ninguna migración.
+ * - **Los perfiles, sin embed**: el `select` anidado de `profiles` desde `group_members` falla o
+ *   vuelve vacío con PostgREST/RLS (ver `docs/DEVELOPMENT.md`), así que se piden aparte como en
+ *   `app/groups/[id]`.
+ *
+ * Si una consulta secundaria falla, la pestaña se pinta con lo que hay: sin deseos cuenta cero, sin
+ * perfiles la persona aparece como «Usuario» y sin alias (`user_aliases` es lo más secundario de
+ * todo) se lee el nombre real. Lo que sí lanza es la lectura de tus pertenencias y de
+ * tus grupos: sin ellas no hay pestaña que enseñar, y la pantalla lo dice.
+ */
+
+import { supabase } from '@/lib/supabase';
+import { getUserAliases } from '@/lib/aliases';
+import { buildPeople, type MembershipSource, type PersonRow, type PersonSource } from './personas';
+
+/** Un grupo tal y como lo pinta la vista «Grupos»: nombre público, icono, cuántos sois y tu papel. */
+export interface GroupRow {
+    id: string;
+    name: string;
+    icon: string;
+    /** Cuántas personas hay, contándote: «6 personas». */
+    memberCount: number;
+    isAdmin: boolean;
+    /** Las personas del grupo, para poder decir de quién es cada fila de «Personas». */
+    memberIds: string[];
+}
+
+export interface PersonasData {
+    groups: GroupRow[];
+    people: PersonRow[];
+    /** El perfil de cada persona, por id: la lista lo necesita para la fecha que se acerca. */
+    profiles: Record<string, PersonSource>;
+}
+
+export const EMPTY_PERSONAS_DATA: PersonasData = { groups: [], people: [], profiles: {} };
+
+interface MembershipRow {
+    group_id: string;
+    role?: string | null;
+}
+
+interface GroupSourceRow {
+    id: string;
+    name: string;
+    icon: string | null;
+}
+
+/**
+ * Carga todo lo que la pestaña necesita. Lanza sólo si falla lo imprescindible (tus pertenencias o
+ * tus grupos); el resto degrada.
+ */
+export async function loadPersonas(userId: string): Promise<PersonasData> {
+    const { data: myMemberships, error: membershipError } = await supabase
+        .from('group_members')
+        .select('group_id, role')
+        .eq('user_id', userId);
+
+    if (membershipError) {
+        console.error('Error fetching memberships:', membershipError);
+        throw membershipError;
+    }
+
+    const pertenencias = (myMemberships ?? []) as MembershipRow[];
+    const groupIds = [...new Set(pertenencias.map((fila) => fila.group_id))];
+
+    if (groupIds.length === 0) return EMPTY_PERSONAS_DATA;
+
+    const [groupsResult, membersResult, aliases] = await Promise.all([
+        supabase.from('groups').select('id, name, icon').in('id', groupIds),
+        supabase.from('group_members').select('group_id, user_id').in('group_id', groupIds),
+        // Los alias son un adorno privado: si `user_aliases` no contesta, la pestaña se pinta con
+        // los nombres reales. Sin esta guarda su rechazo tumbaba la carga entera desde dentro del
+        // `Promise.all`, justo lo que el módulo promete no hacer con lo secundario.
+        readAliasesSafe(),
+    ]);
+
+    if (groupsResult.error) {
+        console.error('Error fetching groups:', groupsResult.error);
+        throw groupsResult.error;
+    }
+
+    const grupos = (groupsResult.data ?? []) as GroupSourceRow[];
+
+    let memberships: MembershipSource[] = (membersResult.data ?? []) as MembershipSource[];
+    if (membersResult.error) {
+        console.error('Error fetching group members:', membersResult.error);
+        memberships = [];
+    }
+
+    const profileIds = [...new Set(memberships.map((fila) => fila.user_id))];
+
+    const [profilesById, wishCounts] = await Promise.all([
+        loadProfiles(profileIds),
+        // Los deseos se cuentan de las demás: los tuyos no son una fila de esta vista (S17).
+        countVisibleWishes(profileIds.filter((id) => id !== userId)),
+    ]);
+
+    const roles = new Map(pertenencias.map((fila) => [fila.group_id, fila.role ?? 'member']));
+
+    const groups: GroupRow[] = grupos.map((grupo) => {
+        const delGrupo = memberships.filter((fila) => fila.group_id === grupo.id);
+
+        return {
+            id: grupo.id,
+            name: grupo.name,
+            icon: grupo.icon || '🎁',
+            memberCount: delGrupo.length,
+            isAdmin: roles.get(grupo.id) === 'admin',
+            memberIds: delGrupo.map((fila) => fila.user_id),
+        };
+    });
+
+    return {
+        groups,
+        people: buildPeople({
+            userId,
+            memberships,
+            profiles: Object.values(profilesById),
+            aliases,
+            wishCounts,
+        }),
+        profiles: profilesById,
+    };
+}
+
+/** Los alias de persona, o ninguno: un fallo aquí no puede tumbar la lista (degradación). */
+async function readAliasesSafe(): Promise<Record<string, string>> {
+    try {
+        return await getUserAliases();
+    } catch (error) {
+        console.error('Error fetching aliases:', error);
+        return {};
+    }
+}
+
+/** Los perfiles de esas personas, por id. Sin perfiles la lista sigue pintándose. */
+async function loadProfiles(profileIds: readonly string[]): Promise<Record<string, PersonSource>> {
+    if (profileIds.length === 0) return {};
+
+    const { data, error } = await supabase
+        .from('profiles')
+        .select('id, display_name, avatar_url, birth_date, name_day')
+        .in('id', [...profileIds]);
+
+    if (error) {
+        console.error('Error fetching profiles for group list:', error);
+        return {};
+    }
+
+    return Object.fromEntries(
+        ((data ?? []) as PersonSource[]).map((perfil) => [perfil.id, perfil]),
+    );
+}
+
+/**
+ * Cuenta los deseos **que puedes ver** de cada persona: se piden las filas y se cuentan aquí. La RLS
+ * de `wishlist_items` decide qué llega, así que el número es el de la lista que abrirías al tocar a
+ * esa persona.
+ */
+async function countVisibleWishes(profileIds: readonly string[]): Promise<Record<string, number>> {
+    if (profileIds.length === 0) return {};
+
+    const { data, error } = await supabase
+        .from('wishlist_items')
+        .select('user_id')
+        .in('user_id', [...profileIds]);
+
+    if (error) {
+        console.error('Error counting visible wishes:', error);
+        return {};
+    }
+
+    const cuenta: Record<string, number> = {};
+    for (const fila of (data ?? []) as { user_id: string }[]) {
+        if (!fila.user_id) continue;
+        cuenta[fila.user_id] = (cuenta[fila.user_id] ?? 0) + 1;
+    }
+
+    return cuenta;
+}
