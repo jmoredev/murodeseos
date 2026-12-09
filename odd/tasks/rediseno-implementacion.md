@@ -746,3 +746,13 @@ L42 — 2026-12-03, PAUSA (propietario: «guardamos para continuar más adelante
   contigo dentro» (`lib/people/load.ts:162-166`); R3-004 un resultado tardío puede caer en la hoja reabierta
   (`JoinGroupSheet.tsx:151-160`); R3-005 pegar un token de 9+ caracteres se recorta a 8 y se acepta (`join.ts:89-104`).
 - Sin hacer: T6c (alias desde la ficha). Rama de copia local `backup/t6a-d3aa093` (borrar con OK del propietario).
+
+L43 — 2026-12-09, corrección de R4-001 (revisión nativa `review-11ddafd2240f50bf`, plan de 130 líneas de diff sobre
+un presupuesto de 200). `components/GroupsTab.tsx`: tras un `joinGroup` que funcionó, la lectura de las personas del
+grupo nuevo (`loadGroupPeople`) va dentro de un `try`; si falla, la pestaña se refresca igual y la hoja recibe
+`memberCount: null` y ninguna persona. `components/people/JoinGroupSheet.tsx`: con `memberCount: null`, P6 confirma
+con su título («Ya estás en «…»») y sus dos botones, sin el recuento ni la lista, que no se conocen; nunca dice que no
+pudiste unirte ni invita a repetir un alta hecha. RED→GREEN: caso nuevo en `__tests__/people/join-sheet.test.tsx`
+(alta correcta + lectura que falla → P6 sin recuento ni lista, sin el error, una sola llamada a `joinGroup` y la
+pestaña recargada), observado en rojo (sin confirmación) contra el código anterior. Checks: `npx tsc --noEmit -p .` 0;
+`npx eslint . --max-warnings=0` 0; `npx vitest run` **129 ficheros / 1 418 pruebas + 1 todo**. Los avisos no bloqueantes de L42 siguen para después.

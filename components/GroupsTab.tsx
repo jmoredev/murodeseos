@@ -316,9 +316,21 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         // Grupo nuevo: sus personas no estaban en la foto anterior, así que se piden ya dentro, con la
         // misma carga que la lista (`loadGroupPeople`): los deseos que ves y el nombre que ves tienen
         // que ser los mismos aquí y en «Personas».
-        const { people: personas, wishCounts, aliases } = await loadGroupPeople(group.id, userId);
-
+        // El alta ya está hecha: si esta lectura falla, la hoja confirma igual (sin recuento ni lista,
+        // que no se conocen) en vez de decir que no pudiste unirte e invitar a repetir algo ya hecho.
         setReloadCount((previo) => previo + 1);
+
+        let cargadas: Awaited<ReturnType<typeof loadGroupPeople>>;
+
+        try {
+            cargadas = await loadGroupPeople(group.id, userId);
+        } catch (error) {
+            console.error('Error loading the people of the joined group:', error);
+
+            return { id: group.id, name: group.name, memberCount: null, members: [] };
+        }
+
+        const { people: personas, wishCounts, aliases } = cargadas;
 
         return {
             id: group.id,

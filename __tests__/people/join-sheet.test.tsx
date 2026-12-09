@@ -430,6 +430,38 @@ describe('unirse de verdad', () => {
         expect(loadPersonasMock).toHaveBeenCalledTimes(2);
         expect(within(confirmacion).getByText('Javier')).toBeInTheDocument();
     });
+
+    it('si el alta funcionó pero no se pueden leer sus personas, confirma igual y no invita a reintentar', async () => {
+        joinGroupMock.mockResolvedValue({
+            group: { id: 'g1', name: 'Familia Martín', icon: '🎸' },
+            alreadyMember: false,
+        });
+        loadPersonasMock.mockResolvedValueOnce({ groups: [], people: [], profiles: {} });
+        loadPersonasMock.mockResolvedValue(DATOS);
+        loadGroupPeopleMock.mockRejectedValueOnce(new Error('Network request failed'));
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const hoja = await abrirHoja();
+
+        escribirCodigo('k7p2qx');
+        fireEvent.click(within(hoja).getByLabelText('Unirme al grupo'));
+
+        const confirmacion = await screen.findByTestId('join-sheet-done');
+
+        // La membresía ya existe: P6 con su título, sin un recuento inventado ni una lista vacía.
+        expect(confirmacion).toHaveTextContent('Ya estás en «Familia Martín»');
+        expect(confirmacion).not.toHaveTextContent('contigo dentro');
+        expect(within(confirmacion).queryByLabelText('Quiénes están en Familia Martín')).toBeNull();
+        expect(screen.queryByText('Network request failed')).toBeNull();
+        expect(screen.queryByTestId('join-code-input')).toBeNull();
+        // Una sola alta, y la pestaña se refresca igual para que el grupo aparezca en «Grupos».
+        expect(joinGroupMock).toHaveBeenCalledTimes(1);
+        await waitFor(() => {
+            expect(loadPersonasMock).toHaveBeenCalledTimes(2);
+        });
+        expect(consola).toHaveBeenCalled();
+        consola.mockRestore();
+    });
 });
 
 describe('«Pegar el código»', () => {

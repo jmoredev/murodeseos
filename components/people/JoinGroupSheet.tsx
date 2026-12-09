@@ -63,8 +63,11 @@ export interface JoinedGroup {
     id: string;
     name: string;
     members: readonly GroupMemberLine[];
-    /** Cuántas personas hay contándote: el subtítulo de P6 las dice en palabras. */
-    memberCount: number;
+    /**
+     * Cuántas personas hay contándote: el subtítulo de P6 las dice en palabras. `null` cuando el alta
+     * fue bien pero sus personas no se pudieron leer: P6 confirma sin recuento ni lista.
+     */
+    memberCount: number | null;
 }
 
 export interface JoinGroupSheetProps {
@@ -327,35 +330,39 @@ export function JoinGroupSheet({
                 >
                     {alreadyMemberTitle(joined.name)}
                 </Text>
-                <Text className="mt-1 text-center text-[17px] leading-[1.35] text-ink-2">
-                    {alreadyMemberLine(joined.memberCount)}
-                </Text>
+                {joined.memberCount !== null ? (
+                    <Text className="mt-1 text-center text-[17px] leading-[1.35] text-ink-2">
+                        {alreadyMemberLine(joined.memberCount)}
+                    </Text>
+                ) : null}
             </View>
 
-            <View
-                accessibilityLabel={membersListLabel(joined.name)}
-                className="mt-3.5 rounded-[18px] border border-border bg-surface px-2.5 py-0.5"
-            >
-                {joined.members.map((miembro, indice) => (
-                    <View
-                        key={miembro.id}
-                        testID={`join-member-${miembro.id}`}
-                        className={`flex-row items-center gap-3 py-[7px] ${indice === 0 ? '' : 'border-t border-border'}`}
-                    >
+            {joined.memberCount !== null ? (
+                <View
+                    accessibilityLabel={membersListLabel(joined.name)}
+                    className="mt-3.5 rounded-[18px] border border-border bg-surface px-2.5 py-0.5"
+                >
+                    {joined.members.map((miembro, indice) => (
                         <View
-                            className="h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-low"
-                            accessibilityElementsHidden
-                            importantForAccessibility="no-hide-descendants"
+                            key={miembro.id}
+                            testID={`join-member-${miembro.id}`}
+                            className={`flex-row items-center gap-3 py-[7px] ${indice === 0 ? '' : 'border-t border-border'}`}
                         >
-                            <Text className="text-[20px] leading-[24px]">{miembro.avatar || '👤'}</Text>
+                            <View
+                                className="h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-container-low"
+                                accessibilityElementsHidden
+                                importantForAccessibility="no-hide-descendants"
+                            >
+                                <Text className="text-[20px] leading-[24px]">{miembro.avatar || '👤'}</Text>
+                            </View>
+                            <View className="min-w-0 flex-1">
+                                <Text className="text-[17px] font-display-extrabold leading-[1.25] text-ink">{miembro.name}</Text>
+                                <Text className="text-[16px] leading-[1.3] text-ink-2">{miembro.meta}</Text>
+                            </View>
                         </View>
-                        <View className="min-w-0 flex-1">
-                            <Text className="text-[17px] font-display-extrabold leading-[1.25] text-ink">{miembro.name}</Text>
-                            <Text className="text-[16px] leading-[1.3] text-ink-2">{miembro.meta}</Text>
-                        </View>
-                    </View>
-                ))}
-            </View>
+                    ))}
+                </View>
+            ) : null}
 
             <View className="mt-4 gap-2.5">
                 <PrimaryButton
