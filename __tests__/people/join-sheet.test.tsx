@@ -57,6 +57,8 @@ vi.mock('@/lib/people/load', () => ({
     EMPTY_PERSONAS_DATA: { groups: [], people: [], profiles: {} },
 }));
 
+// `joinGroup` es un doble: `vitest.setup.ts` sustituye `@/lib/group-utils` entero por `vi.fn()`, y
+// cada caso le dice qué devolver.
 const joinGroupMock = vi.mocked(joinGroup);
 
 /**
@@ -461,6 +463,36 @@ describe('unirse de verdad', () => {
         });
         expect(consola).toHaveBeenCalled();
         consola.mockRestore();
+    });
+
+    it('el resultado de un alta que llega con la hoja cerrada y vuelta a abrir no cae en la nueva', async () => {
+        type Alta = Awaited<ReturnType<typeof joinGroup>>;
+        let terminar: (valor: Alta) => void = () => {};
+        joinGroupMock.mockReturnValueOnce(
+            new Promise<Alta>((resolve) => {
+                terminar = resolve;
+            }),
+        );
+
+        const hoja = await abrirHoja();
+
+        escribirCodigo('k7p2qx');
+        fireEvent.click(within(hoja).getByLabelText('Unirme al grupo'));
+        fireEvent.click(within(hoja).getByLabelText('Cerrar'));
+        await waitFor(() => {
+            expect(screen.queryByTestId('join-sheet')).toBeNull();
+        });
+
+        fireEvent.click(screen.getByLabelText('Unirme con un código'));
+        await screen.findByTestId('join-sheet');
+
+        await act(async () => {
+            terminar({ group: { id: 'g1', name: 'Familia Martín', icon: '🎸' }, alreadyMember: false });
+        });
+
+        // La hoja nueva sigue en P4, vacía: ni la confirmación ni el grupo del intento anterior.
+        expect(screen.queryByTestId('join-sheet-done')).toBeNull();
+        expect(screen.getByTestId('join-code-input')).toHaveValue('');
     });
 });
 

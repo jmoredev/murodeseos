@@ -121,6 +121,20 @@ describe('extractCodeFromText: lo que la gente copia', () => {
         // Las letras que la app nunca usa (O, I, L) no pueden formar un código: lo dice la nota de P5.
         expect(extractCodeFromText('PIL0OL')).toBeNull();
     });
+
+    it('un enlace con el código mal codificado no rompe el pegado: no hay código', () => {
+        expect(() => extractCodeFromText('https://murodeseos.app/groups/join?code=%')).not.toThrow();
+        expect(extractCodeFromText('https://murodeseos.app/groups/join?code=%')).toBeNull();
+        expect(extractCodeFromText('https://murodeseos.app/groups/join?code=K7%E0%A4%A')).toBeNull();
+    });
+
+    it('un token de 9 o más caracteres no se recorta a 8: no es un código', () => {
+        expect(extractCodeFromText('K7P2QXABC')).toBeNull();
+        expect(extractCodeFromText('https://murodeseos.app/groups/join?code=K7P2QXABC')).toBeNull();
+        // Lo de antes sigue igual: de 6 a 8 caracteres, a secas o en el enlace, se entiende.
+        expect(extractCodeFromText('K7P2QXAB')).toBe('K7P2QXAB');
+        expect(extractCodeFromText('https://murodeseos.app/groups/join?code=k7p2qxab')).toBe('K7P2QXAB');
+    });
 });
 
 describe('isUnknownGroupCodeError: sólo «ese código no existe» se cuenta con P5', () => {

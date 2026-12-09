@@ -759,3 +759,19 @@ pestaña recargada), observado en rojo (sin confirmación) contra el código ant
 Revisión nativa `review-11ddafd2240f50bf` retomada sobre `a91616c` (base `db67e4b`): el validador dirigido aprobó la
 corrección y el acuse consumió la autoridad (**approved**). Quedan como trabajo posterior los avisos no bloqueantes
 R3-001…R3-005, R4-002 y R4-003 (los de L42). Siguiente: T6c.
+
+L44 — 2026-12-09, propietario: «Arreglar los avisos y después el PR». Avisos de `review-11ddafd2240f50bf`:
+- R3-002/R4-003: `extractCodeFromText` (`lib/people/join.ts`) atrapa el `URIError` de un `?code=` mal codificado y
+  devuelve `null`, así el pegado avisa en vez de romperse.
+- R3-005: lo pegado ya no pasa por el recorte a 8 de `normalizeGroupCode`; un token de 9+ caracteres no es un código
+  (de 6 a 8, a secas o en el enlace, igual que antes).
+- R3-003/R4-002: `loadGroupPeople` (`lib/people/load.ts`, su único llamador es `GroupsTab`) **falla** si no puede leer
+  `group_members` en vez de devolver una lista vacía; la pestaña lo atrapa (L43) y P6 confirma sin recuento ni lista.
+- R3-004: `JoinGroupSheet` cuenta aperturas y cierres; un alta que vuelve cuando la hoja ya se cerró (y quizá se
+  reabrió) no pinta su resultado, su error ni su «uniéndote» en la hoja nueva.
+- R3-001: falso positivo — `vitest.setup.ts` sustituye `@/lib/group-utils` entero por `vi.fn()`, así que `joinGroup`
+  sí es un doble controlado; queda dicho en un comentario junto a `joinGroupMock`.
+RED→GREEN: `join.test.ts` (2 casos), `load.test.ts` (fallo de miembros → rechaza; y el caso de éxito que fija lo de
+antes), `join-sheet.test.tsx` (resultado tardío con la hoja reabierta), los cuatro observados en rojo por la razón
+esperada. `docs/DESIGN.md` (apartado de T6b) al día. Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0`
+0; `npx vitest run` **129 ficheros / 1 423 pruebas + 1 todo**.

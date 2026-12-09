@@ -61,7 +61,12 @@ const CODE_CHARS = /^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]+$/;
  * campo es lo que se va a buscar.
  */
 export function normalizeGroupCode(raw: string): string {
-    return raw.replace(/\s+/g, '').toUpperCase().slice(0, MAX_CODE_LENGTH);
+    return sinEspaciosEnMayusculas(raw).slice(0, MAX_CODE_LENGTH);
+}
+
+/** Lo mismo sin el recorte: para lo pegado, donde un texto largo no es un código más corto. */
+function sinEspaciosEnMayusculas(raw: string): string {
+    return raw.replace(/\s+/g, '').toUpperCase();
 }
 
 /**
@@ -82,15 +87,25 @@ export function isJoinableCode(code: string): boolean {
 export function extractCodeFromText(text: string): string | null {
     const enlace = /[?&]code=([^&\s]+)/i.exec(text);
     if (enlace) {
-        const delEnlace = normalizeGroupCode(decodeURIComponent(enlace[1]));
+        let decodificado: string;
 
-        return CODE_CHARS.test(delEnlace) ? delEnlace : null;
+        try {
+            decodificado = decodeURIComponent(enlace[1]);
+        } catch {
+            // Un `%` mal formado: no hay código que leer, y el pegado lo dice en vez de romperse.
+            return null;
+        }
+
+        const delEnlace = sinEspaciosEnMayusculas(decodificado);
+
+        return delEnlace.length <= MAX_CODE_LENGTH && CODE_CHARS.test(delEnlace) ? delEnlace : null;
     }
 
     const palabras = text.split(/[^A-Za-z0-9]+/).filter(Boolean);
 
     for (const palabra of palabras) {
-        const candidato = normalizeGroupCode(palabra);
+        // Sin recortar: un token de 9 o más no se convierte en un código de 8 que nadie copió.
+        const candidato = sinEspaciosEnMayusculas(palabra);
 
         if (
             candidato.length >= JOIN_CODE_LENGTH &&

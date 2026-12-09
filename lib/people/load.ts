@@ -162,7 +162,9 @@ export async function loadGroupPeople(
     if (error) {
         console.error('Error fetching group members:', error);
 
-        return { people: [], wishCounts: {}, aliases: {} };
+        // Sin miembros leídos no se sabe quién hay: una lista vacía diría «Una persona, contigo
+        // dentro». Se falla, y quien llama confirma el alta sin recuento.
+        throw new Error(`Could not read the members of group ${groupId}`);
     }
 
     const ids = [...new Set(((data ?? []) as { user_id: string }[])

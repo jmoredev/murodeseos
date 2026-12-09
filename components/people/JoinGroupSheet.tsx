@@ -109,11 +109,20 @@ export function JoinGroupSheet({
     const [joined, setJoined] = useState<JoinedGroup | null>(null);
     /** El código ya se ha mandado al abrir: no se repite en cada render. */
     const enviadoAlAbrir = useRef(false);
+    /**
+     * Cuántas veces se ha abierto o cerrado la hoja. Un alta guarda el valor con el que salió y, si al
+     * volver ya no es el mismo, su resultado es de una hoja que ya no está: no se pinta en la nueva.
+     */
+    const apertura = useRef(0);
 
     useBackToClose(visible, onClose);
 
     // Cada vez que se abre, la hoja empieza donde toca: el código que le pasen (el de la tarjeta de
     // escritorio) o el campo vacío, sin errores ni confirmaciones de la vez anterior.
+    useEffect(() => {
+        apertura.current += 1;
+    }, [visible]);
+
     useEffect(() => {
         if (!visible) return;
 
@@ -146,6 +155,9 @@ export function JoinGroupSheet({
             const limpio = normalizeGroupCode(codigoEscrito ?? code);
             if (!isJoinableCode(limpio)) return;
 
+            const mia = apertura.current;
+            const sigueAbierta = () => mia === apertura.current;
+
             setJoining(true);
             setError(null);
             setUnknownCode(false);
@@ -153,14 +165,15 @@ export function JoinGroupSheet({
 
             try {
                 const grupo = await onSubmit(limpio);
-                setJoined(grupo);
+                if (sigueAbierta()) setJoined(grupo);
             } catch (fallo) {
+                if (!sigueAbierta()) return;
                 // Sólo «ese código no existe» lleva las palabras de P5: un fallo de red con ese
                 // disfraz mandaría a revisar un código que estaba bien.
                 setUnknownCode(isUnknownGroupCodeError(fallo));
                 setError(joinFailureMessage(fallo));
             } finally {
-                setJoining(false);
+                if (sigueAbierta()) setJoining(false);
             }
         },
         [code, onSubmit],
