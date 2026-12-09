@@ -775,3 +775,8 @@ RED→GREEN: `join.test.ts` (2 casos), `load.test.ts` (fallo de miembros → rec
 antes), `join-sheet.test.tsx` (resultado tardío con la hoja reabierta), los cuatro observados en rojo por la razón
 esperada. `docs/DESIGN.md` (apartado de T6b) al día. Checks: `npx tsc --noEmit -p .` 0; `npx eslint . --max-warnings=0`
 0; `npx vitest run` **129 ficheros / 1 423 pruebas + 1 todo**.
+Verificación independiente de L44 (riesgo 4, concurrencia): **PASS** en S4, S7, S17 y los cinco avisos; 14 sondas en
+`test-results/t6b-l44-probes/` (no versionadas, solapan con los tests del tramo). De ellas se fija la que faltaba: un
+**fallo** tardío no pinta el error en la hoja reabierta y en ella se puede unir (`join-sheet.test.tsx`, roja contra
+`9e6b6aa`). Aviso del verificador, inalcanzable hoy: si `initialCode` cambiara con la hoja abierta, un alta en vuelo
+aún pintaría su resultado (sus únicos setters están detrás del velo).

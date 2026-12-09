@@ -494,6 +494,44 @@ describe('unirse de verdad', () => {
         expect(screen.queryByTestId('join-sheet-done')).toBeNull();
         expect(screen.getByTestId('join-code-input')).toHaveValue('');
     });
+
+    it('un fallo tardío tampoco cae en la hoja reabierta, y en ella se puede unir', async () => {
+        type Alta = Awaited<ReturnType<typeof joinGroup>>;
+        let fallar: (motivo: Error) => void = () => {};
+        joinGroupMock.mockReturnValueOnce(
+            new Promise<Alta>((_resolve, reject) => {
+                fallar = reject;
+            }),
+        );
+        joinGroupMock.mockResolvedValueOnce({
+            group: { id: 'g1', name: 'Familia Martín', icon: '🎸' },
+            alreadyMember: false,
+        });
+
+        const hoja = await abrirHoja();
+
+        escribirCodigo('k7p2qx');
+        fireEvent.click(within(hoja).getByLabelText('Unirme al grupo'));
+        fireEvent.click(within(hoja).getByLabelText('Cerrar'));
+        await waitFor(() => {
+            expect(screen.queryByTestId('join-sheet')).toBeNull();
+        });
+
+        fireEvent.click(screen.getByLabelText('Unirme con un código'));
+        const nueva = await screen.findByTestId('join-sheet');
+
+        await act(async () => {
+            fallar(new Error('Ese código no existe'));
+        });
+
+        expect(screen.queryByTestId('join-sheet-error')).toBeNull();
+
+        escribirCodigo('k7p2qx');
+        fireEvent.click(within(nueva).getByLabelText('Unirme al grupo'));
+
+        expect(await screen.findByTestId('join-sheet-done')).toHaveTextContent('Ya estás en «Familia Martín»');
+        expect(joinGroupMock).toHaveBeenCalledTimes(2);
+    });
 });
 
 describe('«Pegar el código»', () => {
