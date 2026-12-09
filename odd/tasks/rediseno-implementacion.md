@@ -118,6 +118,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
 `group_members.group_alias` queda sin uso, no se borra); `?tab=groups`, `tab-grupos` y los objetivos del tour
 `grupos-lista`, `grupos-unirse` y `grupos-crear` siguen funcionando hasta T11 (S7).
 
+S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «Sí, como el artboard (Recomendado)» («Tú · Administras el grupo» + «Mi lista» en móvil; «Ver mi lista» en escritorio); permisos — «Cualquier admin, con migración (Recomendado)» (renombrar y eliminar valen para `group_members.role = 'admin'`, no sólo `groups.creator_id`); opciones — «En la ficha y en la pestaña (Recomendado)» (hoja «Opciones» en la ficha y el menú de la fila de Grupos, con el mismo código detrás); salir — «Sí, con la hoja del artboard 12 (Recomendado)» («¿Salir de «…»?», «Nada se borra…», el código para volver; tras salir, a Personas); último admin — «No se deja salir y se explica (Recomendado)»; avisos — «Pantalla nueva como el artboard (Recomendado)» (`/groups/[id]/avisos`, 5 interruptores, antelación 3/7/14; un valor guardado fuera de la lista se enseña tal cual hasta que se cambie); invitar — «Sí, hoja común con la pestaña (Recomendado)» («Copiar enlace», «Copiar código»; en escritorio, la tarjeta «Invita a alguien»); estados no dibujados — «Reusar las palabras y el esqueleto de T6a (Recomendado)». Límites: la única migración es la de permisos (riesgo alto, su propio commit); el objetivo del tour `grupo-participantes` y `/groups/tour-group` siguen hasta T11; los e2e que abren los avisos por su etiqueta se actualizan en el tramo que los cambie.
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -164,7 +166,12 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
 - [x] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
   `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commits 07b0ade, ac17da0, 865458a, e2a4bc7, 3cd6847 · PR #111, squash `aba430e` en `feat/rediseno`
-- [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
+- [ ] T7a — Modelo y carga de la ficha de grupo (filas con alias, fecha y deseos; meta; próximas celebraciones; permisos), sin UI. S4, S7, S18 · worker · rama `feat/rediseno-07-grupo` · commit —
+- [ ] T7b — La ficha (04 P1 y escritorio): cabecera, acciones, celebraciones, participantes con tu fila, esqueleto y estados. S4, S7, S18 · — · commit —
+- [ ] T7c — Migración: renombrar y eliminar para cualquier admin del grupo (RLS), con sus pruebas. S18 · — · commit propio (riesgo alto) —
+- [ ] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit —
+- [ ] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit —
+- [ ] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
@@ -894,3 +901,11 @@ revisiones `review-92657be03d3660b1` y `review-821efffc86149c42` quedaron `escal
 L52 — 2026-12-09, propietario: «Squash de #111 y seguir con T7». CI de #111 verde (tipos y unitarias; e2e Chromium con
 el caso nuevo del alias) → squash `aba430e`, mismo árbol que la punta de T6c. **T6 cerrado.** T7 sale de ahí, en
 `feat/rediseno-07-grupo`.
+
+L53 — 2026-12-09, decisiones del propietario para T7 (respuestas verbatim, recogidas en S18): «Sí, como el artboard
+(Recomendado)»; «Cualquier admin, con migración (Recomendado)»; «En la ficha y en la pestaña (Recomendado)»; «Sí, con la
+hoja del artboard 12 (Recomendado)»; «No se deja salir y se explica (Recomendado)»; «Pantalla nueva como el artboard
+(Recomendado)»; «Sí, hoja común con la pestaña (Recomendado)»; «Reusar las palabras y el esqueleto de T6a
+(Recomendado)». Mapa previo (explorador): renombrar/eliminar dependen hoy de `groups.creator_id` en la RLS
+(`supabase/migrations/20260102122206_estructura_inicial.sql:642,650`) mientras la UI decide por `role = 'admin'`; «Salir»
+no existe; los avisos tienen 6 opciones (con sorteo) y antelación 1–365 (defecto 15). T7 se parte en T7a–T7f.
