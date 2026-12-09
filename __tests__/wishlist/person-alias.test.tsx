@@ -245,7 +245,10 @@ describe('el alias guardado se lee al entrar', () => {
 
         await abrirFicha();
 
-        expect(getUserAliases).toHaveBeenCalled();
+        // La lectura va en su propio efecto y puede salir después de pintar la ficha: se espera.
+        await waitFor(() => {
+            expect(getUserAliases).toHaveBeenCalled();
+        });
         // El alias se aplica **cuando llega** (R3-002): la ficha no espera por él.
         expect(await screen.findByText('Lista de Abuela Carmen')).toBeInTheDocument();
 
