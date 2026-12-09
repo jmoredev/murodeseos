@@ -756,3 +756,6 @@ pudiste unirte ni invita a repetir un alta hecha. RED→GREEN: caso nuevo en `__
 (alta correcta + lectura que falla → P6 sin recuento ni lista, sin el error, una sola llamada a `joinGroup` y la
 pestaña recargada), observado en rojo (sin confirmación) contra el código anterior. Checks: `npx tsc --noEmit -p .` 0;
 `npx eslint . --max-warnings=0` 0; `npx vitest run` **129 ficheros / 1 418 pruebas + 1 todo**. Los avisos no bloqueantes de L42 siguen para después.
+Revisión nativa `review-11ddafd2240f50bf` retomada sobre `a91616c` (base `db67e4b`): el validador dirigido aprobó la
+corrección y el acuse consumió la autoridad (**approved**). Quedan como trabajo posterior los avisos no bloqueantes
+R3-001…R3-005, R4-002 y R4-003 (los de L42). Siguiente: T6c.
