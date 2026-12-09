@@ -26,6 +26,10 @@ import { useToast } from '@/components/Toast';
 import { demoMemberById, demoWishesForMember } from '@/lib/tour/demo-data';
 import { useTourActive } from '@/components/tour/TourState';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
+import { getUserAliases, setUserAlias } from '@/lib/aliases';
+import { AliasSheet } from '@/components/people/AliasSheet';
+import { ALIAS_EDIT_ACTION, ALIAS_REMOVE_ERROR, ALIAS_SAVE_ERROR } from '@/lib/people/alias';
+import { nearestCelebration } from '@/lib/people/personas';
 
 export default function UserWishlistPage() {
     const router = useRouter();
@@ -51,6 +55,13 @@ export default function UserWishlistPage() {
     const [reservationDegraded, setReservationDegraded] = useState(false);
     /** Los grupos de la otra persona que puedes ver: los que tenéis en común (08 · D1). */
     const [personGroups, setPersonGroups] = useState<WishDetailGroup[]>([]);
+    /**
+     * El alias privado de esa persona (`user_aliases`, S17): es el nombre que ves tú y manda en la
+     * cabecera. `null` cuando no tienes alias puesto.
+     */
+    const [alias, setAlias] = useState<string | null>(null);
+    /** La hoja «Alias de X» (07 · P7, T6c). */
+    const [aliasSheetOpen, setAliasSheetOpen] = useState(false);
     const { showToast, ToastComponent } = useToast();
     const isDesktop = useIsDesktop();
     const isOwner = !!user?.id && user.id === targetUserId;
@@ -68,9 +79,36 @@ export default function UserWishlistPage() {
         [mostrarDemo, targetUserId, items],
     );
     /** El perfil que lee la cabecera y el panel lateral, sea del tour o de la base de datos. */
-    const perfilMostrado = mostrarDemo && miembroDemo
-        ? { display_name: miembroDemo.profiles.display_name, avatar_url: miembroDemo.profiles.avatar_url }
-        : targetProfile;
+    const perfilMostrado = useMemo(
+        () => (mostrarDemo && miembroDemo
+            ? { display_name: miembroDemo.profiles.display_name, avatar_url: miembroDemo.profiles.avatar_url }
+            : targetProfile),
+        [mostrarDemo, miembroDemo, targetProfile],
+    );
+
+    /**
+     * El nombre **público** de la persona: lo que ven los demás y lo que dice la hoja de su alias
+     * («Alias de Carmen», «los demás siguen viendo «Carmen»»).
+     */
+    const nombrePublico = perfilMostrado?.display_name?.trim() || targetUserName || 'Usuario';
+    /** Tu alias, si lo tienes. En tu propia lista nunca se aplica: el alias es para las demás. */
+    const nombreConAlias = isOwner ? null : alias?.trim() || null;
+    /**
+     * El perfil con el nombre que ves: con alias manda el tuyo (S17), que es lo que promete el
+     * artboard («el nombre que ves manda»), y detrás sigue el público.
+     */
+    const perfilVisible = useMemo(
+        () => (nombreConAlias ? { ...(perfilMostrado ?? {}), display_name: nombreConAlias } : perfilMostrado),
+        [perfilMostrado, nombreConAlias],
+    );
+    /** La fecha que se acerca, para la línea de quién es de la hoja del alias (07 · P7). */
+    const celebracionPersona = useMemo(() => nearestCelebration(targetProfile, new Date()), [targetProfile]);
+    /**
+     * ¿Se ofrece «Editar alias»? En la ficha de **otra** persona que exista en la base (S17: «No,
+     * sólo las demás personas»). Con los datos del tour no: ese miembro no existe en
+     * `user_aliases` y el alias escribiría donde no se debe.
+     */
+    const mostrarAlias = !isOwner && !mostrarDemo && !!targetUserId;
 
     // Deep-link de notificación (`wish_added`): al llegar con `?wish=<id>`, se abre
     // el detalle de ese deseo en cuanto la lista carga. Se consume una sola vez:
@@ -108,6 +146,16 @@ export default function UserWishlistPage() {
             try {
                 const { data: { user: currentUser } } = await supabase.auth.getUser();
                 setUser(currentUser);
+
+                // El alias es privado y por persona (`user_aliases`, S17), y es lo más secundario de
+                // la ficha: si su lectura falla se pinta el nombre público, nunca una pantalla rota.
+                try {
+                    const aliasMios = await getUserAliases();
+                    setAlias(aliasMios[targetUserId]?.trim() || null);
+                } catch (aliasError) {
+                    console.error('Error fetching aliases:', aliasError);
+                    setAlias(null);
+                }
 
                 // Cargar perfil del usuario objetivo
                 const { data: profileData, error: profileError } = await supabase
@@ -284,6 +332,29 @@ export default function UserWishlistPage() {
     };
 
     /**
+     * Guardar el alias, ya recortado por la hoja (`lib/people/alias.ts`): una sola escritura, con el
+     * id de esa persona. `setUserAlias` devuelve `false` si no pudo (sin sesión o error de la base),
+     * y eso **no** es un guardado: se lanza y la hoja lo cuenta sin cerrarse.
+     */
+    const guardarAlias = async (nuevoAlias: string) => {
+        const limpio = nuevoAlias.trim();
+        if (!limpio) return;
+
+        const guardado = await setUserAlias(targetUserId, limpio);
+        if (!guardado) throw new Error(ALIAS_SAVE_ERROR);
+
+        setAlias(limpio);
+    };
+
+    /** Quitar el alias: el mismo camino de siempre, con el alias vacío (borra la fila). */
+    const quitarAlias = async () => {
+        const borrado = await setUserAlias(targetUserId, '');
+        if (!borrado) throw new Error(ALIAS_REMOVE_ERROR);
+
+        setAlias(null);
+    };
+
+    /**
      * En la lista de un miembro del tour no hay acciones que ofrecer (D1, D5): reservar y cancelar
      * escriben en la base de datos y estos deseos no existen allí. La tarjeta pinta el estado de
      * reserva igual —incluido el «Reservado» del que ya lo tiene otra persona—, pero sin botones.
@@ -334,7 +405,7 @@ export default function UserWishlistPage() {
                         </Pressable>
                         <View className="flex-1">
                             <Text className="text-3xl font-display text-on-background tracking-tight" numberOfLines={1}>
-                                Lista de {perfilMostrado?.display_name || targetUserName || 'Usuario'}
+                                Lista de {perfilVisible?.display_name || targetUserName || 'Usuario'}
                             </Text>
                             <Text className="text-on-surface/70 font-sans-bold uppercase text-xs tracking-widest mt-2">
                                 Wishlist pública
@@ -359,6 +430,28 @@ export default function UserWishlistPage() {
                         </Pressable>
                     )}
                 </View>
+
+                {/* «Editar alias» (07 · P7, T6c · S17): el alias de persona se edita desde su ficha. */}
+                {mostrarAlias ? (
+                    <View className="-mt-6 mb-6 flex-row justify-end">
+                        <Pressable
+                            onPress={() => setAliasSheetOpen(true)}
+                            accessibilityRole="button"
+                            accessibilityLabel={ALIAS_EDIT_ACTION}
+                            testID="alias-edit-button"
+                            className="min-h-[44px] shrink-0 flex-row items-center gap-1.5 rounded-full border-2 border-border-strong bg-surface px-3.5 py-1.5 active:bg-hover-control"
+                        >
+                            <AppIcon
+                                name="edit-2"
+                                size={16}
+                                className="text-ink"
+                                accessibilityElementsHidden
+                                importantForAccessibility="no"
+                            />
+                            <Text className="text-[16px] font-sans-bold text-ink">{ALIAS_EDIT_ACTION}</Text>
+                        </Pressable>
+                    </View>
+                ) : null}
 
                 {reservationDegraded ? (
                     <View className="mb-6 rounded-2xl bg-surface-container-low px-4 py-3">
@@ -401,7 +494,7 @@ export default function UserWishlistPage() {
                     {/* Desktop Sidebar (Profile Info) */}
                     {isDesktop && (
                         <View className="w-80">
-                            <ProfileInfoSection profile={perfilMostrado} isDesktop={true} />
+                            <ProfileInfoSection profile={perfilVisible} isDesktop={true} />
                         </View>
                     )}
                 </View>
@@ -414,7 +507,7 @@ export default function UserWishlistPage() {
                 isOwner={isOwner}
                 onReserve={reservar}
                 onCancelReserve={cancelarReserva}
-                person={perfilMostrado}
+                person={perfilVisible}
                 personGroups={personGroups}
                 siblings={deseosMostrados}
                 onOpenSibling={setSelectedItem}
@@ -433,6 +526,21 @@ export default function UserWishlistPage() {
                 onConfirm={confirmarReserva}
                 busy={!!confirmandoReserva && reservandoIds.has(confirmandoReserva.id)}
             />
+
+            {/* La hoja del alias (07 · P7, T6c): sólo en la ficha de otra persona. */}
+            {mostrarAlias ? (
+                <AliasSheet
+                    visible={aliasSheetOpen}
+                    onClose={() => setAliasSheetOpen(false)}
+                    publicName={nombrePublico}
+                    avatar={perfilMostrado?.avatar_url}
+                    groups={personGroups}
+                    celebration={celebracionPersona}
+                    alias={alias}
+                    onSave={guardarAlias}
+                    onRemove={quitarAlias}
+                />
+            ) : null}
 
             {/* Mobile Info Modal */}
             <Modal
@@ -470,7 +578,7 @@ export default function UserWishlistPage() {
                         </View>
 
                         <ScrollView className="px-4">
-                            <ProfileInfoSection profile={targetProfile} isDesktop={false} />
+                            <ProfileInfoSection profile={perfilVisible} isDesktop={false} />
                         </ScrollView>
                     </View>
                 </View>

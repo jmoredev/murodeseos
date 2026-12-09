@@ -222,6 +222,9 @@ describe('Lista del miembro de demostración', () => {
         // Reservar y cancelar escriben en la base de datos: en un miembro de ejemplo no existen.
         expect(screen.queryByTestId('wish-reserve-button')).toBeNull();
         expect(screen.queryByTestId('wish-cancel-reserve-button')).toBeNull();
+        // El alias también escribe (`user_aliases`) y la persona de ejemplo no existe allí: T6c no
+        // ofrece «Editar alias» sobre los datos del tour.
+        expect(screen.queryByLabelText('Editar alias')).toBeNull();
 
         fireEvent.click(screen.getByText(DEMO_MEMBER_WISHES[0].title));
 
