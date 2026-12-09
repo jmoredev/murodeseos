@@ -156,14 +156,14 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   (desde T5a) · commit d56b5af · PR #107, squash `5409236`
 - [x] T5c — Detalle del deseo propio (08 P5, D2): tocar tu tarjeta abre el detalle; «¿Quién puede verlo?», aviso de
   sorpresa, «Editar deseo» y «Ya lo tengo». S4, S7, S16 · inline · rama `feat/rediseno-05c-propio` (desde T5b) · commit 5425c44 · PR #108
-- [ ] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
+- [x] T6a — Personas | Grupos (07 P1–P3, P8, P9, D1): selector que recuerda la última vista; «Personas» con cada persona
   una vez (sin ti), sus deseos visibles, sus grupos como enlaces y la próxima fecha; «Grupos» sin alias de grupo;
   búsqueda por vista con salto a la otra; vacíos; escritorio en dos columnas; esqueleto. S4, S7, S17 · worker · rama
-  `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b`
-- [ ] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
-  `feat/rediseno-06b-unirse` (desde T6a) · commit cb85d12
+  `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b` · PR #109, squash `1e23f55` en `feat/rediseno`
+- [x] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
+  `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
 - [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
-  `feat/rediseno-06c-alias` (desde T6b) · commit —
+  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commit —
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
@@ -780,3 +780,7 @@ Verificación independiente de L44 (riesgo 4, concurrencia): **PASS** en S4, S7,
 **fallo** tardío no pinta el error en la hoja reabierta y en ella se puede unir (`join-sheet.test.tsx`, roja contra
 `9e6b6aa`). Aviso del verificador, inalcanzable hoy: si `initialCode` cambiara con la hoja abierta, un alta en vuelo
 aún pintaría su resultado (sus únicos setters están detrás del velo).
+
+L45 — 2026-12-09, propietario: «Squash de #109 y después #110». #109 (T6a) → squash `1e23f55`; #110 reapuntado a
+`feat/rediseno` y puesto al día con `merge -s ours` (el árbol del squash era el de `db67e4b`, base de T6b; ningún fichero
+cambió), CI verde (tipos y unitarias; e2e Chromium) → squash `ad5d9a3`, mismo árbol que la punta de T6b. T6c sale de ahí.
