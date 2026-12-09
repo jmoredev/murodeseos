@@ -161,19 +161,24 @@ describe('loadGroupPage: la ficha de un grupo', () => {
         expect(datos.participants[0].subline).toBe('Tú · Administras el grupo');
         expect(datos.participants[1].dateLine).toBe('Su santo · 3 de diciembre');
         expect(datos.participants[2].dateLine).toBe('Sin fechas todavía');
-        expect(datos.celebrations).toEqual([
-            {
-                id: 'javier-santo',
-                participantId: 'javier',
-                name: 'Javier',
-                label: 'Su santo',
-                title: 'Javier · Su santo',
-                dateLine: '3 de diciembre',
-                days: 7,
-                daysLine: 'Faltan 7 días',
-                isNext: true,
-            },
+        // L56: «Las 3 más cercanas, sin límite». Ya no hay ventana de 15 días que recorte: Javier
+        // entra con sus dos fechas —el santo a 7 días y el cumpleaños a 16— y «La próxima» se queda
+        // en la primera. Es lo que el artboard dibuja en su columna de escritorio.
+        expect(datos.celebrations.map((celebracion) => `${celebracion.title} · ${celebracion.daysLine}`)).toEqual([
+            'Javier · Su santo · Faltan 7 días',
+            'Javier · Su cumpleaños · Faltan 16 días',
         ]);
+        expect(datos.celebrations[0]).toEqual({
+            id: 'javier-santo',
+            participantId: 'javier',
+            name: 'Javier',
+            label: 'Su santo',
+            title: 'Javier · Su santo',
+            dateLine: '3 de diciembre',
+            days: 7,
+            daysLine: 'Faltan 7 días',
+            isNext: true,
+        });
     });
 
     it('cuenta los deseos que puedes ver de cada uno, también los tuyos', async () => {

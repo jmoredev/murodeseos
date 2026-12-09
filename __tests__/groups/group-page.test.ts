@@ -12,6 +12,11 @@ import { DEMO_GROUP, DEMO_GROUP_MEMBERS } from '@/lib/tour/demo-data';
  * «Su santo · 3 de diciembre», «Cumpleaños · 9 de enero», «Sin fechas todavía», «Javier · Su santo»,
  * «Faltan 7 días».
  *
+ * Las decisiones del propietario para T7b (L56) están fijadas aquí: las **tres** celebraciones más
+ * cercanas de los demás **sin límite de días** (el artboard dibuja una a 16 días y otra a 44),
+ * «Su santo» **siempre** —nunca «Onomástica»—, tu fila sin administrar dice **«Tú» a secas** y tus
+ * fechas no entran nunca en la lista.
+ *
  * El «hoy» es el del artboard (26 de noviembre de 2026), para que las cuentas de días sean las que
  * el diseño dibuja.
  */
@@ -143,7 +148,9 @@ describe('las filas de los participantes (04 · P1, D)', () => {
         );
 
         expect(yo.role).toBe('member');
-        expect(yo.subline).toBe('Tú · Miembro del grupo');
+        // L56: ««Tú» a secas». El artboard sólo dibuja la fila de quien administra; el caso del
+        // miembro no inventa una frase que el diseño no tiene.
+        expect(yo.subline).toBe('Tú');
     });
 
     it('las demás llevan su cuenta de deseos y «Ver su lista»', () => {
@@ -203,10 +210,33 @@ describe('las filas de los participantes (04 · P1, D)', () => {
 });
 
 describe('«Próximas celebraciones» (04 · P1, D)', () => {
-    it('la primera es «La próxima», con el día y los días que faltan', () => {
-        const [primera, ...resto] = ficha().celebrations;
+    it('son las tres más cercanas de los demás, sin límite de días (L56)', () => {
+        // El artboard entero, y las tres filas que dibuja su columna de escritorio: 7, 16 y 44 días.
+        // Ninguna ventana las recorta: lo que decide es la cercanía y el tope de tres.
+        const datos = ficha();
 
         expect(NEXT_CELEBRATION_LABEL).toBe('La próxima');
+        expect(datos.celebrations.map((celebracion) => celebracion.title)).toEqual([
+            'Javier · Su santo',
+            'Javier · Su cumpleaños',
+            'Pablo · Su cumpleaños',
+        ]);
+        expect(datos.celebrations.map((celebracion) => celebracion.dateLine)).toEqual([
+            '3 de diciembre',
+            '12 de diciembre',
+            '9 de enero',
+        ]);
+        expect(datos.celebrations.map((celebracion) => celebracion.daysLine)).toEqual([
+            'Faltan 7 días',
+            'Faltan 16 días',
+            'Faltan 44 días',
+        ]);
+        expect(datos.celebrations.map((celebracion) => celebracion.isNext)).toEqual([true, false, false]);
+    });
+
+    it('la primera lleva «La próxima», su día y los días que faltan', () => {
+        const [primera] = ficha().celebrations;
+
         expect(primera).toEqual({
             id: 'javier-santo',
             participantId: 'javier',
@@ -218,26 +248,80 @@ describe('«Próximas celebraciones» (04 · P1, D)', () => {
             daysLine: 'Faltan 7 días',
             isNext: true,
         });
-        expect(resto).toEqual([]);
     });
 
-    it('la ventana es la de «Personas»: 15 días dentro, 16 fuera', () => {
-        // El artboard dibuja el cumpleaños de Javier a 16 días («Faltan 16 días»), pero la ventana
-        // que decide qué es «una próxima celebración» es la misma que la de «Personas» (15 días, la
-        // antelación por defecto de los avisos) y aquí no se cambia.
-        const datos = ficha();
-
-        expect(datos.celebrations.map((celebracion) => celebracion.title)).toEqual(['Javier · Su santo']);
-
-        const justoEnLaVentana = ficha({
+    it('nunca son más de tres', () => {
+        const datos = ficha({
             members: [
                 MIEMBROS[0],
-                { user_id: 'marta', role: 'member', profiles: { display_name: 'Marta', birth_date: '1990-12-11' } },
+                { user_id: 'a', role: 'member', profiles: { display_name: 'Ana', name_day: '2000-11-27' } },
+                { user_id: 'b', role: 'member', profiles: { display_name: 'Bea', name_day: '2000-11-28' } },
+                { user_id: 'c', role: 'member', profiles: { display_name: 'Celia', name_day: '2000-11-29' } },
+                { user_id: 'd', role: 'member', profiles: { display_name: 'Dani', name_day: '2000-11-30' } },
             ],
             aliases: {},
         });
 
-        expect(justoEnLaVentana.celebrations.map((celebracion) => celebracion.daysLine)).toEqual(['Faltan 15 días']);
+        expect(datos.celebrations).toHaveLength(3);
+        expect(datos.celebrations.map((celebracion) => celebracion.name)).toEqual(['Ana', 'Bea', 'Celia']);
+        expect(datos.celebrations.map((celebracion) => celebracion.daysLine)).toEqual([
+            'Falta 1 día',
+            'Faltan 2 días',
+            'Faltan 3 días',
+        ]);
+    });
+
+    it('una fecha muy lejana entra si está entre las tres más cercanas', () => {
+        // El santo de Carmen cae a 232 días y aun así es la segunda de tres: la lista no miente
+        // diciendo que no hay celebraciones cuando sí las hay.
+        const datos = ficha({ members: [MIEMBROS[0], MIEMBROS[1], MIEMBROS[2]], aliases: {} });
+
+        expect(datos.celebrations.map((celebracion) => celebracion.title)).toEqual([
+            'Javier · Su santo',
+            'Javier · Su cumpleaños',
+            'Carmen · Su santo',
+        ]);
+        expect(datos.celebrations.map((celebracion) => celebracion.daysLine)).toEqual([
+            'Faltan 7 días',
+            'Faltan 16 días',
+            'Faltan 232 días',
+        ]);
+    });
+
+    it('la palabra del santo es siempre «Su santo», nunca «Onomástica» (L56)', () => {
+        // El artboard escribe «Onomástica» en la fila de Carmen y «Su santo» en la de Javier, pero
+        // las dos salen de la misma columna (`name_day`): la app dice «Su santo» siempre, en la
+        // fila y en la lista.
+        const datos = ficha({
+            members: [
+                MIEMBROS[0],
+                { user_id: 'carmen', role: 'member', profiles: { display_name: 'Carmen', name_day: '2000-12-03' } },
+            ],
+            aliases: {},
+        });
+
+        expect(fila(datos, 'carmen').dateLine).toBe('Su santo · 3 de diciembre');
+        expect(datos.celebrations.map((celebracion) => celebracion.label)).toEqual(['Su santo']);
+        expect(JSON.stringify(datos)).not.toContain('Onomástica');
+    });
+
+    it('la fila dice la fecha más cercana de esa persona, sea santo o cumpleaños', () => {
+        // La palabra del santo es siempre «Su santo»; lo que cambia es **cuál** de las dos fechas se
+        // enseña en la fila: la que llega antes, como en «Personas» (S17).
+        const datos = ficha({
+            members: [
+                MIEMBROS[0],
+                {
+                    user_id: 'marta',
+                    role: 'member',
+                    profiles: { display_name: 'Marta', name_day: '2000-12-20', birth_date: '1990-12-01' },
+                },
+            ],
+            aliases: {},
+        });
+
+        expect(fila(datos, 'marta').dateLine).toBe('Cumpleaños · 1 de diciembre');
+        expect(datos.celebrations.map((celebracion) => celebracion.label)).toEqual(['Su cumpleaños', 'Su santo']);
     });
 
     it('se ordenan por cercanía, con «La próxima» sólo en la primera', () => {
@@ -261,6 +345,7 @@ describe('«Próximas celebraciones» (04 · P1, D)', () => {
             'Faltan 7 días',
             'Faltan 15 días',
         ]);
+        expect(datos.celebrations).toHaveLength(3);
         expect(datos.celebrations.map((celebracion) => celebracion.isNext)).toEqual([true, false, false]);
     });
 
@@ -297,6 +382,8 @@ describe('«Próximas celebraciones» (04 · P1, D)', () => {
     });
 
     it('tu propia fecha no entra en la lista: son las de los demás', () => {
+        // Tu santo es el más cercano de todos (5 días) y aun así no sale: la lista es de los demás,
+        // y no se rellena con las tuyas cuando hay hueco (L56).
         const datos = ficha({
             members: [
                 { ...MIEMBROS[0], profiles: { ...MIEMBROS[0].profiles, name_day: '2000-12-01' } },
@@ -305,7 +392,11 @@ describe('«Próximas celebraciones» (04 · P1, D)', () => {
             aliases: {},
         });
 
-        expect(datos.celebrations.map((celebracion) => celebracion.name)).toEqual(['Javier']);
+        expect(datos.celebrations.map((celebracion) => celebracion.title)).toEqual([
+            'Javier · Su santo',
+            'Javier · Su cumpleaños',
+        ]);
+        expect(datos.celebrations.every((celebracion) => celebracion.participantId !== 'yo')).toBe(true);
     });
 
     it('con alias, la celebración se lee con el nombre que ves', () => {
@@ -314,7 +405,7 @@ describe('«Próximas celebraciones» (04 · P1, D)', () => {
             aliases: { carmen: 'Abuela Carmen' },
         });
 
-        expect(datos.celebrations).toEqual([]);
+        expect(datos.celebrations.map((celebracion) => celebracion.title)).toEqual(['Abuela Carmen · Su santo']);
 
         const conFecha = ficha({
             members: [

@@ -27,9 +27,16 @@ const { params, routerPush } = vi.hoisted(() => ({
 
 // El mock global de `vitest.setup.ts` devuelve parámetros vacíos; estas pruebas necesitan los del
 // tour, así que se sustituye entero y se conserva la forma que ya consumen las listas de la portada.
+//
+// El objeto del router es **estable** (uno solo para todas las llamadas) a propósito: el mock global
+// devuelve uno nuevo en cada render, y las pantallas que resuelven su carga en un efecto con `router`
+// en las dependencias —la ficha de grupo, T7b— volverían a cargar en cada render hasta agotar la
+// memoria. Un router que cambia de identidad no es lo que pasa en la app.
+const routerMock = { push: routerPush, replace: vi.fn(), back: vi.fn(), setParams: vi.fn() };
+
 vi.mock('expo-router', () => ({
     Link: ({ children }: any) => children,
-    useRouter: () => ({ push: routerPush, replace: vi.fn(), back: vi.fn(), setParams: vi.fn() }),
+    useRouter: () => routerMock,
     useFocusEffect: (callback: any) => {
         React.useEffect(callback, [callback]);
     },
@@ -159,11 +166,19 @@ describe('Detalle del grupo de demostración', () => {
     it('pinta el grupo del tour con sus miembros y no pregunta a Supabase', () => {
         render(<GroupDetailsPage />);
 
-        // El nombre sale dos veces: en la cabecera y en la tarjeta del grupo.
+        // El nombre sale una vez en la cabecera de la ficha.
         expect(screen.getAllByText(DEMO_GROUP.name).length).toBeGreaterThan(0);
         for (const miembro of DEMO_GROUP_MEMBERS) {
             expect(screen.getByText(miembro.profiles.display_name)).toBeInTheDocument();
         }
+
+        // Desde T7b la ficha del tour se pinta con **el modelo de verdad** (`buildDemoGroupPage`):
+        // la meta es la del artboard, y lo que los datos de ejemplo no traen se dice con las
+        // palabras de T6a («Sin fechas todavía»), no se deja en blanco.
+        expect(screen.getByTestId('grupo-meta')).toHaveTextContent('4 participantes');
+        expect(screen.getAllByText('Sin fechas todavía').length).toBeGreaterThan(0);
+        // Y el bloque que la parada `detalle-grupo` señala sigue existiendo.
+        expect(screen.getByTestId('grupo-participantes')).toBeInTheDocument();
 
         // Ni el grupo ni sus miembros existen en la base de datos (D1): pedirlos daría una pantalla
         // de error, así que no se pide nada, ni siquiera la sesión.

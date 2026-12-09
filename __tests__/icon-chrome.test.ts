@@ -33,6 +33,13 @@ const CHROME_FILES = [
     'components/people/GroupRow.tsx',
     'components/people/PersonRow.tsx',
     'components/people/pieces.tsx',
+    // T7b: la ficha de grupo (04) se reescribió sobre estas piezas y su chrome es el mismo.
+    'components/groups/page/CelebrationList.tsx',
+    'components/groups/page/GroupPageScreen.tsx',
+    'components/groups/page/GroupPageSkeleton.tsx',
+    'components/groups/page/GroupPageStates.tsx',
+    'components/groups/page/InviteCard.tsx',
+    'components/groups/page/ParticipantList.tsx',
     'components/ResponsiveLayout.tsx',
     'components/WishDetailModal.tsx',
     'components/WishListTab.tsx',
@@ -48,13 +55,17 @@ const GLIFOS_PROHIBIDOS = ['🎁', '👥', '👤', '✓', '✕', '⋮', '✎', '
 
 /**
  * El icono de grupo NO es chrome: es un dato (`groups.icon` de la base de
- * datos), el usuario lo elige y en `app/groups/[id]/index.tsx` se renderiza el
- * valor de BD con `🎁` como fallback del dato. Se excluye SOLO ese fichero,
- * no por línea — el patrón de excepciones indexadas por línea desplazaba
- * las claves en cada edición y provocaba bucles (ver el comentario de
- * "retirada de exenciones" en `contrast-floor.test.ts`).
+ * datos) que el usuario elige y que pinta el **modelo** de la ficha
+ * (`lib/groups/group-page.ts`, con `🎁` como fallback del dato), no el chrome.
+ *
+ * Hasta T7b había aquí una excepción para `app/groups/[id]/index.tsx`, que era
+ * quien pintaba ese emoji. La ficha nueva delega el dato en el modelo, así que
+ * el fichero de la ruta ya no tiene ningún glifo y la exención se retira: el
+ * conjunto queda vacío a propósito, y no se deja una entrada que ya no exime de
+ * nada (el patrón de exenciones indexadas por línea se retiró en su día por
+ * desplazar claves en cada edición).
  */
-const EXCEPCIONES = new Set(['app/groups/[id]/index.tsx']);
+const EXCEPCIONES = new Set<string>([]);
 
 /** Recolecta recursivamente los .ts/.tsx de un árbol usado para buscar importaciones prohibidas. */
 function collectTsFiles(dir: string, out: string[] = []): string[] {

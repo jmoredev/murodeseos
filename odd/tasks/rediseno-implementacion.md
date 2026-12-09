@@ -944,3 +944,16 @@ interruptores y la antelación están deshabilitados (entrada ignorada). RED→G
 L56 — 2026-12-09, decisiones del propietario para T7b (verbatim, añadidas a S18): «Las 3 más cercanas, sin límite
 (Recomendado)»; ««Su santo» siempre (Recomendado)»; ««Tú» a secas (Recomendado)»; «No, solo las de los demás
 (Recomendado)». T7a fijaba la ventana de 15 días y «Tú · Miembro del grupo»: T7b los ajusta en el modelo.
+
+L57 — 2026-12-09, T7b (worker). La ficha de grupo (04 · P1 y D1) sobre el modelo de T7a: `components/groups/page/`
+(pantalla, filas y tarjetas, celebraciones, tarjeta «Invita a alguien», esqueleto, error y grupo inexistente, copy) y una
+ruta que sólo resuelve sesión, carga, vuelta y acciones. Móvil: «‹ Personas» (`dismissTo('/?tab=groups')`), nombre, meta,
+«Invitar a alguien» (comparte con `shareGroup`; hoja en T7e) y «Opciones» ⋮ (navega a `/avisos`; hoja en T7d) con el nombre
+accesible que usan los e2e. Escritorio: cabecera en tarjeta, rejilla con «Ver su lista»/«Ver mi lista» y, a la derecha,
+celebraciones e «Invita a alguien» con el código en campo de sólo lectura y «Copiar enlace»/«Copiar código». Se retiran
+«Detalles del grupo» y la tarjeta «Código: …»; cada fila abre `/wishlist/[id]` y la tuya `?tab=wishlist`. L56 en el modelo:
+las tres celebraciones más cercanas sin ventana, «Su santo» siempre, «Tú» a secas sin administrar y tus fechas fuera;
+`lib/people/*` intacto. `buildDemoGroupPage()` pinta `/groups/tour-group` y `useTourTarget('grupo-participantes')` sigue en
+la ruta. RED→GREEN: `group-page.test.ts` (7 rojos → 28), `group-page-screen.test.tsx` (18, rojo por módulo ausente) y la
+expectativa de `load.test.ts` al tope nuevo (aprobada por el padre). Cinco e2e abren la lista con `getByLabel('Ver la lista
+de …')`, **sin ejecutar en local**. tsc 0, eslint 0. `contrast-floor` queda en 61 usos sobre un suelo de 60.

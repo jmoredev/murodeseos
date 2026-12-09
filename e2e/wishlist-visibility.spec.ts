@@ -123,7 +123,10 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         // 3. Juan navega directo al grupo E2E para evitar fragilidad del tab "Mis grupos"
         await page.goto(`/groups/${E2E_CONFIG.group.id}`);
         await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}`));
-        await page.getByText(E2E_CONFIG.user.displayName).first().click({ force: true });
+        // T7b: cada fila de «Participantes» es un enlace con nombre propio («Ver la lista de …»).
+        // Ya no se busca el nombre por su texto: en la ficha nueva ese nombre también aparece en
+        // «Próximas celebraciones», que no navega a ninguna parte.
+        await page.getByLabel(`Ver la lista de ${E2E_CONFIG.user.displayName}`).click();
 
         // 4. Verificar visibilidad
         // El regalo público debe ser visible

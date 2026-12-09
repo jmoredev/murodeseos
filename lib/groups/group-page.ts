@@ -8,20 +8,25 @@
  * Reglas del artboard que este módulo hace cumplir:
  *
  * 1. **Sales tú, y primero** (S18: «Sí, como el artboard»): la ficha incluye tu fila, con «Tú ·
- *    Administras el grupo» cuando administras, «Mi lista» en el móvil y «Ver mi lista» con tu cuenta
- *    de deseos en escritorio (04 · P1 y D1). Después, cada uno en el orden en que llegó al grupo: es
- *    el orden que enseña el artboard y el que ya usa la hoja de unirse (07 · P6).
+ *    Administras el grupo» cuando administras, «Tú» a secas cuando no (L56), «Mi lista» en el móvil
+ *    y «Ver mi lista» con tu cuenta de deseos en escritorio (04 · P1 y D1). Después, cada uno en el
+ *    orden en que llegó al grupo: es el orden que enseña el artboard y el que ya usa la hoja de
+ *    unirse (07 · P6).
  * 2. **El nombre que ves manda** (T6c): tu alias de persona se aplica a las demás filas y el nombre
  *    real queda detrás para no confundir a nadie; a tu propia fila no se le aplica alias.
  * 3. **Los deseos son los que puedes ver** (S17): la cuenta llega hecha desde `countVisibleWishes`,
  *    que cuenta las filas que la RLS te deja leer. Cero deseos no es un cero: es «Sin deseos
  *    todavía», las mismas palabras que en «Personas».
  * 4. **Las fechas se dicen como el artboard**: «Su santo · 3 de diciembre», «Cumpleaños · 9 de
- *    enero» o «Sin fechas todavía». El día y la cuenta salen de `lib/people/personas.ts`, que es
- *    donde se prueban.
- * 5. **«Próximas celebraciones» es la misma ventana que «Personas»** (15 días, la antelación por
- *    defecto de los avisos): se ordenan por cercanía, la primera lleva «La próxima» y las de tu
- *    propia lista no salen —son las de los demás, como en «Personas» (S17)—.
+ *    enero» o «Sin fechas todavía». La palabra del santo es **siempre** «Su santo» (L56): el
+ *    artboard escribe «Onomástica» en una fila y «Su santo» en otra, pero las dos salen de la misma
+ *    columna (`name_day`), así que la app no finge dos cosas distintas. El día y la cuenta salen de
+ *    `lib/people/personas.ts`, que es donde se prueban.
+ * 5. **«Próximas celebraciones» son las tres más cercanas de los demás, sin límite de días**
+ *    (L56: «Las 3 más cercanas, sin límite»): se ordenan por cercanía, la primera lleva «La
+ *    próxima» y las de tu propia lista no salen —son las de los demás, como en «Personas» (S17),
+ *    y no se rellenan los huecos con las tuyas—. No hay ventana que recorte: el artboard dibuja
+ *    una celebración a 16 días y otra a 44, y las dos entran.
  * 6. **Los permisos son del papel, no del creador** (S18: «Cualquier admin, con migración»): la
  *    pantalla decide con `isAdmin` (`group_members.role = 'admin'`), y `adminCount` es lo que impide
  *    que el último administrador se quede fuera del grupo (T7d).
@@ -30,9 +35,9 @@
  */
 
 import { wishCountWords } from '@/components/people/PersonRow';
+import { DEMO_GROUP, DEMO_GROUP_MEMBERS } from '@/lib/tour/demo-data';
 import {
     NO_DATES_LINE,
-    UPCOMING_DAYS,
     celebrationDates,
     celebrationLabel,
     dayAndMonth,
@@ -41,6 +46,12 @@ import {
 
 /** «La próxima»: la marca de la primera celebración de la lista (04 · P1 y D1). */
 export const NEXT_CELEBRATION_LABEL = 'La próxima';
+
+/**
+ * Cuántas celebraciones caben en la lista (04 · P1 y D1, decisión del propietario en L56: «Las 3
+ * más cercanas, sin límite»). No hay ventana de días: el tope es el número de filas.
+ */
+export const CELEBRATION_LIMIT = 3;
 
 /** El papel dentro del grupo tal y como lo guarda `group_members.role`. */
 export type GroupRole = 'admin' | 'member';
@@ -141,7 +152,7 @@ export interface GroupPageData {
     /** Si puedes salir del grupo (T7d): el último administrador no. */
     canLeave: boolean;
     participants: GroupParticipantRow[];
-    /** Las fechas de los demás dentro de la misma ventana que «Personas», la más cercana primero. */
+    /** Las tres celebraciones más cercanas de los demás, sin ventana de días (L56). */
     celebrations: GroupCelebrationRow[];
 }
 
@@ -170,9 +181,9 @@ export function participantsLine(memberCount: number): string {
     return `${memberCount} ${memberCount === 1 ? 'persona' : 'personas'}`;
 }
 
-/** La segunda línea de tu fila (S18): el artboard sólo dibuja la de quien administra. */
+/** La segunda línea de tu fila (S18 y L56: ««Tú» a secas» cuando no administras). */
 export function ownSubline(role: GroupRole): string {
-    return role === 'admin' ? 'Tú · Administras el grupo' : 'Tú · Miembro del grupo';
+    return role === 'admin' ? 'Tú · Administras el grupo' : 'Tú';
 }
 
 /** «Faltan 7 días» / «Falta 1 día» / «Es hoy», con mayúscula porque empieza la línea. */
@@ -281,26 +292,25 @@ export function buildGroupPage(input: BuildGroupPageInput): GroupPageData {
         .flatMap((persona) => {
             const { nombre } = visibleName(persona, input.aliases);
 
-            return celebrationDates(persona.profile, input.today)
-                .filter((fecha) => fecha.days <= UPCOMING_DAYS)
-                .map((fecha) => {
-                    const label = celebrationLabel(fecha.kind);
+            return celebrationDates(persona.profile, input.today).map((fecha) => {
+                const label = celebrationLabel(fecha.kind);
 
-                    return {
-                        id: `${persona.id}-${fecha.kind}`,
-                        participantId: persona.id,
-                        name: nombre,
-                        label,
-                        title: `${nombre} · ${label}`,
-                        dateLine: dayAndMonth(fecha.day, fecha.month),
-                        days: fecha.days,
-                        daysLine: daysLeftLine(fecha.days),
-                        isNext: false,
-                    };
-                });
+                return {
+                    id: `${persona.id}-${fecha.kind}`,
+                    participantId: persona.id,
+                    name: nombre,
+                    label,
+                    title: `${nombre} · ${label}`,
+                    dateLine: dayAndMonth(fecha.day, fecha.month),
+                    days: fecha.days,
+                    daysLine: daysLeftLine(fecha.days),
+                    isNext: false,
+                };
+            });
         })
         // La más cercana primero; con el mismo día manda el orden en que llegaron las filas.
         .sort((a, b) => a.days - b.days)
+        .slice(0, CELEBRATION_LIMIT)
         .map((celebracion, indice) => ({ ...celebracion, isNext: indice === 0 }));
 
     const isAdmin = personas.find((persona) => persona.isYou)?.role === 'admin';
@@ -322,4 +332,30 @@ export function buildGroupPage(input: BuildGroupPageInput): GroupPageData {
         participants,
         celebrations,
     };
+}
+
+/** Quien mira el grupo de ejemplo del tour: no existe en la base y no tiene deseos ni fechas. */
+const DEMO_VIEWER: GroupPageViewer = { id: 'tour-you', display_name: 'Tú', avatar_url: '🙂' };
+
+/**
+ * La ficha del grupo de ejemplo del tour (D5, S18: «/groups/tour-group siguen»).
+ *
+ * El grupo de bienvenida no existe en la base de datos y pedirlo daría un error: mientras el tour
+ * está en marcha, la ficha se pinta con **el mismo modelo** que una de verdad —no con una copia que
+ * se le parece—, así que las palabras, el orden de las filas y los estados son los de siempre. Tus
+ * datos de ejemplo no traen fechas ni deseos, y eso es exactamente lo que el modelo pinta: «Sin
+ * fechas todavía» y «Sin deseos todavía».
+ *
+ * La compone el modelo, no la pantalla, para que la ruta del tour no tenga su propio camino: pide
+ * `buildDemoGroupPage()` en vez de `loadGroupPage()` y el resto es el mismo.
+ */
+export function buildDemoGroupPage(today: Date = new Date()): GroupPageData {
+    return buildGroupPage({
+        group: DEMO_GROUP,
+        viewer: DEMO_VIEWER,
+        members: DEMO_GROUP_MEMBERS,
+        aliases: {},
+        wishCounts: {},
+        today,
+    });
 }
