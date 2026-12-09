@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import UserWishlistPage from '@/app/wishlist/[id]/index';
 import { supabase } from '@/lib/supabase';
 import { getUserAliases, setUserAlias } from '@/lib/aliases';
+import { ALIAS_SAVE_ERROR } from '@/lib/people/alias';
 
 /**
  * «Editar alias» en la ficha de una persona (07 · P7, T6c · S4, S7, S17).
@@ -155,6 +156,8 @@ describe('el botón de la ficha (S17)', () => {
 
         expect(screen.queryByLabelText('Editar alias')).toBeNull();
         expect(screen.queryByTestId('alias-sheet')).toBeNull();
+        // Y ni se pide: en tu propia ficha el alias no se pinta nunca (R3-002).
+        expect(getUserAliases).not.toHaveBeenCalled();
     });
 });
 
@@ -243,7 +246,8 @@ describe('el alias guardado se lee al entrar', () => {
         await abrirFicha();
 
         expect(getUserAliases).toHaveBeenCalled();
-        expect(screen.getByText('Lista de Abuela Carmen')).toBeInTheDocument();
+        // El alias se aplica **cuando llega** (R3-002): la ficha no espera por él.
+        expect(await screen.findByText('Lista de Abuela Carmen')).toBeInTheDocument();
 
         // Y la hoja sigue hablando del nombre público: la pista y el título son los de Carmen.
         fireEvent.click(screen.getByLabelText('Editar alias'));
@@ -260,9 +264,22 @@ describe('el alias guardado se lee al entrar', () => {
 
         await abrirFicha();
 
-        expect(screen.getByText('Lista de Carmen')).toBeInTheDocument();
+        expect(await screen.findByText('Lista de Carmen')).toBeInTheDocument();
         expect(screen.getByLabelText('Editar alias')).toBeInTheDocument();
         consola.mockRestore();
+    });
+
+    it('con una lectura que no contesta, la ficha se pinta igual (R3-002)', async () => {
+        // Una lectura de alias colgada no puede retrasar ni el perfil ni los deseos: la ficha es
+        // del perfil, y el alias se aplica cuando llegue.
+        vi.mocked(getUserAliases).mockImplementation(() => new Promise<Record<string, string>>(() => {}));
+
+        render(<UserWishlistPage />);
+
+        expect(await screen.findByText('Wishlist pública')).toBeInTheDocument();
+        expect(screen.getByText('Lista de Carmen')).toBeInTheDocument();
+        expect(screen.getByText('Cafetera')).toBeInTheDocument();
+        expect(screen.getByLabelText('Editar alias')).toBeInTheDocument();
     });
 });
 
@@ -270,7 +287,7 @@ describe('quitar el alias', () => {
     it('borra el alias, cierra la hoja y la ficha vuelve al nombre público', async () => {
         vi.mocked(getUserAliases).mockResolvedValue({ 'u-2': 'Abuela Carmen' });
         await abrirFicha();
-        expect(screen.getByText('Lista de Abuela Carmen')).toBeInTheDocument();
+        expect(await screen.findByText('Lista de Abuela Carmen')).toBeInTheDocument();
 
         fireEvent.click(screen.getByLabelText('Editar alias'));
         const hoja = await screen.findByTestId('alias-sheet');
@@ -322,6 +339,45 @@ describe('dos guardados seguidos no se pisan (R3-001)', () => {
         await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
         expect(await screen.findByText('Lista de Segunda')).toBeInTheDocument();
         expect(screen.queryByText('Lista de Primera')).toBeNull();
+    });
+});
+
+describe('REG-001: lo que la base confirmó no se pierde cuando la última escritura falla', () => {
+    it('la primera se guardó y la segunda falla: el nombre que ves es el de la primera', async () => {
+        const pendientes: { alias: string; resolver: (valor: boolean) => void }[] = [];
+        vi.mocked(setUserAlias).mockImplementation(
+            (_id: string, alias: string) =>
+                new Promise<boolean>((resolve) => {
+                    pendientes.push({ alias, resolver: resolve });
+                }),
+        );
+
+        const hoja = await abrirHoja();
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: 'Primera' } });
+        fireEvent.click(within(hoja).getByLabelText('Guardar el alias'));
+        await waitFor(() => expect(pendientes).toHaveLength(1));
+
+        // Se cierra con el primer guardado en vuelo y se vuelve a abrir para escribir otro.
+        fireEvent.click(within(screen.getByTestId('alias-sheet')).getByLabelText('Cerrar'));
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+        fireEvent.click(screen.getByLabelText('Editar alias'));
+        const segunda = await screen.findByTestId('alias-sheet');
+        fireEvent.change(screen.getByTestId('alias-input'), { target: { value: 'Segunda' } });
+        fireEvent.click(within(segunda).getByLabelText('Guardar el alias'));
+
+        // La primera contesta bien: la base ya tiene «Primera».
+        await act(async () => pendientes[0].resolver(true));
+        await waitFor(() => expect(pendientes).toHaveLength(2));
+        expect(setUserAlias).toHaveBeenNthCalledWith(1, 'u-2', 'Primera');
+        expect(setUserAlias).toHaveBeenNthCalledWith(2, 'u-2', 'Segunda');
+
+        // La última falla: se dice, pero el nombre que ves es el que la base sí confirmó.
+        await act(async () => pendientes[1].resolver(false));
+
+        expect(await screen.findByTestId('alias-sheet-error')).toHaveTextContent(ALIAS_SAVE_ERROR);
+        expect(screen.getByTestId('alias-sheet')).toBeInTheDocument();
+        expect(screen.getByText('Lista de Primera')).toBeInTheDocument();
+        expect(screen.queryByText('Lista de Carmen')).toBeNull();
     });
 });
 

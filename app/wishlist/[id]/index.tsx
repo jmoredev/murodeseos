@@ -62,9 +62,21 @@ export default function UserWishlistPage() {
     const [alias, setAlias] = useState<string | null>(null);
     /** La hoja «Alias de X» (07 · P7, T6c). */
     const [aliasSheetOpen, setAliasSheetOpen] = useState(false);
+    /** Las escrituras del alias, **en fila**: la base las recibe en el orden en que se pidieron (R3-001). */
+    const aliasEnFila = useRef<Promise<unknown>>(Promise.resolve());
+    /** El número del último alias pedido: sólo él cambia el nombre que ves. */
+    const aliasPedido = useRef(0);
+    /**
+     * El último alias que la base **confirmó** (el que trajo la lectura o el de la última escritura
+     * que fue bien). Al terminar la última escritura —bien o mal— es lo que se pinta: un fallo no
+     * borra lo que la base sí guardó (REG-001).
+     */
+    const aliasConfirmado = useRef<string | null>(null);
     const { showToast, ToastComponent } = useToast();
     const isDesktop = useIsDesktop();
     const isOwner = !!user?.id && user.id === targetUserId;
+    /** Quién está mirando, ya resuelto por la carga de la ficha. */
+    const viewerId = user?.id ?? null;
     // Objetivo de la parada que enseña la lista de otra persona (D5, S7): la rejilla. Se registra
     // siempre y es inerte cuando no hay tour montado.
     const objetivoLista = useTourTarget('deseos-miembro');
@@ -147,15 +159,9 @@ export default function UserWishlistPage() {
                 const { data: { user: currentUser } } = await supabase.auth.getUser();
                 setUser(currentUser);
 
-                // El alias es privado y por persona (`user_aliases`, S17), y es lo más secundario de
-                // la ficha: si su lectura falla se pinta el nombre público, nunca una pantalla rota.
-                try {
-                    const aliasMios = await getUserAliases();
-                    setAlias(aliasMios[targetUserId]?.trim() || null);
-                } catch (aliasError) {
-                    console.error('Error fetching aliases:', aliasError);
-                    setAlias(null);
-                }
+                // El alias se pide **aparte** y sin esperarlo (R3-002): no es la ficha, es un nombre
+                // que se aplica cuando llega. Además es privado y por persona (`user_aliases`, S17),
+                // así que su fallo degrada al nombre público, nunca a una pantalla rota.
 
                 // Cargar perfil del usuario objetivo
                 const { data: profileData, error: profileError } = await supabase
@@ -213,6 +219,45 @@ export default function UserWishlistPage() {
 
         loadWishlist();
     }, [targetUserId, mostrarDemo]);
+
+    /**
+     * Tu alias de esa persona (`user_aliases`, S17) llega **cuando llega** (R3-002): va en paralelo
+     * al perfil y a los deseos, y se aplica al recibirlo; la ficha no espera por él. En tu propia
+     * ficha no se pide (el alias nunca se pinta) ni con los datos del tour (ese miembro no existe en
+     * `user_aliases`). Si la lectura falla, se queda el nombre público.
+     */
+    useEffect(() => {
+        if (!targetUserId || mostrarDemo) return undefined;
+
+        // Sin saber quién eres no hay alias que leer; y en tu ficha no hay nada que enseñar.
+        if (!viewerId || viewerId === targetUserId) {
+            aliasConfirmado.current = null;
+            setAlias(null);
+            return undefined;
+        }
+
+        let cancelado = false;
+
+        const leerAlias = async () => {
+            const aliasMios = await getUserAliases();
+            // Si ya has guardado uno, lo que confirmó tu escritura manda sobre esta lectura.
+            if (cancelado || aliasPedido.current > 0) return;
+            const leido = (aliasMios?.[targetUserId] ?? '').trim() || null;
+            aliasConfirmado.current = leido;
+            setAlias(leido);
+        };
+
+        void leerAlias().catch((aliasError) => {
+            console.error('Error fetching aliases:', aliasError);
+            if (cancelado || aliasPedido.current > 0) return;
+            aliasConfirmado.current = null;
+            setAlias(null);
+        });
+
+        return () => {
+            cancelado = true;
+        };
+    }, [targetUserId, mostrarDemo, viewerId]);
 
     // Los grupos del dueño de la lista se piden aparte: la política RLS de `group_members` sólo
     // deja leer los grupos que compartes, así que la respuesta es exactamente lo que el detalle
@@ -331,21 +376,33 @@ export default function UserWishlistPage() {
         }
     };
 
-    /** Las escrituras del alias, **en fila**: la base las recibe en el orden en que se pidieron (R3-001). */
-    const aliasEnFila = useRef<Promise<unknown>>(Promise.resolve());
-    /** El número del último alias pedido: sólo él cambia el nombre que ves. */
-    const aliasPedido = useRef(0);
-
     /** Escribe el alias detrás de la escritura anterior (`''` borra la fila) y dice si se pudo. */
     const escribirAlias = (valor: string): Promise<boolean> => {
         const pedido = ++aliasPedido.current;
+        const limpio = valor.trim() || null;
         const escritura = aliasEnFila.current.then(() => setUserAlias(targetUserId, valor));
         aliasEnFila.current = escritura.catch(() => undefined);
 
-        return escritura.then((guardado) => {
-            if (guardado && pedido === aliasPedido.current) setAlias(valor.trim() || null);
-            return guardado;
-        });
+        /**
+         * La última escritura manda, sí, pero **mande el resultado que mande**: si la que se guardó
+         * fue una anterior, su alias es el que la base tiene y el que hay que enseñar. Nunca vuelve
+         * el nombre público por un fallo posterior (REG-001).
+         */
+        const aplicarLoConfirmado = () => {
+            if (pedido === aliasPedido.current) setAlias(aliasConfirmado.current);
+        };
+
+        return escritura.then(
+            (guardado) => {
+                if (guardado) aliasConfirmado.current = limpio;
+                aplicarLoConfirmado();
+                return guardado;
+            },
+            (fallo) => {
+                aplicarLoConfirmado();
+                throw fallo;
+            },
+        );
     };
 
     /**

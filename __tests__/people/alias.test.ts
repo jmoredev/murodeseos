@@ -12,6 +12,8 @@ import {
     aliasHint,
     aliasSheetTitle,
     aliasWhoMetaLine,
+    avatarTextual,
+    esFotoDeAvatar,
     normalizarAlias,
     puedeGuardarAlias,
 } from '@/lib/people/alias';
@@ -110,5 +112,21 @@ describe('el fallo se cuenta con sus palabras', () => {
         expect(aliasFailureMessage({}, ALIAS_REMOVE_ERROR)).toBe(ALIAS_REMOVE_ERROR);
         expect(ALIAS_SAVE_ERROR).toBe('No se pudo guardar el alias. Inténtalo otra vez.');
         expect(ALIAS_REMOVE_ERROR).toBe('No se pudo quitar el alias. Inténtalo otra vez.');
+    });
+});
+
+describe('el avatar de quién es (R2-001)', () => {
+    it('una dirección es una foto; un emoji no', () => {
+        expect(esFotoDeAvatar('https://cdn.example/carmen.jpg')).toBe(true);
+        expect(esFotoDeAvatar('  http://cdn.example/carmen.jpg  ')).toBe(true);
+        expect(esFotoDeAvatar('👵')).toBe(false);
+        expect(esFotoDeAvatar('')).toBe(false);
+        expect(esFotoDeAvatar(null)).toBe(false);
+    });
+
+    it('sin foto, el círculo lleva el glifo guardado o su inicial', () => {
+        expect(avatarTextual('👵', 'Carmen')).toBe('👵');
+        expect(avatarTextual('  ', 'Carmen')).toBe('C');
+        expect(avatarTextual(null, 'carmen')).toBe('C');
     });
 });

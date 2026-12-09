@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
+import { emojiInCircle } from '@/lib/circle-glyph-styles';
 import { useBackToClose } from '@/lib/use-back-to-close';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import type { PersonCelebration } from '@/lib/people/personas';
@@ -17,6 +18,8 @@ import {
     aliasHint,
     aliasSheetTitle,
     aliasWhoMetaLine,
+    avatarTextual,
+    esFotoDeAvatar,
     normalizarAlias,
     puedeGuardarAlias,
 } from '@/lib/people/alias';
@@ -50,7 +53,7 @@ export interface AliasSheetProps {
     onClose: () => void;
     /** El nombre **público** de la persona: el título, la pista y el bloque de quién es. */
     publicName: string;
-    /** Su avatar, si lo tiene: el bloque de quién es lo pinta en un círculo. */
+    /** Su avatar, si lo tiene: el bloque de quién es lo pinta en un círculo (foto si es una URL, si no su glifo). */
     avatar?: string | null;
     /** Los grupos que tenéis en común, para la nota de P7 y la línea de quién es. */
     groups?: readonly { id: string; name: string }[];
@@ -178,7 +181,10 @@ export function AliasSheet({
     const titulo = aliasSheetTitle(publicName);
     const meta = aliasWhoMetaLine(groups, celebration);
     const nota = aliasGroupsNote(groups?.[0]?.name);
-    const avatarTexto = (avatar ?? '').trim() || publicName.charAt(0).toUpperCase();
+    /** La foto, sólo si el avatar guardado es una dirección: un emoji sigue siendo un emoji. */
+    const avatarFoto = (avatar ?? '').trim();
+    const avatarConFoto = esFotoDeAvatar(avatar);
+    const avatarTexto = avatarTextual(avatar, publicName);
 
     return (
         <Modal
@@ -189,7 +195,19 @@ export function AliasSheet({
             testID="alias-sheet-modal"
         >
             <View className={isDesktop ? 'flex-1 items-center justify-center bg-ink/30 px-4' : 'flex-1 justify-end bg-ink/[0.52]'}>
-                {isDesktop ? <Pressable className="absolute inset-0" onPress={onClose} accessibilityLabel="Cerrar" /> : null}
+                {/* El velo cierra también en móvil (R3-005), como el de `AvatarSheet` y `ConfirmModal`.
+                    En escritorio conserva su nombre de siempre («Cerrar», por eso el ✕ se busca dentro
+                    de la hoja); en móvil va oculto al lector de pantalla, que ya tiene el ✕. */}
+                <Pressable
+                    testID="alias-sheet-backdrop"
+                    className="absolute inset-0"
+                    onPress={onClose}
+                    accessibilityLabel={isDesktop ? 'Cerrar' : undefined}
+                    accessibilityRole={isDesktop ? 'button' : undefined}
+                    aria-hidden={isDesktop ? undefined : true}
+                    accessible={isDesktop ? undefined : false}
+                    importantForAccessibility={isDesktop ? 'auto' : 'no'}
+                />
 
                 <View
                     testID="alias-sheet"
@@ -244,11 +262,22 @@ export function AliasSheet({
                         className="mt-3 flex-row items-center gap-3 rounded-[16px] border border-border bg-bg px-3 py-2.5"
                     >
                         <View
+                            testID="alias-avatar"
                             className="h-[46px] w-[46px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-border bg-surface-container-low"
                             accessibilityElementsHidden
                             importantForAccessibility="no-hide-descendants"
                         >
-                            <Text className="text-[23px] leading-[27px]">{avatarTexto}</Text>
+                            {avatarConFoto ? (
+                                <Image
+                                    source={{ uri: avatarFoto }}
+                                    className="h-full w-full"
+                                    resizeMode="cover"
+                                />
+                            ) : (
+                                <Text className="text-[23px] leading-[27px]" style={emojiInCircle(23)}>
+                                    {avatarTexto}
+                                </Text>
+                            )}
                         </View>
                         <View className="min-w-0 flex-1">
                             <Text testID="alias-who-name" className="text-[18px] font-display-extrabold leading-[1.25] text-ink">

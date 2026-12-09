@@ -43,7 +43,7 @@ interface Montaje {
  * La hoja montada con un padre de verdad: su estado de apertura vive en un componente, así que
  * cerrarla y reabrirla es lo que pasa en la app y no una simulación de props.
  */
-function montar(opciones: { alias?: string | null; conGrupos?: boolean } = {}): Montaje {
+function montar(opciones: { alias?: string | null; conGrupos?: boolean; avatar?: string | null } = {}): Montaje {
     const guardar = vi.fn().mockResolvedValue(undefined);
     const quitar = vi.fn().mockResolvedValue(undefined);
 
@@ -58,7 +58,7 @@ function montar(opciones: { alias?: string | null; conGrupos?: boolean } = {}): 
                 <AliasSheet
                     visible={abierta}
                     publicName="Carmen"
-                    avatar="👵"
+                    avatar={opciones.avatar === undefined ? '👵' : opciones.avatar}
                     groups={opciones.conGrupos === false ? [] : GRUPOS}
                     celebration={SANTO}
                     alias={opciones.alias === undefined ? 'Abuela Carmen' : opciones.alias}
@@ -150,6 +150,36 @@ describe('las palabras de P7', () => {
         expect(screen.getByText('Los grupos no tienen alias: se llaman igual para todos.')).toBeInTheDocument();
         // Y la línea de quién es se queda en su fecha.
         expect(screen.getByTestId('alias-who-meta')).toHaveTextContent('Su santo, el 16 de julio');
+    });
+});
+
+describe('el avatar de quién es (R2-001)', () => {
+    it('una foto se pinta como imagen, no como texto', () => {
+        montar({ avatar: 'https://cdn.example/carmen.jpg' });
+
+        const circulo = screen.getByTestId('alias-avatar');
+        const imagen = circulo.querySelector('img');
+
+        expect(imagen).not.toBeNull();
+        expect(imagen).toHaveAttribute('src', 'https://cdn.example/carmen.jpg');
+        // La dirección no se lee como si fuera el avatar.
+        expect(circulo).not.toHaveTextContent('cdn.example');
+        expect(circulo).not.toHaveTextContent('https://');
+    });
+
+    it('un emoji se sigue pintando como emoji', () => {
+        montar({ avatar: '👵' });
+
+        const circulo = screen.getByTestId('alias-avatar');
+
+        expect(circulo.querySelector('img')).toBeNull();
+        expect(circulo).toHaveTextContent('👵');
+    });
+
+    it('sin avatar se pinta su inicial', () => {
+        montar({ avatar: null });
+
+        expect(screen.getByTestId('alias-avatar')).toHaveTextContent('C');
     });
 });
 
@@ -291,6 +321,25 @@ describe('la hoja se cierra como las demás', () => {
         expect(screen.getByTestId('alias-sheet')).toBeInTheDocument();
         expect(screen.queryByTestId('alias-sheet-handle')).toBeNull();
         expect(screen.getByRole('dialog')).toHaveAccessibleName('Alias de Carmen');
+    });
+});
+
+describe('el velo cierra la hoja (R3-005)', () => {
+    it('en móvil, un toque en el velo la cierra', async () => {
+        montar();
+
+        fireEvent.click(screen.getByTestId('alias-sheet-backdrop'));
+
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
+    });
+
+    it('en escritorio también', async () => {
+        anchoDeVentana(1280);
+        montar();
+
+        fireEvent.click(screen.getByTestId('alias-sheet-backdrop'));
+
+        await waitFor(() => expect(screen.queryByTestId('alias-sheet')).toBeNull());
     });
 });
 

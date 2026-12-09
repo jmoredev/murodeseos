@@ -109,3 +109,23 @@ export function aliasFailureMessage(error: unknown, fallback: string): string {
 
     return fallback;
 }
+
+/**
+ * ¿El avatar guardado es una **foto**? Es la misma regla con la que «Personas» pinta a cada persona
+ * (`components/people/PersonRow.tsx`): un `http(s)://` es una imagen y lo demás es el glifo que se
+ * guardó (los emoji de toda la vida). Sin esto la dirección de la foto se pintaba como si fuera el
+ * dibujo (R2-001).
+ */
+export function esFotoDeAvatar(avatar: string | null | undefined): boolean {
+    return /^https?:\/\//.test((avatar ?? '').trim());
+}
+
+/**
+ * Lo que va escrito en el círculo cuando no hay foto: el glifo guardado o, si el perfil no tiene
+ * ninguno, su inicial. Es el respaldo de siempre, no un avatar inventado.
+ */
+export function avatarTextual(avatar: string | null | undefined, publicName: string): string {
+    const glifo = (avatar ?? '').trim();
+
+    return glifo || publicName.trim().charAt(0).toUpperCase();
+}
