@@ -25,17 +25,19 @@ import { supabaseAdmin } from './supabase-admin';
  * corridas anteriores ya tendría el aviso insertado.
  *
  * Ojo con el reloj: la fecha de nacimiento se calcula en UTC y el evento queda
- * a 3 días de hoy (margen de sobra dentro de la ventana de `lead_days`), así
+ * a 5 días de hoy (margen de sobra dentro de la ventana de `lead_days`), así
  * que un cruce de medianoche UTC entre el reloj del laboratorio y el `now()`
  * del servidor no cambia el evento (la próxima ocurrencia de ese mes+día sigue
  * siendo la misma fecha).
  */
 
-const LEAD_DAYS_TO_SAVE = 5;
-// 3 días de distancia: ventana de 5 con 2 días de margen.
-const EVENT_OFFSET_DAYS = 3;
+// La pantalla de avisos del grupo (04 · P3, T7f) ofrece una lista corta 3/7/14, así que las dos
+// antelaciones que usa este spec salen de ella: 7 incluye al homenajeado y 3 lo excluye, con la
+// fecha del evento a 5 días (2 días de margen por cada lado).
+const LEAD_DAYS_TO_SAVE = 7;
+const EVENT_OFFSET_DAYS = 5;
 // Menor que la distancia al evento: excluye al homenajeado de la ventana.
-const LEAD_DAYS_OUT_OF_WINDOW = 1;
+const LEAD_DAYS_OUT_OF_WINDOW = 3;
 const RUN_ID = Date.now();
 const groupIdWithReminder = `BDR${RUN_ID}1`;
 const groupIdMuted = `BDR${RUN_ID}2`;
@@ -57,7 +59,7 @@ function utcToday(): Date {
 }
 
 /**
- * Fecha del evento: hoy (UTC) + 3 días. Es la próxima ocurrencia de su mes+día
+ * Fecha del evento: hoy (UTC) + 5 días. Es la próxima ocurrencia de su mes+día
  * y es estable aunque el servidor vea otro día: el RPC calcula "próxima
  * ocurrencia" con el año del servidor y ese mes+día del calendario sigue
  * cayendo exactamente en esa fecha. Se evita explícitamente el 29-feb porque
@@ -114,21 +116,26 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
     }
 
     /**
-     * Guarda la antelación por la UI, igual que un miembro del grupo. Espera el
-     * valor ya cargado antes de rellenar: si se rellenara antes de que llegue
-     * la fila, el efecto la sobrescribiría con el valor cargado y el botón
-     * Guardar seguiría deshabilitado.
+     * Guarda la antelación por la UI, igual que un miembro del grupo: el botón de avisos de la ficha
+     * abre la pantalla `/groups/[id]/avisos` (04 · P3, T7f), donde la antelación es un selector de
+     * lista corta y se guarda con el único «Guardar cambios». Espera a que el valor cargado esté en
+     * el selector antes de abrirlo: si se abriera antes de que llegue la fila, se elegiría sobre una
+     * lista que aún no es la de la base.
      */
     async function setLeadDaysViaUi(page: Page, currentValue: string, newValue: string) {
         await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByText('Notificaciones del grupo')).toBeVisible();
-        const leadInput = page.getByLabel('Antelación de los avisos (días)');
-        await expect(leadInput).toHaveValue(currentValue);
-        await leadInput.fill(newValue);
-        await page.getByLabel('Guardar antelación de los avisos').click();
-        await expect(page.getByText('Guardado.')).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(page.getByText('Notificaciones del grupo')).toHaveCount(0);
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
+        const selector = page.getByRole('button', {
+            name: `Avísame con antelación: ${currentValue} días antes`,
+        });
+        await expect(selector).toBeVisible();
+        await selector.click();
+        await page.getByTestId(`avisos-antelacion-option-${newValue}`).click();
+        await page.getByRole('button', { name: 'Guardar cambios' }).click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
+        // De vuelta a la ficha, que es donde el test sigue trabajando.
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp('/groups/[^/]+$'));
     }
 
     async function birthdayNotices(groupIds: string[]) {
@@ -156,7 +163,7 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
         honoreeId = created.data.user?.id ?? '';
         if (!honoreeId) throw new Error('No se pudo crear el usuario homenajeado de la prueba');
 
-        // Fecha de nacimiento con ventana holgada dentro de los 5 días del test.
+        // Fecha de nacimiento con ventana holgada dentro de los 7 días del test.
         const { error: profileError } = await supabaseAdmin
             .from('profiles')
             .update({ birth_date: planned.birthDate })
@@ -287,17 +294,23 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
         await expect(page).toHaveURL(new RegExp(`/groups/${groupIdMuted}`));
 
         // El montaje anterior ya corrió el RPC con la preferencia por defecto
-        // (activada): el aviso de ESTE grupo existe. Se apaga por la UI.
+        // (activada): el aviso de ESTE grupo existe. Se apaga por la UI, en la
+        // pantalla de avisos del grupo (el botón de la ficha navega a ella).
         await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByText('Notificaciones del grupo')).toBeVisible();
-        await page.getByLabel(/Cumpleaños: activado/).click();
-        await expect(page.getByLabel(/Cumpleaños: desactivado/)).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/groups/${groupIdMuted}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
+        const avisoCumpleanos = page.getByRole('switch', { name: 'Cumpleaños' });
+        await expect(avisoCumpleanos).toBeChecked();
+        await avisoCumpleanos.click();
+        await expect(avisoCumpleanos).not.toBeChecked();
+        await page.getByRole('button', { name: 'Guardar cambios' }).click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
 
         await expect
             .poll(() => mutedBirthdayPreferenceEnabled())
             .toBe(false);
-        await page.keyboard.press('Escape');
-        await expect(page.getByText('Notificaciones del grupo')).toHaveCount(0);
+        await page.goBack();
+        await expect(page).toHaveURL(new RegExp(`/groups/${groupIdMuted}$`));
 
         // Limpia las filas creadas con el interruptor aún activo, recarga para
         // re-disparar el RPC y confirma que desactivado ya no inserta nada: el

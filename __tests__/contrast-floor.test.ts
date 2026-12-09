@@ -341,10 +341,12 @@ describe('suelo de contraste AA en text-on-surface/NN (escaneo del repositorio)'
     // El suelo bajó de 80 a 70 en T6a: la pestaña «Personas» sustituyó los usos del
     // `GroupsTab` viejo por tokens sin opacidad (`text-ink-2`, `text-primary-dark`), así que el
     // recuento cayó a 75 sin que el escaneo se rompiera. Un barrido roto sigue cayendo muy por debajo.
+    // Y de 70 a 60 en T7f: se retiró `GroupNotificationSettingsModal` (la pantalla nueva de avisos usa
+    // tokens sin opacidad) y el recuento quedó en 68.
     expect(
       usagesSeen,
       `el escáner cree haber visto ${usagesSeen} usos de text-on-surface/NN en app/ + components/ (el defecto original eran ${'89'}); si hay menos, el escaneo está roto, no el código`,
-    ).toBeGreaterThan(70);
+    ).toBeGreaterThan(60);
 
     expect(
       offenders,

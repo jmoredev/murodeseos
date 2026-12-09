@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     DEFAULT_REMINDER_LEAD_DAYS,
+    LEAD_DAYS_CHOICES,
     ensureBirthdayReminders,
     getGroupReminderLeadDays,
+    leadDaysLabel,
     setGroupReminderLeadDays,
 } from '@/lib/reminder-utils';
 import { supabase } from '@/lib/supabase';
@@ -61,6 +63,25 @@ describe('ensureBirthdayReminders', () => {
             expect.stringContaining('cumpleaños'),
             thrown
         );
+    });
+});
+
+describe('la lista corta de antelación (04 · P3, T7f)', () => {
+    it('ofrece 3, 7 y 14 días antes, en el orden del artboard', () => {
+        expect(LEAD_DAYS_CHOICES).toEqual([3, 7, 14]);
+    });
+
+    it('escribe los días como los dice el dibujo', () => {
+        expect(leadDaysLabel(3)).toBe('3 días antes');
+        expect(leadDaysLabel(7)).toBe('7 días antes');
+        expect(leadDaysLabel(14)).toBe('14 días antes');
+    });
+
+    it('un valor guardado fuera de la lista se escribe igual, sin recortarlo', () => {
+        // El defecto de la base (15) no está en la lista y no puede perder su valor.
+        expect(leadDaysLabel(DEFAULT_REMINDER_LEAD_DAYS)).toBe('15 días antes');
+        expect(leadDaysLabel(1)).toBe('1 día antes');
+        expect(leadDaysLabel(365)).toBe('365 días antes');
     });
 });
 

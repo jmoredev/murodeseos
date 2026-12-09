@@ -98,6 +98,41 @@ export async function getGroupNotificationPreferences(
     return preferences;
 }
 
+/**
+ * Guarda varias preferencias en **una sola escritura** (la pantalla de avisos del grupo, T7f).
+ *
+ * Por qué existe: la pantalla tiene un único «Guardar cambios» para sus cinco interruptores, así que
+ * no puede gastar una petición por interruptor. Sólo se escriben las claves que llegan en `values`:
+ * el tipo que esa pantalla no dibuja (`draw_performed`, el sorteo) no se toca, y su fila —si
+ * existe— queda como estaba. Mismo payload y mismo objetivo de conflicto que la escritura de una
+ * sola preferencia, que ahora delega aquí para no tener dos formas de escribir lo mismo.
+ */
+export async function setGroupNotificationPreferences(
+    userId: string,
+    groupId: string,
+    values: Partial<Record<GroupNotificationType, boolean>>
+): Promise<void> {
+    const updatedAt = new Date().toISOString();
+    const rows = (Object.keys(values) as GroupNotificationType[])
+        .filter((type) => values[type] !== undefined)
+        .map((type) => ({
+            user_id: userId,
+            group_id: groupId,
+            notification_type: type,
+            enabled: values[type] as boolean,
+            updated_at: updatedAt,
+        }));
+
+    // Sin claves no hay nada que escribir: ni una petición vacía a Supabase.
+    if (rows.length === 0) return;
+
+    const { error } = await supabase
+        .from('group_notification_preferences')
+        .upsert(rows, { onConflict: 'user_id,group_id,notification_type' });
+
+    if (error) throw error;
+}
+
 /** Guarda una preferencia concreta. Inserta o actualiza según lo que ya exista. */
 export async function setGroupNotificationPreference(
     userId: string,
@@ -105,18 +140,5 @@ export async function setGroupNotificationPreference(
     type: GroupNotificationType,
     enabled: boolean
 ): Promise<void> {
-    const { error } = await supabase
-        .from('group_notification_preferences')
-        .upsert(
-            {
-                user_id: userId,
-                group_id: groupId,
-                notification_type: type,
-                enabled,
-                updated_at: new Date().toISOString(),
-            },
-            { onConflict: 'user_id,group_id,notification_type' }
-        );
-
-    if (error) throw error;
+    await setGroupNotificationPreferences(userId, groupId, { [type]: enabled });
 }

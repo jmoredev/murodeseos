@@ -924,3 +924,16 @@ Desvíos a decidir con T7b: el artboard dibuja una celebración a 16 días (fuer
 santo» salen de la misma columna (`name_day`), el modelo usa «Su santo»; los datos del tour no traen fechas ni deseos.
 RED→GREEN: `__tests__/groups/group-page.test.ts` (24) y `__tests__/groups/load.test.ts` (9), en rojo por módulo ausente →
 verdes; `__tests__/people` sin cambios y verde. Checks: tsc 0; eslint 0; `__tests__/people __tests__/groups` 223 + 1 todo.
+
+L55 — 2026-12-09, T7f (worker). Los avisos del grupo son una pantalla, `/groups/[id]/avisos` (04 · P3 · S4, S7, S18): el
+botón de la ficha conserva su nombre accesible y **navega**. `components/groups/notifications/` (palabras y mapeo de las
+cinco filas, interruptor `role=switch` con «Sí/No» escrito, esqueleto, error, ruta con vuelta `back()` o a la ficha, y la
+pantalla: un «Guardar cambios» para las cinco, antelación 3/7/14 con un valor guardado fuera de lista tal cual, «Cambios
+guardados», error que conserva lo elegido). `setGroupNotificationPreferences` escribe las cinco en una llamada sin tocar
+`draw_performed`; `lib/reminder-utils.ts` gana `LEAD_DAYS_CHOICES` y `leadDaysLabel`; sin migraciones ni cambios de
+defaults o `UPCOMING_DAYS`. El modal `GroupNotificationSettingsModal`, sin llamadores, se retira (padre) y el suelo de «no vacío» de `contrast-floor` baja de 70 a 60 (68 usos sin el modal). RED→GREEN:
+`__tests__/group-notification-screen.test.tsx` (16) y los dos de lib, en rojo por módulos ausentes → verdes (42). e2e
+`group-notification-preferences`, `birthday-reminders` (7 incluye / 3 excluye) y `mobile-layout` actualizados, **sin
+ejecutar en local**. Verificación independiente de T7a (ítem 3): **PASS**, diferencial de `nearestCelebration`,
+`loadPersonas` y `loadGroupPeople` idéntico en 1 859 combinaciones; aviso: `readAliasesSafe` ya no rechaza si el alias
+llega `null` (inalcanzable por tipo).

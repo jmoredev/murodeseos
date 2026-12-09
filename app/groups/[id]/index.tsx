@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, Pressable, ActivityIndicator, Image } from 'react-native';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -6,7 +6,6 @@ import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/sign-out';
 import { shareGroup } from '@/lib/group-utils';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
-import { GroupNotificationSettingsModal } from '@/components/GroupNotificationSettingsModal';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { emojiInCircle } from '@/lib/circle-glyph-styles';
 import { AppIcon } from '@/components/ui/AppIcon';
@@ -28,10 +27,6 @@ export default function GroupDetailsPage() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [user, setUser] = useState<any>(null);
-    const [notificationsOpen, setNotificationsOpen] = useState(false);
-    // Identidad estable: el modal la usa como dependencia de su efecto de foco y
-    // de Escape, y una función en línea la haría reejecutar en cada render.
-    const closeNotifications = useCallback(() => setNotificationsOpen(false), []);
     const isDesktop = useIsDesktop();
     // Objetivo de la parada que enseña a los miembros del grupo (D5, S7): la rejilla entera, que es
     // lo que se explica. Se registra siempre y es inerte cuando no hay tour montado.
@@ -184,7 +179,7 @@ export default function GroupDetailsPage() {
                     </View>
                     <View className={`flex-row items-center gap-2 ${isDesktop ? '' : 'justify-end flex-wrap'}`}>
                         <Pressable
-                            onPress={() => setNotificationsOpen(true)}
+                            onPress={() => router.push(`/groups/${groupId}/avisos` as never)}
                             accessibilityRole="button"
                             accessibilityLabel={`Preferencias de notificaciones del grupo ${grupoMostrado?.name ?? ''}`}
                             className="px-4 py-3.5 rounded-full border border-primary/30 items-center active:opacity-80"
@@ -290,15 +285,6 @@ export default function GroupDetailsPage() {
                 </View>
 
             </View>
-
-            <GroupNotificationSettingsModal
-                key={groupId}
-                visible={notificationsOpen}
-                onClose={closeNotifications}
-                userId={user?.id ?? ''}
-                groupId={groupId}
-                groupName={grupoMostrado?.name ?? ''}
-            />
         </ResponsiveLayout>
     );
 }

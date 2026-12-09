@@ -3,6 +3,7 @@ import {
     defaultGroupNotificationPreferences,
     getGroupNotificationPreferences,
     setGroupNotificationPreference,
+    setGroupNotificationPreferences,
 } from '@/lib/group-notification-preferences';
 import { supabase } from '@/lib/supabase';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
@@ -143,14 +144,17 @@ describe('Group Notification Preferences', () => {
                 await setGroupNotificationPreference('user-1', 'group-1', 'wish_reserved', false);
 
                 expect(mockSupabase.from).toHaveBeenCalledWith('group_notification_preferences');
+                // Una sola preferencia = una fila (la escritura es la misma que la de la pantalla).
                 expect(mockSupabase.upsert).toHaveBeenCalledWith(
-                    {
-                        user_id: 'user-1',
-                        group_id: 'group-1',
-                        notification_type: 'wish_reserved',
-                        enabled: false,
-                        updated_at: '2026-01-02T03:04:05.000Z'
-                    },
+                    [
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'wish_reserved',
+                            enabled: false,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        }
+                    ],
                     { onConflict: 'user_id,group_id,notification_type' }
                 );
             } finally {
@@ -164,6 +168,84 @@ describe('Group Notification Preferences', () => {
 
             await expect(
                 setGroupNotificationPreference('user-1', 'group-1', 'draw_performed', false)
+            ).rejects.toThrow('network down');
+        });
+    });
+
+    describe('setGroupNotificationPreferences (la pantalla de avisos, T7f)', () => {
+        it('escribe todas las preferencias en UNA sola llamada, con su fila por tipo', async () => {
+            const spyDateNow = vi.spyOn(Date.prototype, 'toISOString').mockReturnValue('2026-01-02T03:04:05.000Z');
+
+            try {
+                await setGroupNotificationPreferences('user-1', 'group-1', {
+                    wish_reserved: true,
+                    wish_added: false,
+                    wish_deleted_by_owner: true,
+                    birthday: false,
+                    name_day: true
+                });
+
+                expect(mockSupabase.from).toHaveBeenCalledTimes(1);
+                expect(mockSupabase.from).toHaveBeenCalledWith('group_notification_preferences');
+                expect(mockSupabase.upsert).toHaveBeenCalledTimes(1);
+                expect(mockSupabase.upsert).toHaveBeenCalledWith(
+                    [
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'wish_reserved',
+                            enabled: true,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        },
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'wish_added',
+                            enabled: false,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        },
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'wish_deleted_by_owner',
+                            enabled: true,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        },
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'birthday',
+                            enabled: false,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        },
+                        {
+                            user_id: 'user-1',
+                            group_id: 'group-1',
+                            notification_type: 'name_day',
+                            enabled: true,
+                            updated_at: '2026-01-02T03:04:05.000Z'
+                        }
+                    ],
+                    { onConflict: 'user_id,group_id,notification_type' }
+                );
+            } finally {
+                spyDateNow.mockRestore();
+            }
+        });
+
+        it('no escribe nada cuando no hay ninguna preferencia que guardar', async () => {
+            await setGroupNotificationPreferences('user-1', 'group-1', {});
+
+            expect(mockSupabase.from).not.toHaveBeenCalled();
+            expect(mockSupabase.upsert).not.toHaveBeenCalled();
+        });
+
+        it('lanza el error cuando la escritura falla', async () => {
+            const failure = new Error('network down');
+            mockSupabase.upsert.mockImplementationOnce(() => Promise.resolve({ error: failure }));
+
+            await expect(
+                setGroupNotificationPreferences('user-1', 'group-1', { birthday: false })
             ).rejects.toThrow('network down');
         });
     });

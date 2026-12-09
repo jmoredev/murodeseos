@@ -301,7 +301,7 @@ export function NotificationMenu({ userId }: NotificationMenuProps) {
                         className="p-6 bg-surface-container-low shrink-0"
                         style={{
                             // `pb-safe` no existe en este proyecto (no emite nada): el patrón
-                            // real es este calc, como en GroupNotificationSettingsModal. En
+                            // real es este calc, como en la antigua hoja de avisos del grupo. En
                             // escritorio `env()` = 0px → el calc reduce a 1.5rem, el valor
                             // actual de p-6.
                             paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom))',

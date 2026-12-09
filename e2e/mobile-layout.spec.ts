@@ -472,6 +472,13 @@ test.describe('Diseño móvil a 360px', () => {
 
         await gotoGroupDetail(page);
         await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id}`);
+
+        // T7f: los avisos del grupo son una pantalla (04 · P3), no un modal. Se abre desde el botón
+        // de la ficha, que conserva su nombre accesible, y también se mide a 360 px.
+        await page.getByLabel(/Preferencias de notificaciones/).click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+        await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id}/avisos`);
     });
 
     test('interactive tap targets are at least 24px on the main in-app routes', async ({ page }) => {
@@ -486,6 +493,13 @@ test.describe('Diseño móvil a 360px', () => {
 
         const groupRoute = await gotoGroupDetail(page);
         await expectTapTargetsAtLeast24(page, groupRoute);
+
+        // La pantalla de avisos del grupo (T7f) es toda controles táctiles: interruptores de 48 px y
+        // el selector de antelación.
+        await page.getByLabel(/Preferencias de notificaciones/).click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+        await expectTapTargetsAtLeast24(page, `/groups/${E2E_CONFIG.group.id}/avisos`);
     });
 
     test('primary actions are at least 44px, including the wish form save', async ({ page }) => {
@@ -589,12 +603,14 @@ test.describe('Diseño móvil a 360px', () => {
 
         await expectFormFontSizeAtLeast16(page, '/?tab=groups (renombrar abierto)');
 
-        // 4) Group detail: open the notification settings modal (same flow the
-        //    birthday specs use) and scan its input.
-        const groupRoute = await gotoGroupDetail(page);
-        await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByText('Notificaciones del grupo')).toBeVisible();
-        await expectFormFontSizeAtLeast16(page, `${groupRoute} (ajustes de notificaciones abiertos)`);
+        // 4) /groups/create: el único formulario de la app que se escribe con el teclado y que no
+        //    es el de un deseo. Desde T7f los avisos del grupo son una pantalla con la lista corta
+        //    de antelación (04 · P3), sin ningún campo que se escriba: su superficie ya no es un
+        //    formulario y su control de antelación es un botón que abre tres opciones, así que no
+        //    entra en este escaneo (mira el paso de objetivos táctiles, donde sí se mide).
+        await page.goto('/groups/create');
+        await expect(page.getByPlaceholder(/Ej: Amigos/)).toBeVisible({ timeout: 10000 });
+        await expectFormFontSizeAtLeast16(page, '/groups/create');
 
         // 5) /login and /signup: reachable by direct navigation while logged in
         //    (no auth redirect on mount), so the audit's auth-form inputs are
