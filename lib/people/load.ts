@@ -141,6 +141,49 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
     };
 }
 
+/**
+ * Las personas de **un** grupo, con lo que pinta la hoja de «ya estás en el grupo» (07 · P6): sus
+ * perfiles, los deseos que puedes ver de cada una y tus alias de persona.
+ *
+ * Se reutiliza la misma carga que la lista —`loadProfiles`, `countVisibleWishes` y
+ * `readAliasesSafe`— en vez de repetir las consultas: el número de deseos y el nombre que ves tienen
+ * que ser los mismos en la hoja y en «Personas`, o la promesa de «ya ves lo que quieren» sería falsa
+ * según la pantalla. Se llama **después** de unirse, que es cuando la RLS ya te deja leer el grupo.
+ */
+export async function loadGroupPeople(
+    groupId: string,
+    userId: string,
+): Promise<{ people: PersonSource[]; wishCounts: Record<string, number>; aliases: Record<string, string> }> {
+    const { data, error } = await supabase
+        .from('group_members')
+        .select('user_id')
+        .eq('group_id', groupId);
+
+    if (error) {
+        console.error('Error fetching group members:', error);
+
+        // Sin miembros leídos no se sabe quién hay: una lista vacía diría «Una persona, contigo
+        // dentro». Se falla, y quien llama confirma el alta sin recuento.
+        throw new Error(`Could not read the members of group ${groupId}`);
+    }
+
+    const ids = [...new Set(((data ?? []) as { user_id: string }[])
+        .map((fila) => fila.user_id)
+        .filter((id) => !!id && id !== userId))];
+
+    const [profiles, wishCounts, aliases] = await Promise.all([
+        loadProfiles(ids),
+        countVisibleWishes(ids),
+        readAliasesSafe(),
+    ]);
+
+    return {
+        people: ids.map((id) => profiles[id] ?? { id, display_name: 'Usuario' }),
+        wishCounts,
+        aliases,
+    };
+}
+
 /** Los alias de persona, o ninguno: un fallo aquí no puede tumbar la lista (degradación). */
 async function readAliasesSafe(): Promise<Record<string, string>> {
     try {

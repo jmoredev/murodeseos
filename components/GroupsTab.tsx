@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View, type ViewStyle } from 'react-native';
-import { Link, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { useIsDesktop } from '@/lib/use-is-desktop';
-import { updateGroupName, deleteGroup } from '@/lib/group-utils';
+import { updateGroupName, deleteGroup, joinGroup } from '@/lib/group-utils';
 import { getSiteBaseUrl } from '@/lib/site-url';
 import { useToast } from '@/components/Toast';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -22,8 +22,30 @@ import {
     RememberNote,
     resultsSummary,
 } from '@/components/people/pieces';
-import { peopleCountLine, nearestCelebration, searchGroups, searchPeople } from '@/lib/people/personas';
-import { loadPersonas, type GroupRow as GroupRowData, type PersonasData } from '@/lib/people/load';
+import {
+    groupMemberLines,
+    nearestCelebration,
+    peopleCountLine,
+    searchGroups,
+    searchPeople,
+    type GroupMemberLine,
+} from '@/lib/people/personas';
+import {
+    loadGroupPeople,
+    loadPersonas,
+    type GroupRow as GroupRowData,
+    type PersonasData,
+} from '@/lib/people/load';
+import { JoinGroupSheet, type JoinedGroup } from '@/components/people/JoinGroupSheet';
+import {
+    JOIN_DESKTOP_EMPTY_NOTICE,
+    JOIN_DESKTOP_HINT,
+    JOIN_DESKTOP_LABEL,
+    JOIN_DESKTOP_SUBMIT,
+    isJoinableCode,
+    memberLine,
+    normalizeGroupCode,
+} from '@/lib/people/join';
 import { setLastView, useLastView } from '@/lib/people/last-view';
 
 /**
@@ -86,6 +108,16 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     // Para qué usuario están cargados los datos: así la carga se vuelve a encender sola al cambiar
     // de cuenta, sin fijar el estado desde el efecto.
     const [loadedForUserId, setLoadedForUserId] = useState<string | null>(null);
+    /**
+     * Cuántas veces se ha pedido la carga. Sube al unirse: así la lista se vuelve a leer y el grupo
+     * nuevo aparece, que es lo que hace hoy la ruta `/groups/join` al terminar (reemplaza por la
+     * portada, con la lista ya recargada).
+     *
+     * La recarga **no** vuelve a pintar el esqueleto: mientras llega, se sigue viendo la lista de
+     * antes —y la confirmación de la hoja, que vive en este mismo árbol—. El esqueleto es para la
+     * primera carga, cuando todavía no hay nada que enseñar.
+     */
+    const [reloadCount, setReloadCount] = useState(0);
     const loading = !demoGroups && loadedForUserId !== userId;
 
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -109,6 +141,20 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
      */
     const [groupMenuOpen, setGroupMenuOpen] = useState(false);
     const menuLayerStyle: ViewStyle = { position: 'relative', zIndex: groupMenuOpen ? 60 : 0 };
+
+    /**
+     * La hoja de «Unirme con un código» (07 · P4–P6 · S17). Vive aquí y no en una ruta: la acción de
+     * la pestaña abre la hoja en vez de llevar a `/groups/join`, que es la dirección que siguen
+     * abriendo los enlaces de invitación (S7).
+     */
+    const [joinOpen, setJoinOpen] = useState(false);
+    /** El código con el que arranca la hoja: el de la tarjeta de escritorio, o nada. */
+    const [joinInitialCode, setJoinInitialCode] = useState('');
+    /** La tarjeta de escritorio ya trae el código y su botón: la hoja lo manda al abrirse. */
+    const [joinSubmitOnOpen, setJoinSubmitOnOpen] = useState(false);
+    /** El campo en línea de la tarjeta «Crear o unirme» (D1). */
+    const [inlineCode, setInlineCode] = useState('');
+    const [inlineNotice, setInlineNotice] = useState<string | null>(null);
 
     // La vista recordada en el dispositivo; con datos del tour se enseña «Grupos», que es el grupo
     // de ejemplo que el recorrido acaba de anunciar.
@@ -136,7 +182,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 setLoadedForUserId(userId);
             }
         })();
-    }, [userId, demoGroups]);
+    }, [userId, demoGroups, reloadCount]);
 
     const groups: readonly GroupRowData[] = data.groups;
     const people = data.people;
@@ -199,6 +245,120 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         : effectiveView === 'groups' && queries.groups.trim()
             ? { view: 'people' as const, count: peopleForQuery.length }
             : null;
+
+    // -----------------------------------------------------------------------------------------
+    // «Unirme con un código» (07 · P4–P6 · S17)
+    // -----------------------------------------------------------------------------------------
+    /**
+     * La acción de la pestaña abre la hoja en vez de navegar (S17). Con datos del tour no se abre:
+     * el grupo de ejemplo no existe en la base y unirse escribiría donde no se debe.
+     */
+    const abrirHojaDeUnirse = (codigoInicial = '', mandarAlAbrir = false) => {
+        if (demoGroups) return;
+
+        setJoinInitialCode(codigoInicial);
+        setJoinSubmitOnOpen(mandarAlAbrir);
+        setJoinOpen(true);
+    };
+
+    /**
+     * El campo en línea de escritorio (D1) usa **la misma** lógica: normaliza, no manda nada con el
+     * campo vacío y enseña el resultado donde lo enseña el móvil, en la hoja. Así el estado de P5 y
+     * el de P6 existen una sola vez y no hay dos comportamientos que se separen con el tiempo.
+     */
+    const unirseDesdeLaTarjeta = () => {
+        const limpio = normalizeGroupCode(inlineCode);
+
+        if (!isJoinableCode(limpio)) {
+            setInlineNotice(JOIN_DESKTOP_EMPTY_NOTICE);
+            return;
+        }
+
+        setInlineNotice(null);
+        abrirHojaDeUnirse(limpio, true);
+    };
+
+    /**
+     * Las personas de un grupo que **ya está en la lista**, con lo que la pestaña tiene cargado: sus
+     * nombres (alias incluidos), los deseos que ves y su fecha. Es el caso de «ya eras miembro»: no
+     * hay nada que volver a leer, y así la hoja dice exactamente lo mismo que la vista «Personas».
+     */
+    const miembrosDesdeLaLista = (grupo: GroupRowData): GroupMemberLine[] =>
+        people
+            .filter((persona) => persona.id !== userId && grupo.memberIds.includes(persona.id))
+            .map((persona) => ({
+                id: persona.id,
+                name: persona.name,
+                avatar: persona.avatar,
+                meta: memberLine(persona.wishCount, nearestCelebration(data.profiles[persona.id], hoy)),
+            }));
+
+    /**
+     * El alta: **una sola** llamada a `joinGroup`, para la hoja y para la tarjeta. Lo que devuelve
+     * llena la confirmación de P6 y, si el grupo era nuevo, refresca la pestaña para que aparezca en
+     * «Grupos» (lo mismo que hace hoy la ruta de siempre al terminar).
+     */
+    const unirseConCodigo = async (codigo: string): Promise<JoinedGroup> => {
+        // El `userId` que la pestaña ya tiene: no hay que preguntar por la sesión otra vez.
+        const { group } = await joinGroup({ groupCode: codigo, userId });
+
+        const yaEnLaLista = groupById.get(group.id);
+
+        if (yaEnLaLista) {
+            return {
+                id: group.id,
+                name: group.name,
+                memberCount: yaEnLaLista.memberCount,
+                members: miembrosDesdeLaLista(yaEnLaLista),
+            };
+        }
+
+        // Grupo nuevo: sus personas no estaban en la foto anterior, así que se piden ya dentro, con la
+        // misma carga que la lista (`loadGroupPeople`): los deseos que ves y el nombre que ves tienen
+        // que ser los mismos aquí y en «Personas».
+        // El alta ya está hecha: si esta lectura falla, la hoja confirma igual (sin recuento ni lista,
+        // que no se conocen) en vez de decir que no pudiste unirte e invitar a repetir algo ya hecho.
+        setReloadCount((previo) => previo + 1);
+
+        let cargadas: Awaited<ReturnType<typeof loadGroupPeople>>;
+
+        try {
+            cargadas = await loadGroupPeople(group.id, userId);
+        } catch (error) {
+            console.error('Error loading the people of the joined group:', error);
+
+            return { id: group.id, name: group.name, memberCount: null, members: [] };
+        }
+
+        const { people: personas, wishCounts, aliases } = cargadas;
+
+        return {
+            id: group.id,
+            name: group.name,
+            memberCount: personas.length + 1,
+            members: groupMemberLines({
+                members: personas,
+                aliases,
+                wishCounts,
+                today: hoy,
+                line: memberLine,
+            }),
+        };
+    };
+
+    const verGrupo = (groupId: string) => {
+        router.push(`/groups/${groupId}` as never);
+    };
+
+    /** Cerrar la hoja deja la pestaña donde estaba; «Seguir en Personas» además cambia de vista. */
+    const cerrarHojaDeUnirse = () => {
+        setJoinOpen(false);
+    };
+
+    const seguirEnPersonas = () => {
+        setJoinOpen(false);
+        cambiarVista('people');
+    };
 
     const abrirCompartir = (groupId: string) => {
         setSelectedGroupId(groupId);
@@ -366,20 +526,89 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 </PrimaryButton>
             </View>
             <View {...objetivoUnirse}>
-                <Link href={'/groups/join' as never} asChild>
-                    <Pressable
-                        accessibilityRole="link"
-                        accessibilityLabel="Unirme con un código"
-                        className="w-full min-h-[48px] flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
-                    >
-                        <AppIcon name="key" size={20} className="text-primary-dark" />
-                        <Text className="text-[17px] font-sans-bold text-primary-dark">
-                            Unirme con un código
-                        </Text>
-                    </Pressable>
-                </Link>
+                <Pressable
+                    testID="join-action"
+                    onPress={() => abrirHojaDeUnirse()}
+                    accessibilityRole="button"
+                    accessibilityLabel="Unirme con un código"
+                    className="w-full min-h-[48px] flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
+                >
+                    <AppIcon
+                        name="key"
+                        size={20}
+                        className="text-primary-dark"
+                        accessibilityElementsHidden
+                        importantForAccessibility="no"
+                    />
+                    <Text className="text-[17px] font-sans-bold text-primary-dark">Unirme con un código</Text>
+                </Pressable>
             </View>
         </View>
+    );
+
+    /**
+     * El campo en línea de D1 (07 · D1, líneas 1745-1756): «¿Tienes un código?», el campo, «Unirme con
+     * el código» y su pista. Es la misma lógica que la hoja —normaliza, no manda nada vacío y el
+     * resultado se enseña en la hoja—, así que aquí sólo se recoge el código y se avisa de lo que
+     * falta. Con datos del tour no se pinta: no hay nada que escribir.
+     */
+    const campoDeCodigoEnLinea = (
+        <View className="mt-3.5">
+            <Text className="text-[17px] font-sans-bold leading-[1.25] text-ink">{JOIN_DESKTOP_LABEL}</Text>
+            <TextInput
+                testID="join-inline-input"
+                value={inlineCode}
+                onChangeText={(valor) => {
+                    setInlineCode(normalizeGroupCode(valor));
+                    setInlineNotice(null);
+                }}
+                placeholder="Ej.: K7P2QX"
+                placeholderTextColor="#5C4033"
+                maxLength={8}
+                autoCapitalize="characters"
+                autoComplete="off"
+                aria-label={JOIN_DESKTOP_LABEL}
+                className="mt-1.5 h-14 w-full rounded-[14px] border-2 border-border-strong bg-surface px-3.5 text-center font-mono text-[22px] font-sans-bold tracking-[0.16em] text-ink"
+                style={{ fontSize: 22 }}
+            />
+            <View className="mt-2.5" {...objetivoUnirse}>
+                <Pressable
+                    testID="join-action"
+                    onPress={unirseDesdeLaTarjeta}
+                    accessibilityRole="button"
+                    accessibilityLabel={JOIN_DESKTOP_SUBMIT}
+                    className="min-h-[48px] w-full flex-row items-center justify-center gap-2 rounded-full border-2 border-primary-line-strong bg-surface-container-lowest px-5 py-2.5 active:opacity-90"
+                >
+                    <AppIcon
+                        name="key"
+                        size={20}
+                        className="text-primary-dark"
+                        accessibilityElementsHidden
+                        importantForAccessibility="no"
+                    />
+                    <Text className="text-[17px] font-sans-bold text-primary-dark">{JOIN_DESKTOP_SUBMIT}</Text>
+                </Pressable>
+            </View>
+            {inlineNotice ? (
+                <Text testID="join-inline-notice" className="mt-2 text-[16px] leading-[1.4] text-danger">
+                    {inlineNotice}
+                </Text>
+            ) : null}
+            <Text className="mt-2 text-[16px] leading-[1.4] text-ink-2">{JOIN_DESKTOP_HINT}</Text>
+        </View>
+    );
+
+    /** La hoja de unirse, con su único sitio de montaje (la comparten móvil y escritorio). */
+    const hojaDeUnirse = demoGroups ? null : (
+        <JoinGroupSheet
+            visible={joinOpen}
+            onClose={cerrarHojaDeUnirse}
+            onSubmit={unirseConCodigo}
+            onVerGrupo={verGrupo}
+            onSeguir={seguirEnPersonas}
+            initialCode={joinInitialCode}
+            submitOnOpen={joinSubmitOnOpen}
+        />
     );
 
     const encabezado = (titulo: string, subtitulo: string, isDesktop: boolean) => (
@@ -407,6 +636,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     // -----------------------------------------------------------------------------------------
     const modales = (
         <>
+            {hojaDeUnirse}
             {shareModalOpen ? (
                 <View
                     className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
@@ -601,7 +831,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                     // columna derecha: aquí no se repiten (D1).
                                     <EmptyPeople
                                         onCreate={() => router.push('/groups/create' as never)}
-                                        onJoin={() => router.push('/groups/join' as never)}
+                                        onJoin={() => abrirHojaDeUnirse()}
                                         actions={null}
                                     />
                                 ) : (
@@ -676,10 +906,21 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                             >
                                 Crear o unirme
                             </Text>
-                            <View className="mt-2.5">{accionesDeGrupos}</View>
-                            <Text className="mt-2 text-[16px] leading-[1.4] text-ink-2">
-                                6 letras y números. El código te lo pasa quien te invita.
-                            </Text>
+                            <View className="mt-2.5">
+                                <View className="gap-2.5">
+                                    <View {...objetivoCrear}>
+                                        <PrimaryButton
+                                            onPress={() => router.push('/groups/create' as never)}
+                                            accessibilityLabel="Crear un grupo"
+                                            className="w-full"
+                                            textClassName="text-on-primary font-sans-bold"
+                                        >
+                                            Crear un grupo
+                                        </PrimaryButton>
+                                    </View>
+                                </View>
+                            </View>
+                            {campoDeCodigoEnLinea}
                         </View>
                     </View>
                 </View>
@@ -720,7 +961,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                             // bloque de acciones que las repita (07 · P8).
                             <EmptyPeople
                                 onCreate={() => router.push('/groups/create' as never)}
-                                onJoin={() => router.push('/groups/join' as never)}
+                                onJoin={() => abrirHojaDeUnirse()}
                             />
                         ) : (
                             <EmptyAlone onInvite={invitarDesdeElVacio} />
@@ -769,7 +1010,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                         // bloque de acciones de debajo no se repite (el artboard las muestra una vez).
                         <EmptyPeople
                             onCreate={() => router.push('/groups/create' as never)}
-                            onJoin={() => router.push('/groups/join' as never)}
+                            onJoin={() => abrirHojaDeUnirse()}
                             actions={accionesDeGrupos}
                         />
                     ) : groupResults.length === 0 ? (

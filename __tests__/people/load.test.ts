@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { supabase } from '@/lib/supabase';
 import { getUserAliases } from '@/lib/aliases';
-import { loadPersonas } from '@/lib/people/load';
+import { loadGroupPeople, loadPersonas } from '@/lib/people/load';
 
 /**
  * La carga de la pestaña «Personas» (T6a · S17).
@@ -56,6 +56,41 @@ function mockSupabase(rows: TableRows) {
 
     return calls;
 }
+
+describe('loadGroupPeople: las personas de un grupo al que acabas de unirte', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(getUserAliases).mockResolvedValue({});
+    });
+
+    it('si no se pueden leer los miembros, falla en vez de decir que estás solo', async () => {
+        (supabase.from as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => {
+            const chain: Record<string, unknown> = {};
+            chain.select = vi.fn(() => chain);
+            chain.eq = vi.fn(() => Promise.resolve({ data: null, error: { message: 'permission denied' } }));
+            return chain;
+        });
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        await expect(loadGroupPeople('g1', 'yo')).rejects.toThrow();
+        consola.mockRestore();
+    });
+
+    it('con los miembros leídos devuelve las demás personas, sin ti', async () => {
+        mockSupabase({
+            group_members: [
+                { group_id: 'g1', user_id: 'yo' },
+                { group_id: 'g1', user_id: 'ana' },
+            ],
+            profiles: [{ id: 'ana', display_name: 'Ana' }],
+            wishlist_items: [],
+        });
+
+        const { people } = await loadGroupPeople('g1', 'yo');
+
+        expect(people.map((persona) => persona.id)).toEqual(['ana']);
+    });
+});
 
 describe('loadPersonas', () => {
     beforeEach(() => {

@@ -220,6 +220,15 @@ test.describe('Unirse a Grupo', () => {
         await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
+    test('el enlace de invitación prerellena el código (?code=)', async ({ page }) => {
+        // Sonda del verificador de T6b: la ruta de los enlaces sigue igual y no abre la hoja.
+        await page.goto('/groups/join?code=E2E001')
+        const campo = page.getByPlaceholder(/Ej/).first()
+        await expect(campo).toBeVisible({ timeout: 20000 })
+        await expect(campo).toHaveValue('E2E001')
+        await expect(page.getByTestId('join-sheet')).toHaveCount(0)
+    })
+
     test('debería mostrar error con código inexistente', async ({ page }) => {
         await page.goto('/groups/join')
         const codeInput = page.getByPlaceholder(/Ej:/).first()
@@ -230,6 +239,58 @@ test.describe('Unirse a Grupo', () => {
         await page.getByText(/Unirse al Grupo/i).first().click()
 
         await expect(page.getByText('Código incorrecto o grupo no encontrado')).toBeVisible()
+    })
+
+    test('desde la pestaña, unirse con un código inexistente dice «Ese código no existe» (T6b, S17)', async ({ page }) => {
+        // La hoja es la forma nueva de unirse desde dentro de la app. El texto viejo de la ruta
+        // —«Código incorrecto o grupo no encontrado»— ya no se lee por ningún lado (07 · P5, nota 5).
+        await page.goto('/?tab=groups')
+
+        const selectorGrupos = page.getByRole('tab', { name: 'Grupos' })
+        const columnaEscritorio = page.getByRole('heading', { name: 'Tus grupos' })
+
+        await expect(selectorGrupos.or(columnaEscritorio).first()).toBeVisible({ timeout: 20000 })
+
+        if ((await selectorGrupos.count()) > 0) {
+            await selectorGrupos.first().click()
+        }
+
+        // Las dos formas de la pestaña: en móvil «Unirme con un código» abre la hoja con el campo
+        // vacío; en escritorio (D1) el campo vive en la tarjeta «Crear o unirme» y ese botón abre la
+        // hoja ya con el código escrito. Se rellenan los dos caminos.
+        const campoEnLinea = page.getByTestId('join-inline-input')
+
+        if (await campoEnLinea.count()) {
+            await campoEnLinea.fill('INV999')
+            await page.getByLabel('Unirme con el código').click()
+        } else {
+            await page.getByTestId('join-action').first().click()
+        }
+
+        const hoja = page.getByTestId('join-sheet')
+        await expect(hoja).toBeVisible()
+
+        const campo = page.getByTestId('join-code-input')
+
+        if (await campoEnLinea.count()) {
+            // La hoja hereda el código que ya estaba escrito en la tarjeta de D1.
+            await expect(campo).toHaveValue('INV999')
+        } else {
+            await campo.click()
+            await campo.pressSequentially('INV999', { delay: 50 })
+        }
+
+        await page.getByLabel('Unirme al grupo').click()
+
+        const aviso = page.getByTestId('join-sheet-error')
+        await expect(aviso).toBeVisible({ timeout: 15000 })
+        await expect(aviso).toContainText('Ese código no existe')
+        await expect(aviso).toContainText('son 6 letras y números')
+        // La hoja sigue abierta, con lo escrito y la nota de O/I/L.
+        await expect(hoja).toBeVisible()
+        await expect(campo).toHaveValue('INV999')
+        await expect(hoja).toContainText('nunca hay O, I ni L')
+        await expect(page.getByText('Código incorrecto o grupo no encontrado')).toHaveCount(0)
     })
 
     test('debería volver a mis grupos al hacer click en volver', async ({ page }) => {
@@ -247,8 +308,9 @@ test.describe('Unirse a Grupo', () => {
             await selectorGrupos.first().click()
         }
 
-        await page.locator('a[href*="/groups/join"]').first().click()
-        await expect(page).toHaveURL(/.*\/groups\/join/)
+        // Desde T6b el botón abre una hoja, así que se llega a la ruta por su dirección: es la
+        // ruta que abren los enlaces de invitación y sigue funcionando igual (S7).
+        await page.goto('/groups/join')
 
         await page.getByText(/Volver/i).first().click()
 

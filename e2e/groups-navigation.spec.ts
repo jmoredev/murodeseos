@@ -116,34 +116,62 @@ test.describe('Navegación de Grupos', () => {
         await expect(page.getByRole('button', { name: 'Crear un grupo' }).first()).toBeVisible()
     })
 
-    test('El botón "Unirme con un código" está visible y navega correctamente', async ({ page }) => {
+    test('El botón "Unirme con un código" abre la hoja del artboard y no navega (T6b, S17)', async ({ page }) => {
         // Ir a la pestaña de grupos
         await page.goto('/?tab=groups')
         await abrirVistaGrupos(page)
 
-        // La acción de unirse es un enlace a `/groups/join` en las dos formas de la pestaña.
-        const joinButton = page.locator('a[href*="/groups/join"]').first()
-        await expect(joinButton).toBeVisible()
-        await joinButton.click()
+        // Desde T6b la acción abre la hoja con los textos del artboard en vez de llevar a
+        // `/groups/join`; esa ruta sigue siendo la de los enlaces de invitación (S7) y tiene sus
+        // propias pruebas en `join-group.spec.ts`.
+        // En móvil el botón abre la hoja con el campo vacío; en escritorio (D1) el campo y su botón
+        // viven en la tarjeta «Crear o unirme», así que se rellena antes de pulsar.
+        const campoEnLinea = page.getByTestId('join-inline-input')
+        const esEscritorio = (await campoEnLinea.count()) > 0
 
-        // Verificar URL de destino
-        await expect(page).toHaveURL(/.*\/groups\/join/)
+        if (esEscritorio) {
+            await campoEnLinea.fill('INV999')
+            await page.getByLabel('Unirme con el código').click()
+        } else {
+            await page.getByTestId('join-action').first().click()
+        }
+
+        const hoja = page.getByTestId('join-sheet')
+
+        await expect(hoja).toBeVisible()
+        await expect(page.getByTestId('join-sheet-title')).toHaveText('Unirme con un código')
+        await expect(page.getByTestId('join-code-input')).toBeVisible()
+        // La URL no cambia: es una hoja sobre la pestaña, no una pantalla.
+        await expect(page).toHaveURL(/.*\?tab=groups/)
+
+        // Y el campo vacío no manda nada: en móvil la hoja se abre sin código y su botón no se puede
+        // pulsar hasta tener 6 caracteres (`Pressable` de React Native Web deshabilita con
+        // `aria-disabled`, no con `disabled`). En escritorio el código ya viene de la tarjeta.
+        if (!esEscritorio) {
+            await expect(page.getByTestId('join-code-input')).toHaveValue('')
+            await expect(page.getByLabel('Unirme al grupo')).toHaveAttribute('aria-disabled', 'true')
+        }
+
+        // Se cierra con su ✕ y la pestaña sigue donde estaba. En escritorio el velo también se llama
+        // «Cerrar», así que se busca el botón del aspa.
+        await hoja.getByRole('button', { name: 'Cerrar' }).click()
+        await expect(hoja).toHaveCount(0)
+        await expect(page.getByRole('tab', { name: 'Grupos' }).or(page.getByRole('heading', { name: 'Tus grupos' })).first()).toBeVisible()
     })
 
     test('El botón "Volver" desde la página de Unirse regresa a la pestaña de grupos', async ({ page }) => {
-        // Navegar primero a la pestaña de grupos desde la home
-        await page.goto('/?tab=groups')
-        await abrirVistaGrupos(page)
-
-        // Hacer clic en el botón de unirse
-        await page.locator('a[href*="/groups/join"]').first().click()
+        // Desde T6b la pestaña abre la hoja, así que a la ruta se llega por su dirección: es la que
+        // abren los enlaces de invitación y sigue funcionando igual (S7).
+        await page.goto('/groups/join')
         await expect(page).toHaveURL(/.*\/groups\/join/)
 
         // Clic en volver
         await page.getByText(/Volver/i).first().click()
 
-        // Verificar que volvemos a la home con el tab de grupos
-        await expect(page).toHaveURL(/.*\/\?tab=groups/)
+        // Verificar que volvemos a la pestaña de grupos. Sin historial (aquí la pantalla es la
+        // primera del historial) `router.back()` no tiene a dónde volver, así que la pantalla
+        // reemplaza por `/?tab=groups`; con historial sigue siendo un `back`.
+        await expect(page).toHaveURL(/.*\?tab=groups/, { timeout: 15000 })
 
         // Verificar que visualmente estamos en la pestaña de grupos
         await expect(page.getByText(/Personas/i).first()).toBeVisible()
