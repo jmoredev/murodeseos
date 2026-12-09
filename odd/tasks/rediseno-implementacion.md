@@ -909,3 +909,18 @@ hoja del artboard 12 (Recomendado)»; «No se deja salir y se explica (Recomenda
 (Recomendado)». Mapa previo (explorador): renombrar/eliminar dependen hoy de `groups.creator_id` en la RLS
 (`supabase/migrations/20260102122206_estructura_inicial.sql:642,650`) mientras la UI decide por `role = 'admin'`; «Salir»
 no existe; los avisos tienen 6 opciones (con sorteo) y antelación 1–365 (defecto 15). T7 se parte en T7a–T7f.
+
+L54 — 2026-12-09, T7a (worker). Modelo y carga de la ficha de grupo, **sin UI** (04 · S4, S7, S18):
+`lib/groups/group-page.ts` (`buildGroupPage`: `metaLine` «6 participantes · Tú lo administras», `participantsLine`,
+filas **contigo primero** y el resto por `joined_at`, alias con el nombre real detrás, «N deseos» que puedes ver /
+«Sin deseos todavía», «Su santo · 3 de diciembre» / «Cumpleaños · 9 de enero» / «Sin fechas todavía», tu fila «Tú ·
+Administras el grupo» (y «Tú · Miembro del grupo», que el artboard no dibuja) con «Mi lista» / «Ver mi lista»,
+celebraciones de los demás en la ventana de «Personas» (`UPCOMING_DAYS` 15, sin cambiarla) con «La próxima», «Faltan N
+días» / «Falta 1 día» / «Es hoy», y permisos `isAdmin` (`role = 'admin'`), `adminCount`, `canLeave`) y `lib/groups/load.ts`
+(`loadGroupPage`; rechaza si fallan el grupo o sus miembros, `GroupPageNotFoundError` si no existe; alias, perfiles y
+deseos degradan). `lib/people/load.ts` exporta `loadProfiles`, `countVisibleWishes`, `readAliasesSafe`; `lib/people/personas.ts`
+gana `celebrationDates`, `celebrationLabel`, `dayAndMonth` y `nearestCelebration` se apoya en ellos sin cambiar palabras.
+Desvíos a decidir con T7b: el artboard dibuja una celebración a 16 días (fuera de la ventana de 15); «Onomástica» y «Su
+santo» salen de la misma columna (`name_day`), el modelo usa «Su santo»; los datos del tour no traen fechas ni deseos.
+RED→GREEN: `__tests__/groups/group-page.test.ts` (24) y `__tests__/groups/load.test.ts` (9), en rojo por módulo ausente →
+verdes; `__tests__/people` sin cambios y verde. Checks: tsc 0; eslint 0; `__tests__/people __tests__/groups` 223 + 1 todo.

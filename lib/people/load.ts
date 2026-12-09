@@ -184,18 +184,28 @@ export async function loadGroupPeople(
     };
 }
 
-/** Los alias de persona, o ninguno: un fallo aquí no puede tumbar la lista (degradación). */
-async function readAliasesSafe(): Promise<Record<string, string>> {
+/**
+ * Los alias de persona, o ninguno: un fallo aquí no puede tumbar la lista (degradación).
+ *
+ * Se exporta porque la ficha de grupo (T7a) aplica el mismo nombre que ves con la misma regla: un
+ * alias que no llega no puede dejar la ficha en blanco.
+ */
+export async function readAliasesSafe(): Promise<Record<string, string>> {
     try {
-        return await getUserAliases();
+        return (await getUserAliases()) ?? {};
     } catch (error) {
         console.error('Error fetching aliases:', error);
         return {};
     }
 }
 
-/** Los perfiles de esas personas, por id. Sin perfiles la lista sigue pintándose. */
-async function loadProfiles(profileIds: readonly string[]): Promise<Record<string, PersonSource>> {
+/**
+ * Los perfiles de esas personas, por id. Sin perfiles la lista sigue pintándose.
+ *
+ * Se exporta para que la ficha de grupo (T7a) no repita el `select` de `profiles` —con el que ya
+ * lleva `birth_date` y `name_day`— ni su degradación.
+ */
+export async function loadProfiles(profileIds: readonly string[]): Promise<Record<string, PersonSource>> {
     if (profileIds.length === 0) return {};
 
     const { data, error } = await supabase
@@ -217,8 +227,11 @@ async function loadProfiles(profileIds: readonly string[]): Promise<Record<strin
  * Cuenta los deseos **que puedes ver** de cada persona: se piden las filas y se cuentan aquí. La RLS
  * de `wishlist_items` decide qué llega, así que el número es el de la lista que abrirías al tocar a
  * esa persona.
+ *
+ * La ficha de grupo (T7a) la reutiliza tal cual y le pasa también tu id: en escritorio tu fila
+ * lleva tu cuenta («5 deseos», 04 · D1), y contarla aquí es contar lo mismo que verías en tu lista.
  */
-async function countVisibleWishes(profileIds: readonly string[]): Promise<Record<string, number>> {
+export async function countVisibleWishes(profileIds: readonly string[]): Promise<Record<string, number>> {
     if (profileIds.length === 0) return {};
 
     const { data, error } = await supabase
