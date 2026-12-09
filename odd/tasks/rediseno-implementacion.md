@@ -162,8 +162,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b` · PR #109, squash `1e23f55` en `feat/rediseno`
 - [x] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
   `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
-- [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
-  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commit —
+- [x] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
+  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commits 07b0ade, ac17da0, 865458a, e2a4bc7, 3cd6847 · PR #111, squash `aba430e` en `feat/rediseno`
 - [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
@@ -890,3 +890,7 @@ avisos para después: alias viejo repintado tras «Quitar» + fallo con lectura 
 lectura tardía que falla (R3-002), cola sin tiempo límite si una escritura se cuelga (R4-001), lectura que llega tras un
 fallo no repinta el alias (R4-002), foto sin respaldo si no carga (R4-003), andamiaje de test duplicado (R2-001). Las
 revisiones `review-92657be03d3660b1` y `review-821efffc86149c42` quedaron `escalated` (L47-L49). e2e sin correr en local.
+
+L52 — 2026-12-09, propietario: «Squash de #111 y seguir con T7». CI de #111 verde (tipos y unitarias; e2e Chromium con
+el caso nuevo del alias) → squash `aba430e`, mismo árbol que la punta de T6c. **T6 cerrado.** T7 sale de ahí, en
+`feat/rediseno-07-grupo`.
