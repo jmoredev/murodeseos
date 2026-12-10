@@ -1044,3 +1044,12 @@ cambia. RED → GREEN; suite 141 / 1618 + 1 todo; tsc y eslint limpios; e2e **si
 bloqueante): R2-001 `onCopied` también avisa de fallos al compartir; R2-002 la caída al portapapeles devuelve `'shared'`;
 R2-003 `inviteSheetTitle` repite `inviteCardTitle`; R3-001 el e2e de 360 px no mide «Compartir…» (Chromium sin Web Share).
 **T7 cerrado** salvo el trabajo posterior anotado en L62, L63 y aquí.
+
+L66 — 2026-12-10, pendientes antes del PR (propietario: «Pues hacemos 2 y 3 antes del PR»). `7050bf2` (avisos de T7b):
+el selector de `e2e/wishlist-visibility.spec.ts:129` no podía abrir tu propia fila («Mi lista» / «Ver mi lista»), pero
+`getByLabel` busca por subcadena sin distinguir mayúsculas: los cinco e2e que abren una lista desde la ficha pasan a
+`{ exact: true }` (**sin ejecutar en local**); `useGroupPageRoute` carga según `groupId`, `demo` y `retryNonce`, con el
+enrutador en una referencia (hoy `useRouter()` es estable, pero un objeto nuevo recargaba la ficha: RED 1 → GREEN,
+`__tests__/groups/group-page-route.test.tsx`). `6fb8597` (R3-002 de T7c): la prueba RLS fija que un usuario normal se
+une a un grupo existente como `member` (1 fila); T7c 6/6 `ok`, T7d 6/6 `ok`. Suite 142 / 1621 + 1 todo; tsc y eslint
+limpios. Riesgo medio, revisión no debida (`under_budget`). Siguiente: push y PR contra `feat/rediseno`.
