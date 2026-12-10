@@ -1020,3 +1020,10 @@ móvil tocar el velo no cierra; R2-003 `GROUP_OPTIONS_COPY.close` sin usar; R2-0
 R3-001 posible interbloqueo entre salir y borrar el grupo a la vez; R1 la guarda sólo cubre DELETE (T7c ya cierra el
 UPDATE de papel); R4-001 (refutado) borrar una cuenta que sea último admin. `docs/DESIGN.md` y `GroupCard.tsx` (tarjeta
 del tour) aún hablan del menú viejo. Siguiente: T7e.
+
+L63 — 2026-12-10, avisos de T7d (propietario: «Arranca por ahí»). `0679e59`: reabrir la hoja ya no suelta el cerrojo de
+una petición en vuelo y, al acabar, sólo se cierra la hoja de ese grupo (R3-INFLIGHT-RESET, R2-001); el velo cierra
+también en el móvil (R3-MOBILE-BACKDROP, R2-002); «Cerrar» sale de `GROUP_OPTIONS_COPY.close` (R2-003); la doc de
+`SheetActions` dice el orden real (R2-004); `docs/DESIGN.md` describe la hoja en vez del menú viejo. RED 3 → GREEN;
+suite 139 / 1598 + 1 todo; tsc y eslint limpios. Riesgo medio, revisión no debida (`under_budget`). Sigue pendiente:
+R3-001 (posible interbloqueo entre salir y borrar el grupo a la vez) y el menú viejo de `GroupCard.tsx` (tarjeta del tour).
