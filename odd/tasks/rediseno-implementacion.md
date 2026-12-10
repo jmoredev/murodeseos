@@ -984,3 +984,13 @@ tienes permiso…», la prueba RLS no corre en CI, las funciones `private.*` tie
 migración está aplicada en la base local. Siguiente: decidir qué hacer con esa revisión escalada; T7d (hoja «Opciones» y
 «Salir del grupo»), T7e (hoja «Invita a alguien»); revisar los avisos de T7b (`e2e/wishlist-visibility.spec.ts:129`
 podría apuntar a tu propia fila; `router` en las dependencias de la carga); después push y PR.
+
+L60 — 2026-12-10, revisión nueva de T7c (propietario: «Revisión nueva de T7c»). La escalada de `review-f04410eda6ec2624`
+venía de un revisor que no respondía: el primer intento del linaje nuevo `review-c55c4e44feb55f30` (base `69aaabf`,
+sólo commits, lentes risk y reliability, escalado por riesgo 2) cortó a los 120 s sin primera salida
+(`pi-host-relay-timeout`, `opencode-go/glm-5.3`). Con `GENTLE_PI_REVIEW_RELAY_FIRST_OUTPUT_TIMEOUT_MS=300000` en la
+sesión, el mismo linaje **aprobó** y el acuse quemó la autoridad (risk 325 s, reliability 507 s). Hallazgos no
+bloqueantes, trabajo posterior: R1-001/R3-001 un grupo inexistente o ya borrado dice «No tienes permiso…»
+(`lib/group-utils.ts:226`, también `deleteGroup`); R1-002 `groups_prevent_creator_change` no exime a
+`service_role`/`postgres` como sí hace `group_members_prevent_change`; R1-003 la prueba RLS no corre en CI; R3-002 la
+prueba RLS no cubre el caso positivo de unirse con `role = 'member'`. Siguiente: T7d, T7e, avisos de T7b, push y PR.
