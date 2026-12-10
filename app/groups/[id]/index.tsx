@@ -21,7 +21,7 @@ import { signOut } from '@/lib/sign-out';
  *
  * - **«Invitar a alguien»** abre la hoja común con la pestaña (T7e), con el grupo que ya sabe (04 ·
  *   nota 4: «no pregunta nada y abre directamente el enlace y el código»): «Copiar enlace» y
- *   «Copiar código», sin compartir del sistema (S18).
+ *   «Copiar código» y, en el móvil donde se pueda, «Compartir…» con el compartir del sistema (L64).
  * - **«Opciones»** abre la hoja de 04 · P2 con el grupo cargado (T7d): avisos, cambiar el nombre,
  *   salir (12) y eliminar. Es la **misma** hoja que la fila de la pestaña Grupos, montada por el
  *   mismo gancho (S18: «En la ficha y en la pestaña»), así que no hay dos administraciones que se
