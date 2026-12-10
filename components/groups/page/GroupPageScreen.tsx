@@ -18,7 +18,8 @@ import { ParticipantList } from './ParticipantList';
  * La ficha de grupo (artboard `design/rediseno-muro/04-ficha-grupo.html`, T7b · S4, S7, S18).
  *
  * Pinta **sólo** lo que le da el modelo (`lib/groups/group-page.ts`, T7a) y delega lo que es de la
- * ruta: la vuelta, el reintento, «Invitar a alguien» (la hoja es T7e) y «Opciones» (la hoja
+ * ruta: la vuelta, el reintento, «Invitar a alguien» (la hoja común de T7e, que monta la ruta) y
+ * «Opciones» (la hoja
  * «Opciones» de T7d, que monta la ruta). Navegar a la lista de una persona lo resuelve la propia
  * fila (`ParticipantList`), como en «Personas».
  *
@@ -51,7 +52,7 @@ export interface GroupPageScreenProps {
     onBack: () => void;
     /** «Reintentar» del aviso de error. */
     onRetry: () => void;
-    /** «Invitar a alguien»: hoy, compartir como siempre (la hoja es T7e). */
+    /** «Invitar a alguien»: abre la hoja común de T7e, que monta la ruta con el grupo cargado. */
     onInvite: () => void;
     /** «Opciones» (⋮): abre la hoja de 04 · P2, la misma que la fila de la pestaña Grupos. */
     onOptions: () => void;

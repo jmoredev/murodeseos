@@ -45,6 +45,8 @@ const CHROME_FILES = [
     'components/groups/options/GroupOptionsDialogs.tsx',
     'components/groups/options/GroupOptionsSheet.tsx',
     'components/groups/options/SheetFrame.tsx',
+    // T7e: la hoja «Invita a alguien» es la misma forma (SheetFrame) y su chrome, el de la casa.
+    'components/groups/invite/InviteSheet.tsx',
     'components/ResponsiveLayout.tsx',
     'components/WishDetailModal.tsx',
     'components/WishListTab.tsx',

@@ -506,9 +506,10 @@ describe('los estados vacíos', () => {
         expect(screen.queryByTestId('personas-empty')).toBeNull();
     });
 
-    it('con un solo grupo, «Invitar a alguien» comparte su código (R3-001)', async () => {
+    it('con un solo grupo, «Invitar a alguien» abre la hoja común con su código (R3-001)', async () => {
         // El verbo es el del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
-        // directamente el enlace y el código»—, no el de unirse al grupo de otra persona.
+        // directamente el enlace y el código»—, no el de unirse al grupo de otra persona. Desde
+        // T7e abre la **misma** hoja que la ficha y que el «Compartir grupo» de la fila (S18).
         loadPersonasMock.mockResolvedValue({
             groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, adminCount: 1, memberIds: ['yo'] }],
             people: [],
@@ -522,8 +523,10 @@ describe('los estados vacíos', () => {
         expect(screen.queryByRole('button', { name: 'Unirme con un código' })).toBeNull();
         await user.click(screen.getByRole('button', { name: 'Invitar a alguien' }));
 
-        expect(await screen.findByText('Invita a tus amigos')).toBeInTheDocument();
-        expect(screen.getByText('g1')).toBeInTheDocument();
+        expect(await screen.findByTestId('group-invite-sheet')).toBeInTheDocument();
+        expect(screen.getByLabelText('Código de «Familia Martín»')).toHaveValue('g1');
+        expect(screen.getByLabelText('Copiar enlace')).toBeInTheDocument();
+        expect(screen.getByLabelText('Copiar código')).toBeInTheDocument();
     });
 
     it('con varios grupos, invitar lleva a la lista, donde cada grupo comparte su código', async () => {
@@ -772,15 +775,16 @@ describe('datos de ejemplo del tour (S17)', () => {
 });
 
 describe('administración desde «Grupos» (T7d: la hoja «Opciones» de la ficha)', () => {
-    it('compartir sigue abriendo el código del grupo', async () => {
+    it('compartir sigue abriendo el código del grupo, con la hoja común de T7e', async () => {
         const user = userEvent.setup();
         await pintar();
 
         fireEvent.click(screen.getByTestId('personas-view-groups'));
         await user.click(within(screen.getByTestId('group-item-g1')).getByLabelText('Compartir grupo'));
 
-        expect(await screen.findByText('Invita a tus amigos')).toBeInTheDocument();
-        expect(screen.getByText('g1')).toBeInTheDocument();
+        expect(await screen.findByTestId('group-invite-sheet')).toBeInTheDocument();
+        expect(screen.getByLabelText('Código de «Familia Martín»')).toHaveValue('g1');
+        expect(screen.queryByText('Invita a tus amigos')).toBeNull();
     });
 
     it('salir del grupo desde la pestaña quita su fila y a quien sólo estaba en él', async () => {

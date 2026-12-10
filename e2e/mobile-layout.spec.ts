@@ -698,25 +698,27 @@ test.describe('Diseño móvil a 360px', () => {
     test('share dialog actions stay within the viewport at 360px (C2 detector)', async ({ page }) => {
         await waitAppShellLoaded(page, '/?tab=groups');
 
-        // Open the share dialog the way a user does: the ↗ button of a group
-        // card (`Compartir grupo`, GroupCard.tsx:187) → GroupsTab.tsx:158-161
-        // opens the dialog anchored at GroupsTab.tsx:395.
+        // Open the invitation sheet the way a user does: the ↗ button of a group
+        // row (`Compartir grupo`, components/people/GroupRow.tsx) opens the
+        // shared «Invita a alguien» sheet (components/groups/invite/InviteSheet.tsx,
+        // T7e) — the same one the ficha opens.
         await page.getByLabel('Compartir grupo').first().click();
-        await expect(page.getByText('Invita a tus amigos')).toBeVisible({ timeout: 10000 }); // GroupsTab.tsx:407
+        await expect(page.getByTestId('group-invite-sheet')).toBeVisible({ timeout: 10000 });
 
-        // The failure mode is vertical: TALL dialog content pushes the panel's
-        // action buttons below the fold — no horizontal offender can ever
-        // report that. With the current fixture the code IS the group id
-        // ('E2E001', 6 chars: it renders on ONE line at text-4xl
-        // tracking-widest, GroupsTab.tsx:417-420), so per the verification's
-        // height budget (~526px of 640) this is a real but not-yet-biteable
-        // detector GREEN today; a long invitation code (C2's actual concern)
-        // would make it red. The buttons' boxes are measured against the real
-        // viewport.
+        // The failure mode is vertical: TALL sheet content pushes its action
+        // buttons below the fold — no horizontal offender can ever report that.
+        // The sheet's code field is a readable 17 px box (`group-invite-code`),
+        // so the old C2 concern (a UUID at `text-4xl tracking-widest`) is gone
+        // with the retired «Invita a tus amigos» dialog; the detector stays as
+        // the guard that the sheet's two actions remain reachable on a 360 px
+        // phone. The buttons' boxes are measured against the real viewport.
         const vh = await page.evaluate(() => window.innerHeight);
+        // El tercer botón de la hoja —«Compartir…», T7e · L64— no entra aquí: sólo se pinta donde
+        // `navigator.share` es una función, y el Chromium sin cabeza de los e2e no la tiene.
         const actions: [string, Locator][] = [
-            ['Compartir enlace', page.getByLabel('Compartir enlace')], // GroupsTab.tsx:425
-            ['Cerrar', page.getByLabel('Cerrar')], // GroupsTab.tsx:435
+            ['Copiar enlace', page.getByLabel('Copiar enlace')], // components/groups/invite/InviteSheet.tsx
+            ['Copiar código', page.getByLabel('Copiar código')],
+            ['Cerrar', page.getByLabel('Cerrar')], // la ✕ de SheetFrame (T7d)
         ];
         for (const [label, locator] of actions) {
             const count = await locator.count();

@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { canShareNatively } from './groups/group-invite'
 import { getSiteBaseUrl } from './site-url'
 
 // Caracteres seguros para códigos (sin confusión entre O/0, I/1/l)
@@ -171,32 +172,54 @@ export function generateShareMessage(groupName: string, groupCode: string): stri
     return `¡Únete a mi grupo de regalos "${groupName}" en Muro de Deseos! 🎁\n\nUsa el código: ${groupCode}\no entra aquí: ${deepLink}`
 }
 
+/** Lo que puede pasar al compartir una invitación (T7e · L64). */
+export type ShareOutcome = 'shared' | 'cancelled' | 'failed'
+
 /**
- * Comparte usando la Web Share API (si está disponible)
+ * ¿El error es la persona cerrando la hoja del sistema? No es un fallo y no se cuenta.
+ *
+ * Los navegadores rechazan con `AbortError` cuando se cierra el compartir; React Native Web y
+ * algunos navegadores lanzan un `Error` normal con ese `name`, así que se mira el nombre y no el
+ * tipo.
  */
-export async function shareGroup(groupName: string, groupCode: string): Promise<boolean> {
+function esCancelacionDelSistema(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
+}
+
+/**
+ * Comparte la invitación del grupo y dice **qué ha pasado** (T7e · L64).
+ *
+ * Antes devolvía un booleano, que mezclaba dos cosas muy distintas: la persona que cierra la hoja
+ * del sistema (no es un error: no hay nada que contar) y el compartir que falla de verdad (la hoja
+ * lo dice con un brindis). Ahora lo dice, y quien comparte decide qué hacer con cada caso.
+ *
+ * Sin Web Share API (`canShareNatively`, el mismo criterio que esconde el botón) cae al
+ * portapapeles con el mensaje de siempre, que es como funcionaba esta función desde el principio.
+ */
+export async function shareGroup(groupName: string, groupCode: string): Promise<ShareOutcome> {
     const message = generateShareMessage(groupName, groupCode)
 
-    if (navigator.share) {
+    if (canShareNatively()) {
         try {
             await navigator.share({
                 title: `Únete a ${groupName}`,
                 text: message,
             })
-            return true
-        } catch {
-            // Usuario canceló o error
+            return 'shared'
+        } catch (error) {
+            if (esCancelacionDelSistema(error)) return 'cancelled'
 
-            return false
+            console.error('No se pudo compartir la invitación del grupo:', error)
+            return 'failed'
         }
     } else {
         // Fallback: copiar al portapapeles
         try {
             await navigator.clipboard.writeText(message)
-            return true
+            return 'shared'
         } catch (error) {
             console.error('Failed to copy to clipboard:', error)
-            return false
+            return 'failed'
         }
     }
 }

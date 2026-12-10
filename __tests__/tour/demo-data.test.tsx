@@ -147,10 +147,12 @@ describe('Grupo de demostración', () => {
         expect(screen.queryByText('Cambiar nombre')).toBeNull();
         expect(screen.queryByText('Eliminar grupo')).toBeNull();
 
-        // Compartir no escribe, pero tampoco puede repartir el código de un grupo inventado.
+        // Compartir no escribe, pero tampoco puede repartir el código de un grupo inventado: desde
+        // T7e la hoja común es la que reparte, y aquí no se abre.
         fireEvent.click(screen.getByLabelText('Compartir grupo'));
 
-        expect(screen.queryByText('Toca para copiar')).toBeNull();
+        expect(screen.queryByTestId('group-invite-sheet')).toBeNull();
+        expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
         expect(supabase.from).not.toHaveBeenCalled();
     });
 });
@@ -196,6 +198,18 @@ describe('Detalle del grupo de demostración', () => {
 
         expect(screen.queryByText(`Opciones de ${DEMO_GROUP.name}`)).toBeNull();
         expect(screen.queryByLabelText('Salir del grupo')).toBeNull();
+        expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('«Invitar a alguien» no abre la hoja en el grupo del tour (T7e)', () => {
+        render(<GroupDetailsPage />);
+
+        // La tarjeta de escritorio está y no copia nada (T7b); en el móvil el botón de la cabecera
+        // tampoco abre la hoja común: el código de un grupo que no existe no sirve para entrar.
+        fireEvent.click(screen.getByTestId('grupo-invitar'));
+
+        expect(screen.queryByTestId('group-invite-sheet')).toBeNull();
+        expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
         expect(supabase.from).not.toHaveBeenCalled();
     });
 

@@ -24,7 +24,9 @@ import type { GroupRow as GroupRowData } from '@/lib/people/load';
  *   que las opciones son las mismas que las de la ficha y hay un solo sitio que las mantiene.
  * - **El ⋮ lo ve todo el mundo** (S18: «En la ficha y en la pestaña»): quien no administra tiene ahí
  *   los avisos y «Salir del grupo». Lo que cambia por el papel son las filas de dentro, no el botón.
- * - **«Compartir grupo» sigue donde estaba** y lo sigue viendo todo el mundo.
+ * - **«Compartir grupo» sigue donde estaba** y lo sigue viendo todo el mundo: abre la hoja común de
+ *   invitación (T7e), la misma que el «Invitar a alguien» de la ficha — su contenido no se inventa
+ *   aquí, sólo se dice **de qué grupo** es.
  */
 
 export interface GroupRowProps {

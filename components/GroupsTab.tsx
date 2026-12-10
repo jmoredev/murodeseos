@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { joinGroup } from '@/lib/group-utils';
-import { getSiteBaseUrl } from '@/lib/site-url';
 import { useToast } from '@/components/Toast';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
 import { GroupCard, type Group } from '@/components/GroupCard';
 import { GroupRow } from '@/components/people/GroupRow';
+import { useGroupInvite } from '@/components/groups/invite/useGroupInvite';
 import { useGroupOptions } from '@/components/groups/options/useGroupOptions';
 import { PersonRow } from '@/components/people/PersonRow';
 import { PersonasSkeleton } from '@/components/people/PersonasSkeleton';
@@ -73,7 +73,9 @@ import { setLastView, useLastView } from '@/lib/people/last-view';
  * Lo que **no** entra aquí: el alias de persona se edita **en su ficha** (T6c, `app/wishlist/[id]`,
  * 07 · P7), no en esta lista, y al volver de la ficha la pestaña se relee en el foco para que el
  * nombre que ves sea el que acabas de guardar. «Unirme con un código» es la hoja de T6b; la ruta de
- * siempre, `/groups/join`, sigue siendo la de los enlaces de invitación.
+ * siempre, `/groups/join`, sigue siendo la de los enlaces de invitación. Invitar tampoco se inventa
+ * aquí: el «Compartir grupo» de la fila y el «Invitar a alguien» del vacío abren la **hoja común**
+ * de T7e (`components/groups/invite/`), que es la misma que abre la ficha (S18).
  */
 
 export interface GroupsTabProps {
@@ -104,7 +106,9 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const objetivoCrear = useTourTarget('grupos-crear');
     const router = useRouter();
     const isDesktop = useIsDesktop();
-    const { showToast, ToastComponent } = useToast();
+    // El brindis de la pestaña: la hoja de unirse (T6b) y la de invitar (T7e) traen el suyo, y aquí
+    // queda el de la propia pestaña.
+    const { ToastComponent } = useToast();
 
     const [data, setData] = useState<PersonasData>({ groups: [], people: [], profiles: {} });
     // Para qué usuario están cargados los datos: así la carga se vuelve a encender sola al cambiar
@@ -123,8 +127,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const loading = !demoGroups && loadedForUserId !== userId;
 
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [shareModalOpen, setShareModalOpen] = useState(false);
-    const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
 
     /**
      * La hoja de «Unirme con un código» (07 · P4–P6 · S17). Vive aquí y no en una ruta: la acción de
@@ -229,8 +231,8 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
      * comportamiento son los del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
      * directamente el enlace y el código»—, y el código es de un grupo concreto. Con uno solo no hay
      * nada que elegir; con varios se abre la vista «Grupos», donde cada fila lleva su «Compartir
-     * grupo» con el suyo. En escritorio no hay acción que ofrecer: la columna «Tus grupos» ya está a
-     * la vista con esos mismos botones (D1).
+     * grupo» con el suyo (la hoja de elegir grupo es la de Inicio, T10). En escritorio no hay acción
+     * que ofrecer: la columna «Tus grupos» ya está a la vista con esos mismos botones (D1).
      */
     const invitarDesdeElVacio = () => {
         if (groups.length === 1) {
@@ -369,41 +371,21 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         cambiarVista('people');
     };
 
+    /**
+     * «Compartir grupo» de una fila: abre la **hoja común** de invitación (T7e) con el grupo que la
+     * fila ya conoce —nombre y código—, en vez del diálogo viejo «Invita a tus amigos» que tenía su
+     * propia copia (se retira). Es la misma hoja que el «Invitar a alguien» de la ficha (S18: «hoja
+     * común con la pestaña»), montada con el mismo gancho, así que las palabras y lo que se copia
+     * viven en un solo sitio.
+     *
+     * El código del grupo es su id, como en la hoja de salir (04 · P2 · T7d): es lo que se escribe en
+     * «Personas › Unirme con un código».
+     */
     const abrirCompartir = (groupId: string) => {
-        setSelectedGroupId(groupId);
-        setShareModalOpen(true);
-    };
+        const grupo = groupById.get(groupId);
+        if (!grupo) return;
 
-    const closeShareModal = () => {
-        setShareModalOpen(false);
-        setTimeout(() => setSelectedGroupId(null), 300);
-    };
-
-    const copyToClipboard = async () => {
-        if (selectedGroupId && Platform.OS === 'web') {
-            try {
-                await navigator.clipboard.writeText(selectedGroupId);
-                showToast('Código copiado al portapapeles');
-            } catch (err) {
-                console.error('Failed to copy', err);
-            }
-        }
-    };
-
-    const shareNative = async () => {
-        if (selectedGroupId && Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
-            try {
-                await navigator.share({
-                    title: 'Únete a mi grupo en Muro de Deseos',
-                    text: `Usa el código: ${selectedGroupId}`,
-                    url: `${getSiteBaseUrl()}/groups/join?code=${selectedGroupId}`,
-                });
-            } catch {
-                // El usuario cerró la hoja del sistema: no es un error.
-            }
-        } else {
-            copyToClipboard();
-        }
+        abrirInvitacion({ id: grupo.id, name: grupo.name, code: grupo.id });
     };
 
     /**
@@ -424,6 +406,13 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 .filter((persona) => persona.groupIds.length > 0),
         }));
     }, []);
+
+    /**
+     * La hoja «Invita a alguien» (04 · D, T7e), una sola para toda la pestaña y **la misma** que la
+     * de la ficha (S18: «hoja común con la pestaña»). La abre el «Compartir grupo» de cada fila con
+     * su grupo, y el «Invitar a alguien» del vacío cuando no hay nada que elegir.
+     */
+    const { open: abrirInvitacion, sheets: hojasDeInvitacion } = useGroupInvite();
 
     /**
      * La hoja «Opciones» (04 · P2, T7d), una sola para toda la pestaña y **la misma** que la de la
@@ -629,72 +618,15 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     );
 
     // -----------------------------------------------------------------------------------------
-    // Las ventanas de la pestaña: la hoja de unirse (T6b) y el código para compartir. La
-    // administración del grupo ya no tiene diálogos propios: el ⋮ de cada fila abre la hoja
-    // «Opciones» de la ficha (T7d), que se monta aquí una sola vez con `useGroupOptions`.
+    // Las ventanas de la pestaña: la hoja de unirse (T6b) y las dos hojas de un grupo, que son las
+    // **mismas** que las de la ficha —invitar (T7e) y «Opciones» (T7d)—, montadas aquí una sola vez
+    // con `useGroupInvite` y `useGroupOptions`. El diálogo viejo «Invita a tus amigos», con su propia
+    // copia, se retira: una invitación, una hoja (S18).
     // -----------------------------------------------------------------------------------------
     const modales = (
         <>
             {hojaDeUnirse}
-            {shareModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={closeShareModal} />
-                    <View
-                        className="w-full max-w-sm max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-8 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <View className="items-center mb-8">
-                            <View className="w-20 h-20 bg-surface-container-low rounded-3xl items-center justify-center mb-4">
-                                <AppIcon
-                                    name="arrow-up-right"
-                                    size={32}
-                                    className="text-on-surface/70"
-                                    importantForAccessibility="no"
-                                />
-                            </View>
-                            <Text className="text-2xl font-display text-on-background mb-2">Invita a tus amigos</Text>
-                            <Text className="text-on-surface/70 font-sans-medium text-center">
-                                Comparte este código para que puedan unirse al grupo.
-                            </Text>
-                        </View>
-
-                        <Pressable
-                            onPress={copyToClipboard}
-                            className="bg-surface-container-low rounded-3xl p-6 mb-8 items-center justify-center active:opacity-90"
-                        >
-                            <Text className="text-xl md:text-4xl font-mono font-sans-bold text-on-background tracking-wider md:tracking-widest uppercase break-all">
-                                {selectedGroupId}
-                            </Text>
-                            <Text className="text-xs font-sans-bold text-on-surface/70 mt-2 uppercase tracking-widest">
-                                Toca para copiar
-                            </Text>
-                        </Pressable>
-
-                        <PrimaryButton
-                            onPress={shareNative}
-                            accessibilityLabel="Compartir enlace"
-                            className="mb-4"
-                            textClassName="text-on-primary font-sans-bold text-lg"
-                        >
-                            Compartir enlace
-                        </PrimaryButton>
-
-                        <Pressable
-                            onPress={closeShareModal}
-                            accessibilityRole="button"
-                            accessibilityLabel="Cerrar"
-                            className="w-full items-center py-2"
-                        >
-                            <Text className="text-primary font-sans-bold">Cerrar</Text>
-                        </Pressable>
-                    </View>
-                </View>
-            ) : null}
-
+            {hojasDeInvitacion}
             {hojasDeOpciones}
         </>
     );

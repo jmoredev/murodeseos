@@ -4,29 +4,32 @@ import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
 import { GroupPageScreen } from '@/components/groups/page/GroupPageScreen';
 import { useGroupPageRoute } from '@/components/groups/page/useGroupPageRoute';
+import { useGroupInvite } from '@/components/groups/invite/useGroupInvite';
 import { useGroupOptions } from '@/components/groups/options/useGroupOptions';
 import { signOut } from '@/lib/sign-out';
-import { shareGroup } from '@/lib/group-utils';
 
 /**
- * La ficha de grupo: `/groups/[id]` (artboard 04, T7b · S4, S7, S18; «Opciones» desde T7d).
+ * La ficha de grupo: `/groups/[id]` (artboard 04, T7b · S4, S7, S18; «Opciones» desde T7d y la hoja
+ * de invitación desde T7e).
  *
  * La ruta sólo resuelve la cuenta, la carga, la vuelta y las dos acciones; el dibujo y las palabras
- * viven en `components/groups/page/`, el modelo en `lib/groups/group-page.ts` y la hoja «Opciones»
- * en `components/groups/options/`. Así la pantalla no consulta nada ni guarda el estado de la hoja.
+ * viven en `components/groups/page/`, el modelo en `lib/groups/group-page.ts`, la hoja «Opciones»
+ * en `components/groups/options/` y la hoja «Invita a alguien» en `components/groups/invite/`. Así
+ * la pantalla no consulta nada ni guarda el estado de ninguna hoja.
  *
  * Las dos acciones de la cabecera, hoy:
  *
- * - **«Invitar a alguien»** comparte como siempre (`shareGroup`: enlace + código). La hoja común con
- *   la pestaña es T7e; el artboard (nota 4) pide justo eso: «desde aquí ya sabe el grupo».
+ * - **«Invitar a alguien»** abre la hoja común con la pestaña (T7e), con el grupo que ya sabe (04 ·
+ *   nota 4: «no pregunta nada y abre directamente el enlace y el código»): «Copiar enlace» y
+ *   «Copiar código», sin compartir del sistema (S18).
  * - **«Opciones»** abre la hoja de 04 · P2 con el grupo cargado (T7d): avisos, cambiar el nombre,
  *   salir (12) y eliminar. Es la **misma** hoja que la fila de la pestaña Grupos, montada por el
  *   mismo gancho (S18: «En la ficha y en la pestaña»), así que no hay dos administraciones que se
  *   separen con el tiempo.
  *
- * Lo que la hoja devuelve: renombrar parchea el nombre en el modelo **sin recargar**; eliminar y
- * salir vuelven a «Personas» (`dismissTo('/?tab=groups')`), que es donde dejas de ver el grupo.
- * Con el grupo de ejemplo del tour las dos acciones son inertes: ese grupo no existe en la base de
+ * Lo que las hojas devuelven: renombrar parchea el nombre en el modelo **sin recargar**; eliminar y
+ * salir vuelven a «Personas» (`dismissTo('/?tab=groups')`), que es donde dejas de ver el grupo. Con
+ * el grupo de ejemplo del tour las dos acciones son inertes: ese grupo no existe en la base de
  * datos, así que no hay nada que compartir ni opciones que abrir (D5).
  */
 export default function GroupPageRoute() {
@@ -41,11 +44,18 @@ export default function GroupPageRoute() {
     // desmontarse la pantalla entera. Es inerte cuando no hay tour montado.
     const objetivoParticipantes = useTourTarget('grupo-participantes');
 
+    /**
+     * La hoja «Invita a alguien», montada aquí y en la pestaña con el **mismo** gancho (T7e, S18:
+     * «hoja común con la pestaña»). Se declara antes de `invitar` porque es lo que la acción abre:
+     * el grupo ya está cargado, así que la hoja no pregunta nada (04 · nota 4).
+     */
+    const { open: abrirHojaDeInvitacion, sheets: hojasDeInvitacion } = useGroupInvite();
+
     const invitar = useCallback(() => {
         if (demo || view.status !== 'ready') return;
 
-        void shareGroup(view.data.name, view.data.code);
-    }, [demo, view]);
+        abrirHojaDeInvitacion({ id: view.data.id, name: view.data.name, code: view.data.code });
+    }, [demo, view, abrirHojaDeInvitacion]);
 
     /**
      * El mismo gancho que la pestaña. Renombrar parchea el nombre en el modelo; eliminar y salir
@@ -87,6 +97,7 @@ export default function GroupPageRoute() {
                 participantsTarget={objetivoParticipantes}
             />
             {hojasDeOpciones}
+            {hojasDeInvitacion}
         </ResponsiveLayout>
     );
 }

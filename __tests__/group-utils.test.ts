@@ -656,14 +656,14 @@ describe('shareGroup', () => {
         })
     })
 
-    it('retorna true si share es exitoso', async () => {
+    it('dice que se compartió si share es exitoso', async () => {
         Object.defineProperty(global.navigator, 'share', {
             value: vi.fn().mockResolvedValue(undefined),
             writable: true
         })
 
         const result = await shareGroup('Grupo Test', 'ABC123')
-        expect(result).toBe(true)
+        expect(result).toBe('shared')
     })
 
     it('fallback a clipboard si share no disponible', async () => {
@@ -682,9 +682,10 @@ describe('shareGroup', () => {
             configurable: true
         })
 
-        await shareGroup('Grupo Test', 'ABC123')
+        const result = await shareGroup('Grupo Test', 'ABC123')
 
         expect(mockWriteText).toHaveBeenCalledWith(expect.stringContaining('ABC123'))
+        expect(result).toBe('shared')
 
         // Restaurar navigator
         Object.defineProperty(global, 'navigator', {
@@ -694,14 +695,53 @@ describe('shareGroup', () => {
         })
     })
 
-    it('retorna false si usuario cancela', async () => {
+    it('dice que se canceló si la persona cierra la hoja del sistema (AbortError, T7e · L64)', async () => {
+        // Cerrar la hoja del sistema no es un fallo: es la persona decidiendo que no.
         Object.defineProperty(global.navigator, 'share', {
-            value: vi.fn().mockRejectedValue(new Error('User cancelled')),
+            value: vi.fn().mockRejectedValue(new DOMException('cerrada', 'AbortError')),
             writable: true
         })
 
         const result = await shareGroup('Grupo Test', 'ABC123')
-        expect(result).toBe(false)
+        expect(result).toBe('cancelled')
+    })
+
+    it('dice que falló si el compartir del sistema da un error de verdad', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+        Object.defineProperty(global.navigator, 'share', {
+            value: vi.fn().mockRejectedValue(new Error('sin permiso')),
+            writable: true
+        })
+
+        const result = await shareGroup('Grupo Test', 'ABC123')
+        expect(result).toBe('failed')
+
+        consoleError.mockRestore()
+    })
+
+    it('dice que falló si tampoco se puede copiar al portapapeles', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const originalNavigator = global.navigator
+
+        Object.defineProperty(global, 'navigator', {
+            value: {
+                ...originalNavigator,
+                share: undefined,
+                clipboard: { writeText: vi.fn().mockRejectedValue(new Error('permiso denegado')) }
+            },
+            writable: true,
+            configurable: true
+        })
+
+        const result = await shareGroup('Grupo Test', 'ABC123')
+        expect(result).toBe('failed')
+
+        Object.defineProperty(global, 'navigator', {
+            value: originalNavigator,
+            writable: true,
+            configurable: true
+        })
+        consoleError.mockRestore()
     })
 })
 

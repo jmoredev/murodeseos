@@ -29,14 +29,29 @@ export const GROUP_PAGE_COPY = {
     participantsDesktopNote: 'Cada tarjeta abre su lista',
     /** La tarjeta de invitación de escritorio (04 · D). */
     inviteCardTitle: 'Invita a alguien',
+    /**
+     * El título de la hoja común (T7e): las mismas palabras que la tarjeta, porque es la misma
+     * invitación en la forma del móvil y de la pestaña (S18).
+     */
+    inviteSheetTitle: 'Invita a alguien',
     inviteCardBody: 'Comparte el enlace o el código. Quien no tenga cuenta entra igual.',
     copyLink: 'Copiar enlace',
     copyCode: 'Copiar código',
+    /**
+     * El tercer botón de la hoja, sólo en el móvil y donde el dispositivo sabe compartir (L64,
+     * verbatim «Compartir…»): abre el compartir del sistema con el mensaje de `shareGroup`.
+     */
+    share: 'Compartir…',
     /** Las confirmaciones de copiar (patrón de `GroupsTab`). */
     linkCopied: 'Enlace copiado al portapapeles',
     codeCopied: 'Código copiado al portapapeles',
     /** Lo que se dice cuando el navegador no deja copiar. */
     copyFailed: 'No se ha podido copiar. Copia el código a mano.',
+    /**
+     * Lo que se dice cuando el compartir del sistema falla de verdad. Cerrar la hoja del sistema
+     * (AbortError) no dice nada: no es un error, es la persona decidiendo que no (L64).
+     */
+    shareFailed: 'No se ha podido compartir. Copia el enlace o el código.',
     /** La etiqueta de la cuenta ajena en el móvil: «4 deseos» la pone el modelo. */
     loading: 'Cargando el grupo',
     loadFailed: 'No se ha podido cargar el grupo. Inténtalo de nuevo.',

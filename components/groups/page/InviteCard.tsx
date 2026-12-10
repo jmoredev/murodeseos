@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { GROUP_PAGE_COPY, inviteCodeLabel } from './copy';
-import { copyText, inviteLink } from './invite';
+import { copyInvite, inviteCopies, type InviteCopy } from './invite';
 
 /**
  * La tarjeta «Invita a alguien» de escritorio (04 · D · T7b · S18).
@@ -13,9 +13,10 @@ import { copyText, inviteLink } from './invite';
  * siempre (`/groups/join?code=…`) y «Copiar código» copia el código—, con la confirmación en el
  * brindis de la app.
  *
- * **Lo que no es**: la hoja «Invita a alguien» común con la pestaña (T7e). Por eso no hay hoja, ni
- * botón de compartir nativo, ni campo de código que se pueda escribir: la acción «Invitar a
- * alguien» de la cabecera sigue llamando a `shareGroup`, como hoy, hasta que T7e traiga la hoja.
+ * **En escritorio la tarjeta es la forma de invitar** (S18: «en escritorio, la tarjeta «Invita a
+ * alguien»») y por eso se queda: la hoja común con la pestaña (`components/groups/invite/`, T7e) es
+ * la del móvil y la de la pestaña, y comparte con esta tarjeta lo que se copia y lo que se dice
+ * (`inviteCopies`/`copyInvite`, en `./invite`), no solo las palabras.
  *
  * Con `demo` (el grupo de ejemplo del tour) los dos botones están y **no reparten nada**: ese grupo
  * no existe en la base de datos y su código no sirve para entrar, la misma regla que la tarjeta de
@@ -32,10 +33,12 @@ export interface InviteCardProps {
 }
 
 export function InviteCard({ groupName, code, onCopied, demo = false }: InviteCardProps) {
-    const copiar = async (texto: string, mensaje: string) => {
+    const copias = inviteCopies(code);
+
+    const copiar = async (accion: InviteCopy) => {
         if (demo) return;
 
-        onCopied((await copyText(texto)) ? mensaje : GROUP_PAGE_COPY.copyFailed);
+        onCopied(await copyInvite(accion));
     };
 
     return (
@@ -65,7 +68,7 @@ export function InviteCard({ groupName, code, onCopied, demo = false }: InviteCa
 
             <View className="mt-3 gap-2.5">
                 <Pressable
-                    onPress={() => void copiar(inviteLink(code), GROUP_PAGE_COPY.linkCopied)}
+                    onPress={() => void copiar(copias.link)}
                     disabled={demo}
                     accessibilityRole="button"
                     accessibilityLabel={GROUP_PAGE_COPY.copyLink}
@@ -88,7 +91,7 @@ export function InviteCard({ groupName, code, onCopied, demo = false }: InviteCa
                 </Pressable>
 
                 <Pressable
-                    onPress={() => void copiar(code, GROUP_PAGE_COPY.codeCopied)}
+                    onPress={() => void copiar(copias.code)}
                     disabled={demo}
                     accessibilityRole="button"
                     accessibilityLabel={GROUP_PAGE_COPY.copyCode}
