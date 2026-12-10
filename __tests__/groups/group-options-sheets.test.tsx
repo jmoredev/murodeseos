@@ -25,11 +25,14 @@ const ULTIMO_ADMIN: GroupOptionsTarget = { ...ADMIN, isAdmin: true, adminCount: 
 
 function Banco({
     group,
+    otro,
     onRenamed,
     onDeleted,
     onLeft,
 }: {
     group: GroupOptionsTarget;
+    /** Un segundo grupo, para abrir su hoja con la petición del primero todavía en vuelo. */
+    otro?: GroupOptionsTarget;
     onRenamed: (id: string, name: string) => void;
     onDeleted: (id: string) => void;
     onLeft: (id: string) => void;
@@ -41,17 +44,22 @@ function Banco({
             <button type="button" onClick={() => open(group)}>
                 abrir
             </button>
+            {otro ? (
+                <button type="button" onClick={() => open(otro)}>
+                    abrir otro
+                </button>
+            ) : null}
             {sheets}
         </>
     );
 }
 
-function pintar(group: GroupOptionsTarget) {
+function pintar(group: GroupOptionsTarget, otro?: GroupOptionsTarget) {
     const onRenamed = vi.fn();
     const onDeleted = vi.fn();
     const onLeft = vi.fn();
 
-    render(<Banco group={group} onRenamed={onRenamed} onDeleted={onDeleted} onLeft={onLeft} />);
+    render(<Banco group={group} otro={otro} onRenamed={onRenamed} onDeleted={onDeleted} onLeft={onLeft} />);
     fireEvent.click(screen.getByText('abrir'));
 
     return { onRenamed, onDeleted, onLeft };
@@ -244,5 +252,72 @@ describe('salir del grupo (12)', () => {
         expect(screen.queryByText('No puedes salir de «Familia Martín»')).toBeNull();
         expect(leaveGroup).not.toHaveBeenCalled();
         expect(onLeft).not.toHaveBeenCalled();
+    });
+});
+
+describe('cerrar y volver a abrir con una petición en vuelo (T7d · R3-INFLIGHT-RESET, R2-001)', () => {
+    const OTRO: GroupOptionsTarget = { id: 'g2', name: 'Amigos de la Uni', code: 'AB12CD', isAdmin: false, adminCount: 1 };
+
+    it('reabrir no suelta el cerrojo: no se puede pedir otra salida hasta que acabe la primera', async () => {
+        let terminar: (valor: boolean) => void = () => {};
+        vi.mocked(leaveGroup).mockReturnValue(new Promise<boolean>((resolve) => (terminar = resolve)));
+        const { onLeft } = pintar(MIEMBRO, OTRO);
+
+        pulsar('Salir del grupo');
+        pulsar('Salir del grupo');
+        pulsar('Cancelar');
+
+        fireEvent.click(screen.getByText('abrir otro'));
+        pulsar('Salir del grupo');
+        expect(screen.getByText('¿Salir de «Amigos de la Uni»?')).toBeInTheDocument();
+        expect(screen.getByTestId('group-leave-confirm')).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.click(screen.getByTestId('group-leave-confirm'));
+        expect(leaveGroup).toHaveBeenCalledTimes(1);
+
+        await act(async () => terminar(true));
+
+        expect(onLeft).toHaveBeenCalledTimes(1);
+        expect(onLeft).toHaveBeenCalledWith('g1');
+    });
+
+    it('al acabar, la petición vieja no cierra la hoja de otro grupo', async () => {
+        let terminar: (valor: boolean) => void = () => {};
+        vi.mocked(leaveGroup).mockReturnValue(new Promise<boolean>((resolve) => (terminar = resolve)));
+        pintar(MIEMBRO, OTRO);
+
+        pulsar('Salir del grupo');
+        pulsar('Salir del grupo');
+        pulsar('Cancelar');
+        fireEvent.click(screen.getByText('abrir otro'));
+
+        await act(async () => terminar(true));
+
+        expect(screen.getByText('Opciones de Amigos de la Uni')).toBeInTheDocument();
+    });
+
+    it('al acabar, la hoja que sigue abierta para ese mismo grupo se cierra', async () => {
+        let terminar: (valor: boolean) => void = () => {};
+        vi.mocked(leaveGroup).mockReturnValue(new Promise<boolean>((resolve) => (terminar = resolve)));
+        pintar(MIEMBRO);
+
+        pulsar('Salir del grupo');
+        pulsar('Salir del grupo');
+        pulsar('Cancelar');
+        fireEvent.click(screen.getByText('abrir'));
+        expect(screen.getByText('Opciones de Familia Martín')).toBeInTheDocument();
+
+        await act(async () => terminar(true));
+
+        expect(screen.queryByText('Opciones de Familia Martín')).toBeNull();
+    });
+});
+
+describe('el velo (T7d · R3-MOBILE-BACKDROP, R2-002)', () => {
+    it('tocar el velo cierra la hoja también en el móvil', () => {
+        pintar(ADMIN);
+
+        fireEvent.click(screen.getByTestId('group-options-sheet-veil'));
+
+        expect(screen.queryByText('Opciones de Familia Martín')).toBeNull();
     });
 });

@@ -77,15 +77,23 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
     /** El cerrojo de verdad: dos toques antes del siguiente render no ven `busy`. */
     const enVuelo = useRef(false);
 
+    // Abrir no toca el cerrojo: si una petición sigue en vuelo (la hoja se cerró sin esperarla),
+    // la confirmación de la hoja nueva sigue bloqueada hasta que acabe (R3-INFLIGHT-RESET).
     const open = useCallback((target: GroupOptionsTarget) => {
-        enVuelo.current = false;
-        setBusy(false);
         setDraftName(target.name);
         setStep({ kind: 'options', target });
     }, []);
 
     const close = useCallback(() => {
         setStep(null);
+    }, []);
+
+    /**
+     * Al acabar una petición se cierra la hoja **de ese grupo**, sea la que la pidió o una que se
+     * volvió a abrir para él; la de otro grupo abierta mientras tanto se queda (R2-001).
+     */
+    const cerrarDelGrupo = useCallback((groupId: string) => {
+        setStep((actual) => (actual && actual.target.id === groupId ? null : actual));
     }, []);
 
     const select = useCallback(
@@ -119,7 +127,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
 
         try {
             await updateGroupName(step.target.id, nombre);
-            setStep(null);
+            cerrarDelGrupo(step.target.id);
             onRenamed(step.target.id, nombre);
         } catch (error) {
             console.error('Error renaming group:', error);
@@ -128,7 +136,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
             enVuelo.current = false;
             setBusy(false);
         }
-    }, [step, draftName, onRenamed, showToast]);
+    }, [step, draftName, onRenamed, showToast, cerrarDelGrupo]);
 
     const eliminar = useCallback(async () => {
         if (!step || step.kind !== 'delete' || enVuelo.current) return;
@@ -139,7 +147,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
 
         try {
             await deleteGroup(id);
-            setStep(null);
+            cerrarDelGrupo(id);
             onDeleted(id);
         } catch (error) {
             console.error('Error deleting group:', error);
@@ -148,7 +156,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
             enVuelo.current = false;
             setBusy(false);
         }
-    }, [step, onDeleted, showToast]);
+    }, [step, onDeleted, showToast, cerrarDelGrupo]);
 
     const salir = useCallback(async () => {
         if (!step || step.kind !== 'leave' || enVuelo.current) return;
@@ -159,7 +167,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
 
         try {
             await leaveGroup(id, userId);
-            setStep(null);
+            cerrarDelGrupo(id);
             onLeft(id);
         } catch (error) {
             console.error('Error leaving group:', error);
@@ -168,7 +176,7 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
             enVuelo.current = false;
             setBusy(false);
         }
-    }, [step, userId, onLeft, showToast]);
+    }, [step, userId, onLeft, showToast, cerrarDelGrupo]);
 
     const sheets = (
         <>

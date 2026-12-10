@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Modal, Platform, Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { GROUP_OPTIONS_COPY } from '@/lib/groups/group-options';
 import { useBackToClose } from '@/lib/use-back-to-close';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 
@@ -68,7 +69,7 @@ export function SheetFrame({ visible, title, onClose, testID, withCloseButton = 
                 <Pressable
                     onPress={onClose}
                     accessibilityRole="button"
-                    accessibilityLabel="Cerrar"
+                    accessibilityLabel={GROUP_OPTIONS_COPY.close}
                     className="h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-border-strong bg-surface active:bg-hover-control"
                 >
                     <AppIcon
@@ -94,17 +95,16 @@ export function SheetFrame({ visible, title, onClose, testID, withCloseButton = 
             <View
                 className={isDesktop ? 'flex-1 items-center justify-center bg-ink/30 px-4' : 'flex-1 justify-end bg-ink/[0.52]'}
             >
-                {isDesktop ? (
-                    // Velo del escritorio: se puede tocar para cerrar, pero no es un control con
-                    // nombre propio («Cerrar» es la ✕ de la cabecera, para no tener dos).
-                    <Pressable
-                        className="absolute inset-0"
-                        onPress={onClose}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no-hide-descendants"
-                        aria-hidden
-                    />
-                ) : null}
+                {/* El velo se toca para cerrar en las dos formas (R3-MOBILE-BACKDROP), pero no es
+                    un control con nombre propio («Cerrar» es la ✕ de la cabecera, para no tener dos). */}
+                <Pressable
+                    testID={`${testID}-veil`}
+                    className="absolute inset-0"
+                    onPress={onClose}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                    aria-hidden
+                />
 
                 <View
                     testID={testID}
@@ -145,9 +145,9 @@ export function SheetFrame({ visible, title, onClose, testID, withCloseButton = 
 /**
  * Los botones de una hoja: «Cancelar» (secundario) y la acción.
  *
- * En el móvil van uno debajo del otro y ocupan la fila entera, con la acción **arriba** cuando es la
- * principal del artboard 12 y **abajo** cuando es una confirmación destructiva; en escritorio
- * comparten fila alineados a la derecha. `danger` sólo lo usa «Eliminar el grupo»: salir no es
+ * Se pintan en el orden en que llegan, que es el de los artboards («Cancelar» primero, la acción
+ * después). En el móvil van uno debajo del otro y ocupan la fila entera; en escritorio comparten
+ * fila alineados a la derecha. `danger` sólo lo usa «Eliminar el grupo»: salir no es
  * destructivo (L61: manda el artboard 12, no `sistema-nuevo.md` §10.3).
  */
 export function SheetActions({ children }: { children: React.ReactNode }) {
