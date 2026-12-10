@@ -38,6 +38,8 @@ export interface GroupPageRouteResult {
     demo: boolean;
     /** Vuelve a pedir los datos tras un fallo. */
     retry: () => void;
+    /** El nombre nuevo, ya guardado por la hoja «Opciones»: la ficha lo pinta sin recargar. */
+    renombrar: (name: string) => void;
     /** «‹ Personas»: a la pestaña de grupos, haya o no historial. */
     volver: () => void;
 }
@@ -115,9 +117,20 @@ export function useGroupPageRoute(groupId: string): GroupPageRouteResult {
 
     const retry = useCallback(() => setRetryNonce((nonce) => nonce + 1), []);
 
+    /**
+     * Renombrar no recarga: la hoja «Opciones» (T7d) ya ha guardado el nombre y ya lo sabe. Volver a
+     * pedir la ficha entera por un cambio de nombre sería un esqueleto y una ronda de consultas para
+     * pintar lo mismo con otro título, y el foco del campo se perdería en mitad de la hoja.
+     */
+    const renombrar = useCallback((name: string) => {
+        setView((previo) =>
+            previo.status === 'ready' ? { status: 'ready', data: { ...previo.data, name } } : previo,
+        );
+    }, []);
+
     const volver = useCallback(() => {
         router.dismissTo('/?tab=groups' as never);
     }, [router]);
 
-    return { view, userId, demo, retry, volver };
+    return { view, userId, demo, retry, renombrar, volver };
 }

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GroupsTab } from '@/components/GroupsTab';
 import { TourTargetProvider, useTourTargetRegistry } from '@/components/tour/TourTargetProvider';
+import { leaveGroup } from '@/lib/group-utils';
 import type { PersonasData } from '@/lib/people/load';
 import type { TargetRegistry } from '@/lib/tour/targets';
 
@@ -103,8 +104,8 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 const DATOS: PersonasData = {
     groups: [
-        { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: true, memberIds: ['yo', 'javier', 'marta'] },
-        { id: 'g2', name: 'Amigos de la Uni', icon: '📚', memberCount: 4, isAdmin: false, memberIds: ['yo', 'javier'] },
+        { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: true, adminCount: 1, memberIds: ['yo', 'javier', 'marta'] },
+        { id: 'g2', name: 'Amigos de la Uni', icon: '📚', memberCount: 4, isAdmin: false, adminCount: 1, memberIds: ['yo', 'javier'] },
     ],
     people: [
         {
@@ -493,7 +494,7 @@ describe('los estados vacíos', () => {
         // Tienes un grupo en el que estás tú solo: el vacío de P8 diría «crea un grupo» a quien ya
         // lo ha hecho, así que aquí se explica qué va a aparecer y se deja invitar.
         loadPersonasMock.mockResolvedValue({
-            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, memberIds: ['yo'] }],
+            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, adminCount: 1, memberIds: ['yo'] }],
             people: [],
             profiles: {},
         });
@@ -509,7 +510,7 @@ describe('los estados vacíos', () => {
         // El verbo es el del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
         // directamente el enlace y el código»—, no el de unirse al grupo de otra persona.
         loadPersonasMock.mockResolvedValue({
-            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, memberIds: ['yo'] }],
+            groups: [{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 1, isAdmin: true, adminCount: 1, memberIds: ['yo'] }],
             people: [],
             profiles: {},
         });
@@ -657,16 +658,25 @@ describe('escritorio: dos columnas sin selector (D1)', () => {
     });
 });
 
-describe('permisos: el menú del grupo es de quien administra (S17)', () => {
-    it('el grupo que administras ofrece el menú y el que no, no', async () => {
+describe('permisos: la hoja «Opciones» es la misma para todos y cambia por dentro (S18, L61)', () => {
+    it('las dos filas llevan el ⋮ y la del grupo que no administras no ofrece administrar', async () => {
         await pintar();
 
         fireEvent.click(screen.getByTestId('personas-view-groups'));
 
-        // El artboard y la tarjeta de siempre: compartir lo ve todo el mundo, el menú
-        // («Cambiar nombre», «Eliminar grupo») sólo quien administra.
-        expect(within(screen.getByTestId('group-item-g1')).getByLabelText('Opciones de grupo')).toBeInTheDocument();
-        expect(within(screen.getByTestId('group-item-g2')).queryByLabelText('Opciones de grupo')).toBeNull();
+        // T7d: el ⋮ abre la hoja «Opciones» de la ficha y lo ve **todo el mundo** (quien no
+        // administra tiene ahí los avisos y «Salir del grupo»). Lo que cambia con el papel son las
+        // filas de dentro, no el botón.
+        expect(within(screen.getByTestId('group-item-g1')).getByLabelText('Opciones del grupo Familia Martín')).toBeInTheDocument();
+        expect(within(screen.getByTestId('group-item-g2')).getByLabelText('Opciones del grupo Amigos de la Uni')).toBeInTheDocument();
+
+        fireEvent.click(within(screen.getByTestId('group-item-g2')).getByLabelText('Opciones del grupo Amigos de la Uni'));
+
+        expect(screen.getByText('Opciones de Amigos de la Uni')).toBeInTheDocument();
+        expect(screen.getByLabelText('Avisos de este grupo')).toBeInTheDocument();
+        expect(screen.getByLabelText('Salir del grupo')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Cambiar el nombre del grupo')).toBeNull();
+        expect(screen.queryByLabelText('Eliminar el grupo')).toBeNull();
     });
 
     it('compartir sigue estando para quien no administra', async () => {
@@ -755,12 +765,13 @@ describe('datos de ejemplo del tour (S17)', () => {
         expect(screen.getByText('Bienvenida')).toBeInTheDocument();
         expect(screen.getByText('4 participantes')).toBeInTheDocument();
         expect(loadPersonasMock).not.toHaveBeenCalled();
-        // Sin administración: el grupo del tour no existe, no hay nada que compartir ni renombrar.
-        expect(screen.queryByLabelText('Opciones de grupo')).toBeNull();
+        // Sin administración: el grupo del tour no existe, no hay nada que compartir ni opciones
+        // que abrir (la hoja escribe en la base).
+        expect(screen.queryByLabelText('Opciones del grupo Bienvenida')).toBeNull();
     });
 });
 
-describe('administración desde «Grupos» (se conserva hasta T7)', () => {
+describe('administración desde «Grupos» (T7d: la hoja «Opciones» de la ficha)', () => {
     it('compartir sigue abriendo el código del grupo', async () => {
         const user = userEvent.setup();
         await pintar();
@@ -770,5 +781,38 @@ describe('administración desde «Grupos» (se conserva hasta T7)', () => {
 
         expect(await screen.findByText('Invita a tus amigos')).toBeInTheDocument();
         expect(screen.getByText('g1')).toBeInTheDocument();
+    });
+
+    it('salir del grupo desde la pestaña quita su fila y a quien sólo estaba en él', async () => {
+        vi.mocked(leaveGroup).mockResolvedValue(true);
+        await pintar();
+
+        fireEvent.click(screen.getByTestId('personas-view-groups'));
+
+        // El ⋮ de la fila abre la misma hoja que la ficha; quien no administra tiene ahí «Salir».
+        fireEvent.click(within(screen.getByTestId('group-item-g2')).getByLabelText('Opciones del grupo Amigos de la Uni'));
+        fireEvent.click(screen.getByLabelText('Salir del grupo'));
+
+        // La hoja es la del artboard 12, con el código para volver a entrar.
+        expect(screen.getByText('¿Salir de «Amigos de la Uni»?')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Dejarás de ver las listas de este grupo. Volverás a entrar con el código g2 cuando quieras.',
+            ),
+        ).toBeInTheDocument();
+
+        fireEvent.click(screen.getByLabelText('Salir del grupo'));
+
+        await waitFor(() => {
+            expect(screen.queryByTestId('group-item-g2')).toBeNull();
+        });
+
+        expect(leaveGroup).toHaveBeenCalledWith('g2', 'yo');
+
+        // El grupo se va con quien sólo estaba en él: Carmen no es una persona de la lista.
+        fireEvent.click(screen.getByTestId('personas-view-people'));
+        expect(screen.queryByTestId('person-name-carmen')).toBeNull();
+        // Y quien seguía en el otro grupo se queda.
+        expect(screen.getByTestId('person-name-javier')).toBeInTheDocument();
     });
 });

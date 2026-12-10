@@ -74,7 +74,7 @@ Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
 });
 
-const GRUPO = { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 2, isAdmin: true, memberIds: ['yo', 'javier'] };
+const GRUPO = { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 2, isAdmin: true, adminCount: 1, memberIds: ['yo', 'javier'] };
 
 const SIN_ALIAS: PersonasData = {
     groups: [GRUPO],

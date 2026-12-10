@@ -307,10 +307,11 @@ describe('GroupsTab (con la carga de verdad)', () => {
             })
 
             // Las opciones del grupo viven en la vista «Grupos» (07): primero se cambia de vista y
-            // se abre el menú de la fila, que es donde vive «Cambiar nombre» desde T6a.
+            // se abre la hoja «Opciones» del ⋮ de la fila (T7d: la misma que la de la ficha), que
+            // es donde vive «Cambiar el nombre del grupo».
             await user.click(screen.getByRole('tab', { name: 'Grupos' }))
-            await user.click(screen.getByLabelText('Opciones de grupo'))
-            await user.click(screen.getByLabelText('Cambiar nombre'))
+            await user.click(screen.getByLabelText('Opciones del grupo Grupo Test'))
+            await user.click(screen.getByLabelText('Cambiar el nombre del grupo'))
 
             return user
         }
@@ -369,10 +370,11 @@ describe('GroupsTab (con la carga de verdad)', () => {
             })
 
             // Las opciones del grupo viven en la vista «Grupos» (07): primero se cambia de vista y
-            // se abre el menú de la fila, que es donde vive «Eliminar grupo» desde T6a.
+            // se abre la hoja «Opciones» del ⋮ de la fila (T7d: la misma que la de la ficha), que
+            // es donde vive «Eliminar el grupo».
             await user.click(screen.getByRole('tab', { name: 'Grupos' }))
-            await user.click(screen.getByLabelText('Opciones de grupo'))
-            await user.click(screen.getByLabelText('Eliminar grupo'))
+            await user.click(screen.getByLabelText('Opciones del grupo Grupo Test'))
+            await user.click(screen.getByLabelText('Eliminar el grupo'))
 
             return user
         }

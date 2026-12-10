@@ -6,8 +6,9 @@ import { useToast } from '@/components/Toast';
 import type { TourTargetProps } from '@/components/tour/TourTargetProvider';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import type { GroupPageData } from '@/lib/groups/group-page';
+import { groupOptionsLabel } from '@/lib/groups/group-options';
 import { CelebrationList, CelebrationsHeading } from './CelebrationList';
-import { GROUP_PAGE_COPY, notificationsLabel } from './copy';
+import { GROUP_PAGE_COPY } from './copy';
 import { GroupPageSkeleton } from './GroupPageSkeleton';
 import { GroupPageLoadError, GroupPageNotFound } from './GroupPageStates';
 import { InviteCard } from './InviteCard';
@@ -17,9 +18,9 @@ import { ParticipantList } from './ParticipantList';
  * La ficha de grupo (artboard `design/rediseno-muro/04-ficha-grupo.html`, T7b · S4, S7, S18).
  *
  * Pinta **sólo** lo que le da el modelo (`lib/groups/group-page.ts`, T7a) y delega lo que es de la
- * ruta: la vuelta, el reintento, «Invitar a alguien» (por ahora comparte como hoy; la hoja es T7e)
- * y «Opciones» (por ahora abre los avisos; la hoja es T7d). Navegar a la lista de una persona lo
- * resuelve la propia fila (`ParticipantList`), como en «Personas».
+ * ruta: la vuelta, el reintento, «Invitar a alguien» (la hoja es T7e) y «Opciones» (la hoja
+ * «Opciones» de T7d, que monta la ruta). Navegar a la lista de una persona lo resuelve la propia
+ * fila (`ParticipantList`), como en «Personas».
  *
  * Lo que el tramo promete, y dónde se cumple:
  *
@@ -52,7 +53,7 @@ export interface GroupPageScreenProps {
     onRetry: () => void;
     /** «Invitar a alguien»: hoy, compartir como siempre (la hoja es T7e). */
     onInvite: () => void;
-    /** «Opciones»: hoy, los avisos del grupo (la hoja es T7d). */
+    /** «Opciones» (⋮): abre la hoja de 04 · P2, la misma que la fila de la pestaña Grupos. */
     onOptions: () => void;
     /** El grupo de ejemplo del tour: no existe en la base y no reparte su código. */
     demo?: boolean;
@@ -87,17 +88,16 @@ function PrimaryAction({ onPress }: { onPress: () => void }) {
 }
 
 /**
- * El botón «Opciones» (⋮). Conserva el nombre accesible que abrieron los avisos en T7f
- * («Preferencias de notificaciones del grupo …»): es el que usan los e2e para llegar a
- * `/groups/[id]/avisos`, y T7d cambiará el destino (la hoja), no ese nombre.
+ * El botón «Opciones» (⋮). Su nombre accesible es el mismo que el del ⋮ de la fila de la pestaña
+ * Grupos (`groupOptionsLabel`): dos disparadores de la **misma** hoja se llaman igual (L61).
  */
 function OptionsAction({ groupName, onPress }: { groupName: string; onPress: () => void }) {
     return (
         <Pressable
             onPress={onPress}
             accessibilityRole="button"
-            accessibilityLabel={notificationsLabel(groupName)}
-            accessibilityHint={`Abre los avisos del grupo ${groupName}`}
+            accessibilityLabel={groupOptionsLabel(groupName)}
+            accessibilityHint={`Abre las opciones del grupo ${groupName}`}
             testID="grupo-opciones"
             className="min-h-[48px] shrink-0 flex-row items-center justify-center gap-2 rounded-full border-2 border-border-strong bg-surface-container-lowest px-4 py-2.5 active:bg-hover-control"
         >

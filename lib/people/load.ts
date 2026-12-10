@@ -39,6 +39,12 @@ export interface GroupRow {
     /** Cuántas personas hay, contándote: «6 personas». */
     memberCount: number;
     isAdmin: boolean;
+    /**
+     * Cuántas personas administran el grupo (T7d): con una sola, quien administra no puede salir
+     * sin dejar el grupo sin nadie. Se cuenta de las mismas filas de `group_members` que ya se leen
+     * para la lista, sin consulta nueva.
+     */
+    adminCount: number;
     /** Las personas del grupo, para poder decir de quién es cada fila de «Personas». */
     memberIds: string[];
 }
@@ -56,6 +62,12 @@ interface MembershipRow {
     group_id: string;
     role?: string | null;
 }
+
+/**
+ * Una fila de `group_members` tal y como llega de la consulta de **todo** el grupo: la persona y su
+ * papel. El papel se lee sólo para contar administradores (T7d), no para pintar nada más.
+ */
+type GroupMemberRow = MembershipSource & { role?: string | null };
 
 interface GroupSourceRow {
     id: string;
@@ -85,7 +97,7 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
 
     const [groupsResult, membersResult, aliases] = await Promise.all([
         supabase.from('groups').select('id, name, icon').in('id', groupIds),
-        supabase.from('group_members').select('group_id, user_id').in('group_id', groupIds),
+        supabase.from('group_members').select('group_id, user_id, role').in('group_id', groupIds),
         // Los alias son un adorno privado: si `user_aliases` no contesta, la pestaña se pinta con
         // los nombres reales. Sin esta guarda su rechazo tumbaba la carga entera desde dentro del
         // `Promise.all`, justo lo que el módulo promete no hacer con lo secundario.
@@ -99,7 +111,7 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
 
     const grupos = (groupsResult.data ?? []) as GroupSourceRow[];
 
-    let memberships: MembershipSource[] = (membersResult.data ?? []) as MembershipSource[];
+    let memberships: GroupMemberRow[] = (membersResult.data ?? []) as GroupMemberRow[];
     if (membersResult.error) {
         console.error('Error fetching group members:', membersResult.error);
         memberships = [];
@@ -124,6 +136,7 @@ export async function loadPersonas(userId: string): Promise<PersonasData> {
             icon: grupo.icon || '🎁',
             memberCount: delGrupo.length,
             isAdmin: roles.get(grupo.id) === 'admin',
+            adminCount: delGrupo.filter((fila) => fila.role === 'admin').length,
             memberIds: delGrupo.map((fila) => fila.user_id),
         };
     });

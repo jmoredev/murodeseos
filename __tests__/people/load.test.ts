@@ -139,8 +139,37 @@ describe('loadPersonas', () => {
                 icon: '🎸',
                 memberCount: 3,
                 isAdmin: true,
+                adminCount: 1,
                 memberIds: ['yo', 'javier', 'marta'],
             },
+        ]);
+    });
+
+    it('cuenta cuántas personas administran cada grupo (T7d: el último admin no puede salir)', async () => {
+        mockSupabase({
+            group_members: [
+                { group_id: 'g1', role: 'admin', user_id: 'yo' },
+                { group_id: 'g1', role: 'admin', user_id: 'javier' },
+                { group_id: 'g1', role: 'member', user_id: 'marta' },
+                { group_id: 'g2', role: 'member', user_id: 'yo' },
+                { group_id: 'g2', role: 'admin', user_id: 'javier' },
+            ],
+            groups: [
+                { id: 'g1', name: 'Familia Martín', icon: '🎸' },
+                { id: 'g2', name: 'Amigos de la Uni', icon: '📚' },
+            ],
+            profiles: [
+                { id: 'javier', display_name: 'Javier', avatar_url: null, birth_date: null, name_day: null },
+                { id: 'marta', display_name: 'Marta', avatar_url: null, birth_date: null, name_day: null },
+            ],
+            wishlist_items: [],
+        });
+
+        const datos = await loadPersonas('yo');
+
+        expect(datos.groups.map((grupo) => [grupo.id, grupo.isAdmin, grupo.adminCount])).toEqual([
+            ['g1', true, 2],
+            ['g2', false, 1],
         ]);
     });
 

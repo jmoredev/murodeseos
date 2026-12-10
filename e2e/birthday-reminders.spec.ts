@@ -123,7 +123,9 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
      * lista que aún no es la de la base.
      */
     async function setLeadDaysViaUi(page: Page, currentValue: string, newValue: string) {
-        await page.getByLabel(/Preferencias de notificaciones/).click();
+        // T7d: los avisos del grupo se abren desde la hoja «Opciones» del ⋮ de la ficha.
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await page.getByLabel('Avisos de este grupo').click();
         await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
         const selector = page.getByRole('button', {
             name: `Avísame con antelación: ${currentValue} días antes`,
@@ -295,8 +297,9 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
 
         // El montaje anterior ya corrió el RPC con la preferencia por defecto
         // (activada): el aviso de ESTE grupo existe. Se apaga por la UI, en la
-        // pantalla de avisos del grupo (el botón de la ficha navega a ella).
-        await page.getByLabel(/Preferencias de notificaciones/).click();
+        // pantalla de avisos del grupo (T7d: se llega por «Opciones» → «Avisos de este grupo»).
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await page.getByLabel('Avisos de este grupo').click();
         await expect(page).toHaveURL(new RegExp(`/groups/${groupIdMuted}/avisos`));
         await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
         const avisoCumpleanos = page.getByRole('switch', { name: 'Cumpleaños' });

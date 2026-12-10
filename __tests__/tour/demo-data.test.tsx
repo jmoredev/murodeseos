@@ -140,8 +140,8 @@ describe('Grupo de demostración', () => {
     it('no deja al alcance ningún control que escriba', () => {
         render(<GroupsTab userId={userId} demoData={{ groups: DEMO_GROUPS }} />);
 
-        // Renombrar y eliminar el grupo viven en el menú de administración; los apodos, en los lápices.
-        expect(screen.queryByLabelText('Opciones de grupo')).toBeNull();
+        // Renombrar, salir y eliminar viven en la hoja «Opciones» del ⋮ (T7d); los apodos, en los lápices.
+        expect(screen.queryByLabelText('Opciones del grupo Bienvenida')).toBeNull();
         expect(screen.queryByLabelText('Editar alias del grupo')).toBeNull();
         expect(screen.queryByLabelText(`Editar alias de ${DEMO_GROUP.members[0].name}`)).toBeNull();
         expect(screen.queryByText('Cambiar nombre')).toBeNull();
@@ -185,6 +185,18 @@ describe('Detalle del grupo de demostración', () => {
         expect(screen.queryByText('No se pudo cargar el grupo')).toBeNull();
         expect(supabase.from).not.toHaveBeenCalled();
         expect(supabase.auth.getUser).not.toHaveBeenCalled();
+    });
+
+    it('«Opciones» no abre nada en el grupo del tour: no hay nada que escribir (T7d)', () => {
+        render(<GroupDetailsPage />);
+
+        // El nombre accesible es el mismo que el del ⋮ de la fila (T7d), y con el tour no hay hoja:
+        // el grupo de ejemplo no existe en la base y sus opciones escribirían donde no se debe.
+        fireEvent.click(screen.getByLabelText(`Opciones del grupo ${DEMO_GROUP.name}`));
+
+        expect(screen.queryByText(`Opciones de ${DEMO_GROUP.name}`)).toBeNull();
+        expect(screen.queryByLabelText('Salir del grupo')).toBeNull();
+        expect(supabase.from).not.toHaveBeenCalled();
     });
 
     it('cada miembro lleva a su lista de deseos', () => {

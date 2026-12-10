@@ -87,8 +87,10 @@ test.describe('Notificaciones configurables por grupo', () => {
         await page.goto(`/groups/${groupId}`);
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}`));
 
-        // El botón de la ficha ya no abre un modal: navega a la pantalla de avisos del grupo.
-        await page.getByLabel(/Preferencias de notificaciones/).click();
+        // La ficha ya no lleva directa a los avisos: el ⋮ abre la hoja «Opciones» (T7d) y su
+        // primera fila navega a la pantalla de avisos del grupo (T7f).
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await page.getByLabel('Avisos de este grupo').click();
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/avisos`));
         await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
 

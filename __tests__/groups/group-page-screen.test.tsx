@@ -17,8 +17,8 @@ import { buildGroupPage, type GroupPageData } from '@/lib/groups/group-page';
  *   «Familia Martín»», «Copiar enlace» y «Copiar código».
  * - **La cabecera vieja se ha ido**: no hay «Detalles del grupo» ni la tarjeta «Código: …».
  * - **Cada fila abre su lista**: la de los demás, `/wishlist/[id]`; la tuya, tu lista (`?tab=wishlist`).
- * - **Lo que los e2e siguen buscando**: el nombre accesible «Preferencias de notificaciones del
- *   grupo Familia Martín» del botón «Opciones» y la vuelta «Personas».
+ * - **Lo que los e2e siguen buscando**: el nombre accesible «Opciones del grupo Familia Martín»
+ *   del botón «Opciones» (T7d: el mismo que el ⋮ de la fila de la pestaña) y la vuelta «Personas».
  * - **Los estados de T6a**: el esqueleto con su anuncio, el error con «Reintentar» y el grupo que no
  *   existe con su salida.
  * - **Móvil y escritorio** son dos formas del mismo contenido, medidas a 390 y 1280 px.
@@ -150,8 +150,9 @@ describe('la ficha en el móvil (04 · P1)', () => {
         pulsar(screen.getByText('Invitar a alguien'));
         expect(onInvite).toHaveBeenCalledTimes(1);
 
-        // El nombre accesible lo fijan los e2e (T7f): el botón de «Opciones» lo conserva.
-        pulsar(screen.getByLabelText('Preferencias de notificaciones del grupo Familia Martín'));
+        // El ⋮ se llama igual que el de la fila de la pestaña Grupos (T7d, L61: dos disparadores de
+        // la misma hoja) y es lo que los e2e usan para llegar a los avisos del grupo.
+        pulsar(screen.getByLabelText('Opciones del grupo Familia Martín'));
         expect(onOptions).toHaveBeenCalledTimes(1);
     });
 

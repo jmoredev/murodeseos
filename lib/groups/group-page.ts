@@ -36,6 +36,7 @@
 
 import { wishCountWords } from '@/components/people/PersonRow';
 import { DEMO_GROUP, DEMO_GROUP_MEMBERS } from '@/lib/tour/demo-data';
+import { canLeaveGroup } from './group-options';
 import {
     NO_DATES_LINE,
     celebrationDates,
@@ -328,7 +329,8 @@ export function buildGroupPage(input: BuildGroupPageInput): GroupPageData {
         isAdmin,
         adminCount,
         // S18: el último administrador no se deja salir y se explica (T7d). Cualquier otro, sí.
-        canLeave: !(isAdmin && adminCount === 1),
+        // La regla es la misma que la de la hoja «Opciones»: vive en `lib/groups/group-options.ts`.
+        canLeave: canLeaveGroup({ isAdmin, adminCount }),
         participants,
         celebrations,
     };

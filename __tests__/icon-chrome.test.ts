@@ -40,6 +40,11 @@ const CHROME_FILES = [
     'components/groups/page/GroupPageStates.tsx',
     'components/groups/page/InviteCard.tsx',
     'components/groups/page/ParticipantList.tsx',
+    // T7d: la hoja «Opciones» del grupo (04 · P2) y las que abre son chrome de control: sus filas
+    // llevan AppIcon y su ✕ es el mismo de la casa.
+    'components/groups/options/GroupOptionsDialogs.tsx',
+    'components/groups/options/GroupOptionsSheet.tsx',
+    'components/groups/options/SheetFrame.tsx',
     'components/ResponsiveLayout.tsx',
     'components/WishDetailModal.tsx',
     'components/WishListTab.tsx',

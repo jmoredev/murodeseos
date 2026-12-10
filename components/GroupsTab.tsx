@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View, type ViewStyle } from 'react-native';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsDesktop } from '@/lib/use-is-desktop';
-import { updateGroupName, deleteGroup, joinGroup } from '@/lib/group-utils';
+import { joinGroup } from '@/lib/group-utils';
 import { getSiteBaseUrl } from '@/lib/site-url';
 import { useToast } from '@/components/Toast';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -10,6 +10,7 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
 import { GroupCard, type Group } from '@/components/GroupCard';
 import { GroupRow } from '@/components/people/GroupRow';
+import { useGroupOptions } from '@/components/groups/options/useGroupOptions';
 import { PersonRow } from '@/components/people/PersonRow';
 import { PersonasSkeleton } from '@/components/people/PersonasSkeleton';
 import {
@@ -124,24 +125,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const [loadError, setLoadError] = useState<string | null>(null);
     const [shareModalOpen, setShareModalOpen] = useState(false);
     const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-    const [renameModalOpen, setRenameModalOpen] = useState(false);
-    const [groupToRename, setGroupToRename] = useState<{ id: string; name: string } | null>(null);
-    const [newName, setNewName] = useState('');
-    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-    const [groupToDelete, setGroupToDelete] = useState<{ id: string; name: string } | null>(null);
-
-    /**
-     * ¿Hay un menú de grupo abierto? Mientras lo haya, la **capa** de la lista sube por encima del
-     * bloque de acciones que viene después en el DOM (07 · P2: el menú se abre encima de todo).
-     *
-     * Subir sólo la fila no basta: en React Native Web cada `View` es su propio contexto de
-     * apilado (`position: relative` + `z-index: 0`), así que el `zIndex` de la fila queda encerrado
-     * dentro de la lista y el bloque de acciones —otro hermano posterior, con su propio contexto—
-     * la pisa. Medido a 390, 360 y 768 px: el toque en «Cambiar nombre» de la última fila
-     * aterrizaba en «Crear un grupo» y la app se iba a `/groups/create`.
-     */
-    const [groupMenuOpen, setGroupMenuOpen] = useState(false);
-    const menuLayerStyle: ViewStyle = { position: 'relative', zIndex: groupMenuOpen ? 60 : 0 };
 
     /**
      * La hoja de «Unirme con un código» (07 · P4–P6 · S17). Vive aquí y no en una ruta: la acción de
@@ -224,8 +207,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const cambiarVista = (siguiente: 'people' | 'groups') => {
         setView(siguiente);
         setLastView(siguiente);
-        // El menú de una fila se va con su vista: la capa que subió no puede quedarse arriba.
-        setGroupMenuOpen(false);
     };
 
     /**
@@ -425,63 +406,42 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         }
     };
 
-    const openRenameModal = (groupId: string, currentName: string) => {
-        setGroupToRename({ id: groupId, name: currentName });
-        setNewName(currentName);
-        setRenameModalOpen(true);
-    };
+    /**
+     * El grupo deja de ser tuyo: lo eliminas o lo dejas. Las dos cosas se ven igual en la pestaña
+     * —el grupo desaparece y con él la gente que sólo estaba en él—, así que comparten un solo
+     * camino: el que ya usaba eliminar desde T6a.
+     */
+    const olvidarGrupo = useCallback((groupId: string) => {
+        setData((previo) => ({
+            ...previo,
+            groups: previo.groups.filter((grupo) => grupo.id !== groupId),
+            // Fuera el grupo, fuera su gente de la lista de personas.
+            people: previo.people
+                .map((persona) => ({
+                    ...persona,
+                    groupIds: persona.groupIds.filter((id) => id !== groupId),
+                }))
+                .filter((persona) => persona.groupIds.length > 0),
+        }));
+    }, []);
 
-    const handleRenameSubmit = async () => {
-        if (!groupToRename || !newName.trim()) return;
-
-        try {
-            await updateGroupName(groupToRename.id, newName.trim());
-
+    /**
+     * La hoja «Opciones» (04 · P2, T7d), una sola para toda la pestaña y **la misma** que la de la
+     * ficha (S18, L61). La abre el ⋮ de cada fila con su papel dentro del grupo: quien no administra
+     * también la tiene, con los avisos y «Salir del grupo» (las filas de administrar no existen para
+     * él). El código del grupo es su id, que es lo que la hoja de salir dice para volver a entrar.
+     */
+    const { open: abrirOpcionesDeGrupo, sheets: hojasDeOpciones } = useGroupOptions({
+        userId,
+        onRenamed: (groupId, name) => {
             setData((previo) => ({
                 ...previo,
-                groups: previo.groups.map((grupo) =>
-                    grupo.id === groupToRename.id ? { ...grupo, name: newName.trim() } : grupo,
-                ),
+                groups: previo.groups.map((grupo) => (grupo.id === groupId ? { ...grupo, name } : grupo)),
             }));
-
-            setRenameModalOpen(false);
-            setGroupToRename(null);
-        } catch (error) {
-            console.error('Error renaming group:', error);
-            showToast('No se pudo renombrar el grupo', 'error');
-        }
-    };
-
-    const openDeleteModal = (groupId: string, currentName: string) => {
-        setGroupToDelete({ id: groupId, name: currentName });
-        setDeleteModalOpen(true);
-    };
-
-    const handleDeleteConfirm = async () => {
-        if (!groupToDelete) return;
-
-        try {
-            await deleteGroup(groupToDelete.id);
-
-            setData((previo) => ({
-                ...previo,
-                groups: previo.groups.filter((grupo) => grupo.id !== groupToDelete.id),
-                // Fuera el grupo, fuera su gente de la lista de personas.
-                people: previo.people
-                    .map((persona) => ({
-                        ...persona,
-                        groupIds: persona.groupIds.filter((id) => id !== groupToDelete.id),
-                    }))
-                    .filter((persona) => persona.groupIds.length > 0),
-            }));
-
-            setDeleteModalOpen(false);
-            setGroupToDelete(null);
-        } catch (error) {
-            console.error('Error deleting group:', error);
-            showToast('No se pudo eliminar el grupo', 'error');
-        }
-    };
+        },
+        onDeleted: olvidarGrupo,
+        onLeft: olvidarGrupo,
+    });
 
     // -----------------------------------------------------------------------------------------
     // Las piezas de cada vista, compartidas por las dos formas (móvil y escritorio).
@@ -492,17 +452,27 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
      * se puede ver ni limpiar no puede filtrar esa columna (R3-003)—.
      */
     const listaDeGrupos = (conObjetivo: boolean, resultados: readonly GroupRowData[] = groupResults) => (
-        <View className="mt-1" style={menuLayerStyle} {...(conObjetivo ? objetivoLista : {})}>
+        <View className="mt-1" {...(conObjetivo ? objetivoLista : {})}>
             {resultados.map((grupo) => (
                 <GroupRow
                     key={grupo.id}
                     group={grupo}
                     onShare={demoGroups ? undefined : abrirCompartir}
-                    // El menú («Cambiar nombre», «Eliminar grupo») es de quien administra, como en
-                    // la tarjeta de siempre (58ae6b2 · `isAdmin ?`): compartir lo ve todo el mundo.
-                    onRename={demoGroups || !grupo.isAdmin ? undefined : openRenameModal}
-                    onDelete={demoGroups || !grupo.isAdmin ? undefined : openDeleteModal}
-                    onMenuOpenChange={demoGroups ? undefined : setGroupMenuOpen}
+                    // El ⋮ abre la hoja «Opciones» de la ficha (T7d, L61) y lo ve **todo el mundo**:
+                    // quien no administra tiene ahí los avisos y «Salir del grupo». Lo que cambia
+                    // con el papel son las filas de dentro, no el botón.
+                    onOptions={
+                        demoGroups
+                            ? undefined
+                            : (elegido) =>
+                                  abrirOpcionesDeGrupo({
+                                      id: elegido.id,
+                                      name: elegido.name,
+                                      code: elegido.id,
+                                      isAdmin: elegido.isAdmin,
+                                      adminCount: elegido.adminCount,
+                                  })
+                    }
                 />
             ))}
         </View>
@@ -659,8 +629,9 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     );
 
     // -----------------------------------------------------------------------------------------
-    // Los tres diálogos de administración, intactos: la ficha del grupo es T7 y aquí sólo se
-    // conserva lo que hoy funciona (compartir, cambiar el nombre público y eliminar).
+    // Las ventanas de la pestaña: la hoja de unirse (T6b) y el código para compartir. La
+    // administración del grupo ya no tiene diálogos propios: el ⋮ de cada fila abre la hoja
+    // «Opciones» de la ficha (T7d), que se monta aquí una sola vez con `useGroupOptions`.
     // -----------------------------------------------------------------------------------------
     const modales = (
         <>
@@ -724,87 +695,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                 </View>
             ) : null}
 
-            {renameModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={() => setRenameModalOpen(false)} />
-                    <View
-                        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <Text className="text-xl font-display text-on-background mb-4">Cambiar nombre del grupo</Text>
-                        <TextInput
-                            value={newName}
-                            onChangeText={setNewName}
-                            accessibilityLabel="Nuevo nombre del grupo"
-                            className="w-full px-4 py-3 rounded-full bg-surface-container-highest text-on-background font-sans-semibold mb-6"
-                            style={{ fontSize: 16 }}
-                            placeholder="Nuevo nombre"
-                            autoFocus
-                        />
-                        <View className="flex-row gap-3 justify-end">
-                            <Pressable
-                                onPress={() => setRenameModalOpen(false)}
-                                accessibilityRole="button"
-                                accessibilityLabel="Cancelar"
-                                className="px-4 py-2"
-                            >
-                                <Text className="text-primary font-sans-semibold">Cancelar</Text>
-                            </Pressable>
-                            <PrimaryButton onPress={handleRenameSubmit} accessibilityLabel="Guardar" className="px-6">
-                                Guardar
-                            </PrimaryButton>
-                        </View>
-                    </View>
-                </View>
-            ) : null}
-
-            {deleteModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={() => setDeleteModalOpen(false)} />
-                    <View
-                        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <View className="w-12 h-12 rounded-full bg-primary/12 items-center justify-center mb-4">
-                            <AppIcon name="trash-2" size={24} className="text-primary" />
-                        </View>
-                        <Text className="text-xl font-display text-on-background mb-2">¿Eliminar grupo?</Text>
-                        <Text className="text-on-surface/70 mb-6 font-sans-medium">
-                            Estás a punto de eliminar el grupo{' '}
-                            <Text className="font-sans-bold text-on-background">
-                                &quot;{groupToDelete?.name}&quot;
-                            </Text>
-                            . Esta acción no se puede deshacer.
-                        </Text>
-                        <View className="flex-row gap-3 justify-end">
-                            <Pressable
-                                onPress={() => setDeleteModalOpen(false)}
-                                accessibilityRole="button"
-                                accessibilityLabel="Cancelar"
-                                className="px-4 py-2"
-                            >
-                                <Text className="text-primary font-sans-semibold">Cancelar</Text>
-                            </Pressable>
-                            <Pressable
-                                onPress={handleDeleteConfirm}
-                                accessibilityRole="button"
-                                accessibilityLabel="Eliminar"
-                                className="px-4 py-2 bg-primary rounded-full shadow-ambient"
-                            >
-                                <Text className="text-on-primary font-sans-semibold">Eliminar</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                </View>
-            ) : null}
+            {hojasDeOpciones}
         </>
     );
 
@@ -886,13 +777,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                     </View>
 
                     <View className="gap-4">
-                        <View
-                            className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient"
-                            // La capa de la lista sube con el menú abierto: el bloque «Crear o
-                            // unirme» es otro hermano posterior y, sin esto, pinta por encima del
-                            // desplegable (su propio contexto de apilado gana al de la fila).
-                            style={menuLayerStyle}
-                        >
+                        <View className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient">
                             <Text
                                 accessibilityRole="header"
                                 className="text-[24px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink"

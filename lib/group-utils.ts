@@ -259,6 +259,36 @@ export async function deleteGroup(groupId: string) {
 }
 
 /**
+ * Sale del grupo: borra **tu** fila de `group_members` y nada más.
+ *
+ * La RLS de `group_members` filtra filas sin devolver error, así que un borrado que no toca nada
+ * (una membresía que ya no está, o que no es tuya) se lee como lo que es: no has salido. Se piden
+ * las filas borradas (`.select('group_id')`) y cero filas lanza, igual que `updateGroupName` y
+ * `deleteGroup` desde T7c. Quien impide que el último administrador se quede fuera del grupo es la
+ * hoja («No puedes salir de «…»»), no la base: desde T7c nadie cambia papeles, así que la regla se
+ * decide donde se puede explicar.
+ */
+export async function leaveGroup(groupId: string, userId: string) {
+    const { data, error } = await supabase
+        .from('group_members')
+        .delete()
+        .eq('group_id', groupId)
+        .eq('user_id', userId)
+        .select('group_id')
+
+    if (error) {
+        console.error('Error leaving group:', error)
+        throw new Error('No se ha podido salir del grupo')
+    }
+
+    if (!data || data.length === 0) {
+        throw new Error('No se ha podido salir del grupo')
+    }
+
+    return true
+}
+
+/**
  * Elimina un miembro de un grupo
  */
 export async function removeMemberFromGroup(groupId: string, userId: string) {

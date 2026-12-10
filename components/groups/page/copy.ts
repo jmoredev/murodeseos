@@ -19,7 +19,7 @@ export const GROUP_PAGE_COPY = {
     back: 'Personas',
     /** La acción primaria de la cabecera (04 · P1 y D). */
     invite: 'Invitar a alguien',
-    /** La acción secundaria: hoy abre los avisos; la hoja «Opciones» es T7d. */
+    /** La acción secundaria: abre la hoja «Opciones» del grupo (04 · P2, T7d). */
     options: 'Opciones',
     /** El título del bloque de fechas (04 · P1 y D). */
     celebrations: 'Próximas celebraciones',
@@ -49,16 +49,6 @@ export const GROUP_PAGE_COPY = {
 /** «Código de «Familia Martín»»: la etiqueta del campo de la tarjeta (04 · D). */
 export function inviteCodeLabel(groupName: string): string {
     return `Código de «${groupName}»`;
-}
-
-/**
- * El nombre accesible del botón «Opciones».
- *
- * **No se toca**: los e2e lo usan para llegar a `/groups/[id]/avisos` desde T7f
- * (`page.getByLabel(/Preferencias de notificaciones/)`) y T7d moverá el destino, no la etiqueta.
- */
-export function notificationsLabel(groupName: string): string {
-    return `Preferencias de notificaciones del grupo ${groupName}`;
 }
 
 /**

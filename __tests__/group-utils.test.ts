@@ -6,6 +6,7 @@ import {
     updateGroupName,
     deleteGroup,
     removeMemberFromGroup,
+    leaveGroup,
     generateShareMessage,
     shareGroup
 } from '@/lib/group-utils'
@@ -701,5 +702,48 @@ describe('shareGroup', () => {
 
         const result = await shareGroup('Grupo Test', 'ABC123')
         expect(result).toBe(false)
+    })
+})
+
+describe('leaveGroup (T7d · S18: salir del grupo)', () => {
+    /** La cadena `delete().eq().eq().select()` de PostgREST, con lo que devuelve al final. */
+    function cadenaDeBorrado(resultado: { data: unknown; error: unknown }) {
+        const select = vi.fn().mockResolvedValue(resultado)
+        const segundoEq = vi.fn(() => ({ select }))
+        const primerEq = vi.fn(() => ({ eq: segundoEq }))
+        const borrar = vi.fn(() => ({ eq: primerEq }))
+            ; (supabase.from as any).mockReturnValue({ delete: borrar })
+
+        return { borrar, primerEq, segundoEq, select }
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('borra sólo tu fila de ese grupo y pide las filas borradas', async () => {
+        const { borrar, primerEq, segundoEq, select } = cadenaDeBorrado({ data: [{ group_id: 'g1' }], error: null })
+
+        await expect(leaveGroup('g1', 'yo')).resolves.toBe(true)
+
+        expect(supabase.from).toHaveBeenCalledWith('group_members')
+        expect(borrar).toHaveBeenCalledTimes(1)
+        expect(primerEq).toHaveBeenCalledWith('group_id', 'g1')
+        expect(segundoEq).toHaveBeenCalledWith('user_id', 'yo')
+        expect(select).toHaveBeenCalledWith('group_id')
+    })
+
+    it('cero filas borradas no es un éxito: lanza', async () => {
+        cadenaDeBorrado({ data: [], error: null })
+
+        await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
+    })
+
+    it('un error de la base lanza', async () => {
+        cadenaDeBorrado({ data: null, error: { message: 'boom' } })
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
+        consola.mockRestore()
     })
 })

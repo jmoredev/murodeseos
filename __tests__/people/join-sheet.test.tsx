@@ -90,7 +90,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 const DATOS: PersonasData = {
     groups: [
-        { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: true, memberIds: ['yo', 'javier'] },
+        { id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: true, adminCount: 1, memberIds: ['yo', 'javier'] },
     ],
     people: [
         { id: 'javier', name: 'Javier', avatar: '🐼', wishCount: 4, groupIds: ['g1'] },
@@ -109,6 +109,7 @@ const PADEL: PersonasData = {
             icon: '🎾',
             memberCount: 4,
             isAdmin: false,
+            adminCount: 1,
             // `memberIds` es lo que la carga devuelve de `group_members`: contigo dentro, como en el
             // artboard («Cuatro personas, contigo dentro»).
             memberIds: ['nerea', 'guille', 'andres', 'yo'],
