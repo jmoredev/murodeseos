@@ -1053,3 +1053,13 @@ enrutador en una referencia (hoy `useRouter()` es estable, pero un objeto nuevo 
 `__tests__/groups/group-page-route.test.tsx`). `6fb8597` (R3-002 de T7c): la prueba RLS fija que un usuario normal se
 une a un grupo existente como `member` (1 fila); T7c 6/6 `ok`, T7d 6/6 `ok`. Suite 142 / 1621 + 1 todo; tsc y eslint
 limpios. Riesgo medio, revisión no debida (`under_budget`). Siguiente: push y PR contra `feat/rediseno`.
+
+L67 — 2026-12-10, e2e en local antes del merge (propietario: «Hay que ejecutar los e2e en local primero por si hay que
+realizar correcciones»; el PR #112 → `feat/rediseno` ya estaba abierto). Pila local en :8082 (config temporal), semilla y
+usuario e2e. Primera corrida (chromium): 75 verdes, 2 rojos de la rama y no de la app: `join-group.spec.ts` borraba la
+membresía con la sesión del usuario, que es el último admin del grupo que crea y desde `5f1fea2` no puede salir (ahora usa
+`supabaseAdmin`, como su limpieza); el detector C2 de `mobile-layout.spec.ts` medía la hoja «Invita a alguien» a mitad de
+su entrada deslizante (ahora espera a que termine la animación; mismas aserciones). `6764757`. Corrida final: chromium 82
+verdes + 12 saltados por diseño, Mobile Chrome 94 verdes, Mobile Safari (acotado como CI) 18 verdes; tsc 0, eslint 0.
+Riesgo medio, revisión no debida. Al vaciar su `outputDir`, Playwright borró los scratch sin versionar
+`test-results/t6b-l44-probes/` y `test-results/t7c/` (la prueba RLS versionada sigue en `supabase/tests/rls/`).
