@@ -94,6 +94,23 @@ begin
   end;
   raise notice 'ok S18 createGroup, group_alias y el ultimo admin no sale';
 end $$;
+-- R3-002 de la revisión de T7c: la prueba cubría el negativo (nadie entra como `admin` en un grupo
+-- que no creó) pero no el camino normal de `joinGroup`. Un usuario autenticado cualquiera —aquí el
+-- «ajeno», que no es creador ni miembro de T7C1— se inserta a sí mismo con `role = 'member'`, que es
+-- exactamente lo que manda el cliente, y la fila entra: 1 fila.
+set local request.jwt.claims = '{"sub":"f0000000-1111-4000-8000-000000000004","role":"authenticated"}';
+do $$
+declare n int;
+begin
+  insert into public.group_members (group_id,user_id,role,joined_at)
+    values ('T7C1','f0000000-1111-4000-8000-000000000004','member',now());
+  get diagnostics n = row_count;
+  if n <> 1 then raise exception 'S18: un usuario no pudo unirse como miembro (filas=%)', n; end if;
+  select count(*) into n from public.group_members
+    where group_id='T7C1' and user_id='f0000000-1111-4000-8000-000000000004' and role='member';
+  if n <> 1 then raise exception 'S18: la membresia del que se une no es de miembro (filas=%)', n; end if;
+  raise notice 'ok S18 un usuario se une a un grupo existente como miembro';
+end $$;
 set local request.jwt.claims = '{"sub":"f0000000-1111-4000-8000-000000000002","role":"authenticated"}';
 do $$
 declare n int;
