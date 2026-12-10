@@ -166,12 +166,12 @@ S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «S
   `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
 - [x] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
   `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commits 07b0ade, ac17da0, 865458a, e2a4bc7, 3cd6847 · PR #111, squash `aba430e` en `feat/rediseno`
-- [ ] T7a — Modelo y carga de la ficha de grupo (filas con alias, fecha y deseos; meta; próximas celebraciones; permisos), sin UI. S4, S7, S18 · worker · rama `feat/rediseno-07-grupo` · commit —
-- [ ] T7b — La ficha (04 P1 y escritorio): cabecera, acciones, celebraciones, participantes con tu fila, esqueleto y estados. S4, S7, S18 · — · commit —
-- [ ] T7c — Migración: renombrar y eliminar para cualquier admin del grupo (RLS), con sus pruebas. S18 · — · commit propio (riesgo alto) —
+- [x] T7a — Modelo y carga de la ficha de grupo (filas con alias, fecha y deseos; meta; próximas celebraciones; permisos), sin UI. S4, S7, S18 · worker · rama `feat/rediseno-07-grupo` · commit 054b726
+- [x] T7b — La ficha (04 P1 y escritorio): cabecera, acciones, celebraciones, participantes con tu fila, esqueleto y estados. S4, S7, S18 · — · commit 69aaabf
+- [x] T7c — Migración: renombrar y eliminar para cualquier admin del grupo (RLS), con sus pruebas. S18 · — · commit 720bad5 + b38e7d7
 - [x] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit 1749c45 + 5f1fea2
-- [ ] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit —
-- [ ] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit —
+- [x] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit dd1745b + 248dfdf
+- [x] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit 5752d10 + 32c1526
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
@@ -1031,3 +1031,16 @@ R3-001 (posible interbloqueo entre salir y borrar el grupo a la vez) y el menú 
 L64 — 2026-12-10, decisiones del propietario para T7e (verbatim, añadidas a S18): «Añadir «Compartir…» al sistema
 (Recomendado)»; «Se queda así (Recomendado)». Contexto: la hoja del artboard sólo dibuja las dos copias y hoy «Compartir
 grupo» abre el compartir del sistema en el móvil.
+
+L65 — 2026-12-10, T7e (worker). Hoja «Invita a alguien» común (`components/groups/invite/`: `useGroupInvite`,
+`InviteSheet` sobre el `SheetFrame` de T7d), montada en la ficha y en la pestaña: la abren «Invitar a alguien» de la ficha,
+«Compartir grupo» de cada fila y el «Invitar a alguien» del vacío con un solo grupo (con varios sigue llevando a «Grupos»,
+L64). Palabras de 04 · D, código de sólo lectura, «Copiar enlace», «Copiar código» y, en el móvil con Web Share,
+«Compartir…» (L64) con el mensaje de siempre; cancelar no dice nada, fallar sí. Se retira el diálogo viejo «Invita a tus
+amigos». `shareGroup` devuelve `'shared' | 'cancelled' | 'failed'` (único llamador: la hoja). La tarjeta de escritorio no
+cambia. RED → GREEN; suite 141 / 1618 + 1 todo; tsc y eslint limpios; e2e **sin ejecutar en local**. Commits `dd1745b`,
+`248dfdf`. Verificación independiente (ítem 3): **PASS** S4, S7, S18; diferencial con las pruebas viejas de la pestaña:
+6 diferencias, todas pedidas. Revisión nativa `review-be4353a5d3236db8`: **aprobada**. Trabajo posterior (no
+bloqueante): R2-001 `onCopied` también avisa de fallos al compartir; R2-002 la caída al portapapeles devuelve `'shared'`;
+R2-003 `inviteSheetTitle` repite `inviteCardTitle`; R3-001 el e2e de 360 px no mide «Compartir…» (Chromium sin Web Share).
+**T7 cerrado** salvo el trabajo posterior anotado en L62, L63 y aquí.
