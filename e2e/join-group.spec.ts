@@ -95,8 +95,14 @@ test.describe('Unirse a Grupo', () => {
 
         console.log(`🧪 Grupo creado: ${groupName} (${groupData.id}). Eliminando membresía...`)
 
-        // 2. BACKDOOR: Eliminar la membresía de este usuario para simular que no está
-        const { error: deleteError } = await supabase
+        // 2. BACKDOOR: Eliminar la membresía de este usuario para simular que no está.
+        // Con la clave de servicio, como la limpieza de este spec: desde T7d el último
+        // administrador de un grupo no puede borrar su propia fila
+        // (`supabase/migrations/20261210120000_group_last_admin_leave.sql`, S18 «No se deja salir y
+        // se explica») y quien crea el grupo aquí es el usuario de los e2e, así que la sesión real
+        // de ese usuario ya no puede hacer este backdoor. Lo que el caso prueba —volver a entrar con
+        // el código— no cambia: se sigue uniendo por la UI y se comprueba en la base.
+        const { error: deleteError } = await supabaseAdmin
             .from('group_members')
             .delete()
             .eq('group_id', groupData.id)

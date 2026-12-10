@@ -705,6 +705,25 @@ test.describe('Diseño móvil a 360px', () => {
         await page.getByLabel('Compartir grupo').first().click();
         await expect(page.getByTestId('group-invite-sheet')).toBeVisible({ timeout: 10000 });
 
+        // La hoja entra deslizándose (`SheetFrame` → `Modal animationType="slide"`, T7d/T7e), y
+        // React Native Web la implementa con keyframes CSS en el contenedor del modal: mientras
+        // dura la entrada (0,25 s) la hoja va desplazada hacia abajo y sus botones están fuera del
+        // viewport. Medir ahí mide la animación, no la hoja, así que se espera a que la entrada
+        // termine —el mismo mecanismo que `e2e/mobile-screens.spec.ts:29` documenta para las
+        // capturas—. No hay tope silencioso: si la animación no termina, esto se agota y el caso
+        // falla en vez de medir a ciegas.
+        await page.evaluate(async () => {
+            const hoja = document.querySelector('[data-testid="group-invite-sheet"]');
+            if (!hoja) return true;
+            const entradas = document.getAnimations().filter((animacion) => {
+                // `AnimationEffect` no declara `target`; los keyframes de RN Web sí lo tienen.
+                const objetivo = (animacion.effect as KeyframeEffect | null)?.target ?? null;
+                return Boolean(objetivo && (objetivo === hoja || objetivo.contains(hoja)));
+            });
+            await Promise.all(entradas.map((animacion) => animacion.finished.catch(() => undefined)));
+            return true;
+        });
+
         // The failure mode is vertical: TALL sheet content pushes its action
         // buttons below the fold — no horizontal offender can ever report that.
         // The sheet's code field is a readable 17 px box (`group-invite-code`),
