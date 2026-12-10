@@ -169,7 +169,7 @@ S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «S
 - [ ] T7a — Modelo y carga de la ficha de grupo (filas con alias, fecha y deseos; meta; próximas celebraciones; permisos), sin UI. S4, S7, S18 · worker · rama `feat/rediseno-07-grupo` · commit —
 - [ ] T7b — La ficha (04 P1 y escritorio): cabecera, acciones, celebraciones, participantes con tu fila, esqueleto y estados. S4, S7, S18 · — · commit —
 - [ ] T7c — Migración: renombrar y eliminar para cualquier admin del grupo (RLS), con sus pruebas. S18 · — · commit propio (riesgo alto) —
-- [ ] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit —
+- [x] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit 1749c45 + 5f1fea2
 - [ ] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit —
 - [ ] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit —
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
@@ -999,3 +999,24 @@ L61 — 2026-12-10, decisiones del propietario para T7d (verbatim, añadidas a S
 (Recomendado)»; «Visible, explica al tocar (Recomendado)». Contexto: desde T7c nadie cambia papeles, así que el único
 admin es en la práctica quien creó el grupo, que sólo puede eliminarlo. La hoja 12 pinta «Salir del grupo» como botón
 primario con icono neutro («No destructiva»): manda el artboard (S18), no `sistema-nuevo.md` §10.3.
+
+L62 — 2026-12-10, T7d. Hoja «Opciones» común (`components/groups/options/`: `useGroupOptions`, la hoja de 04 · P2,
+renombrar, eliminar, salir de 12 y la explicación del último admin; reglas y palabras en `lib/groups/group-options.ts`),
+montada en la ficha y en el ⋮ de cada fila de Grupos (se retiran el menú emergente y los diálogos viejos). `leaveGroup`
+borra tu fila con `.select` y cero filas es error; `loadPersonas` trae `role` y da `adminCount` por grupo; el botón y el ⋮
+se llaman «Opciones del grupo …» y los e2e de avisos pasan por la hoja (**sin ejecutar en local**). Suite 139 / 1594 + 1
+todo; tsc limpio salvo el scratch sin versionar `test-results/t6b-l44-probes/`; eslint 0; suelo de `contrast-floor` 60→50.
+Commit `1749c45`. Verificación independiente (ítem 3): **PASS** S4, S7, S18, diferencial de `loadPersonas` sin cambios
+salvo `adminCount`. Revisión nativa `review-154ba11ad73137ca`: corrección R3-LAST-ADMIN-RACE (la regla del último admin
+vivía sólo en la pantalla); propietario: «Migración con guarda en la base (Recomendado)». Corrección `5f1fea2`:
+`20261210120000_group_last_admin_leave.sql` (disparador BEFORE DELETE en `group_members`, bloquea la fila del grupo antes de
+contar, deja pasar la cascada de `groups`, exime a los papeles de servicio), `t7d_last_admin_leave.sql` 6/6 `ok` y la
+aserción de T7c que dejaba salir al último admin cambiada (5/5 `ok`); concurrencia probada a mano con dos sesiones;
+aplicada en la base local. La corrección añadió ficheros fuera del alcance congelado: el propietario autorizó el
+`recover` (`scope_changed` → `review-77090d9dabd23688`), que paró por `lens_context_budget_exceeded` (2384 líneas); la
+corrección sola (`1749c45..5f1fea2`) se revisó en `review-49b1845ffea91bcd`: **aprobada**. Trabajo posterior (avisos no
+bloqueantes): R3-INFLIGHT-RESET/R2-001 `open` suelta el cerrojo de una petición en vuelo; R3-MOBILE-BACKDROP/R2-002 en
+móvil tocar el velo no cierra; R2-003 `GROUP_OPTIONS_COPY.close` sin usar; R2-004 la doc de `SheetActions` no cuadra;
+R3-001 posible interbloqueo entre salir y borrar el grupo a la vez; R1 la guarda sólo cubre DELETE (T7c ya cierra el
+UPDATE de papel); R4-001 (refutado) borrar una cuenta que sea último admin. `docs/DESIGN.md` y `GroupCard.tsx` (tarjeta
+del tour) aún hablan del menú viejo. Siguiente: T7e.
