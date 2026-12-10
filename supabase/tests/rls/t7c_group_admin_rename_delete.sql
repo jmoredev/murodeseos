@@ -86,9 +86,13 @@ begin
   update public.group_members set group_alias='alias' where group_id='T7C4' and user_id='f0000000-1111-4000-8000-000000000001';
   get diagnostics n = row_count;
   if n <> 1 then raise exception 'S18: group_alias dejo de escribirse (filas=%)', n; end if;
-  with d as (delete from public.group_members where group_id='T7C4' and user_id='f0000000-1111-4000-8000-000000000001' returning id) select count(*) into n from d;
-  if n <> 1 then raise exception 'S18: salir del grupo dejo de funcionar (filas=%)', n; end if;
-  raise notice 'ok S18 createGroup, group_alias y salir del grupo';
+  -- T7d: el último admin ya no sale (S18); salir como miembro lo prueba t7d_last_admin_leave.sql.
+  begin
+    delete from public.group_members where group_id='T7C4' and user_id='f0000000-1111-4000-8000-000000000001';
+    raise exception 'S18: el ultimo admin salio del grupo';
+  exception when sqlstate '42501' then null;
+  end;
+  raise notice 'ok S18 createGroup, group_alias y el ultimo admin no sale';
 end $$;
 set local request.jwt.claims = '{"sub":"f0000000-1111-4000-8000-000000000002","role":"authenticated"}';
 do $$
