@@ -125,8 +125,13 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}`));
         // T7b: cada fila de «Participantes» es un enlace con nombre propio («Ver la lista de …»).
         // Ya no se busca el nombre por su texto: en la ficha nueva ese nombre también aparece en
-        // «Próximas celebraciones», que no navega a ninguna parte.
-        await page.getByLabel(`Ver la lista de ${E2E_CONFIG.user.displayName}`).click();
+        // «Próximas celebraciones», que no navega a ninguna parte. La etiqueta va **exacta**: por
+        // defecto `getByLabel` casa por subcadena y sin distinguir mayúsculas, así que
+        // «Ver la lista de E2E Test User» también casaría con «Ver la lista de E2E Test User 2» y
+        // abriría la lista de otra persona (o rompería por coincidencia múltiple). Tu propia fila
+        // dice «Mi lista» (móvil) / «Ver mi lista» (escritorio), así que con la etiqueta exacta esta
+        // fila sólo puede ser la de la otra persona.
+        await page.getByLabel(`Ver la lista de ${E2E_CONFIG.user.displayName}`, { exact: true }).click();
 
         // 4. Verificar visibilidad
         // El regalo público debe ser visible

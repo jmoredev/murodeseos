@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { useTourActive } from '@/components/tour/TourState';
@@ -53,6 +53,21 @@ export function useGroupPageRoute(groupId: string): GroupPageRouteResult {
     const [userId, setUserId] = useState('');
     const [retryNonce, setRetryNonce] = useState(0);
 
+    /**
+     * El enrutador va en una referencia porque **la carga no depende de él** (T7b, aviso de L59):
+     * lo que la carga lee son el grupo, el modo de ejemplo del tour y «Reintentar». Hoy `useRouter()`
+     * devuelve el enrutador imperativo de expo-router —un objeto único del módulo
+     * (`build/imperative-api.js`)—, pero que su identidad no cambie es un detalle del enrutador y no
+     * algo que esta pantalla deba dar por hecho: si cambiara, el efecto se volvería a ejecutar y
+     * pediría la ficha entera otra vez (esqueleto y una ronda de consultas de más) sin que nada de lo
+     * que pinta haya cambiado.
+     */
+    const routerRef = useRef(router);
+
+    useEffect(() => {
+        routerRef.current = router;
+    }, [router]);
+
     useEffect(() => {
         let cancelled = false;
 
@@ -87,7 +102,7 @@ export function useGroupPageRoute(groupId: string): GroupPageRouteResult {
                 }
 
                 if (!user) {
-                    router.replace('/login');
+                    routerRef.current.replace('/login');
                     return;
                 }
 
@@ -113,7 +128,7 @@ export function useGroupPageRoute(groupId: string): GroupPageRouteResult {
         return () => {
             cancelled = true;
         };
-    }, [groupId, demo, retryNonce, router]);
+    }, [groupId, demo, retryNonce]);
 
     const retry = useCallback(() => setRetryNonce((nonce) => nonce + 1), []);
 
