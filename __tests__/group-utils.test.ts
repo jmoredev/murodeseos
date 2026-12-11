@@ -10,7 +10,17 @@ import {
     generateShareMessage,
     shareGroup
 } from '@/lib/group-utils'
+import { GroupNotFoundError } from '@/lib/groups/errors'
 import { supabase } from '@/lib/supabase'
+
+/** La lectura que distingue «no existe» de «no tienes permiso» tras una escritura de cero filas (S19). */
+function lecturaDelGrupo(resultado: { data: { id: string } | null; error: { message: string } | null }) {
+    return {
+        select: vi.fn().mockReturnThis(),
+        eq: vi.fn().mockReturnThis(),
+        maybeSingle: vi.fn().mockResolvedValue(resultado)
+    }
+}
 
 vi.unmock('@/lib/group-utils')
 
@@ -448,12 +458,45 @@ describe('updateGroupName', () => {
             .rejects.toThrow('No se pudo actualizar el nombre del grupo')
     })
 
-    it('lanza un error de permiso si la RLS no deja tocar ninguna fila', async () => {
-        ; (supabase.from as any).mockReturnValue({
-            update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            select: vi.fn().mockResolvedValue({ data: [], error: null })
-        })
+    it('lanza un error de permiso si la RLS no deja tocar ninguna fila y el grupo sigue visible', async () => {
+        ; (supabase.from as any)
+            .mockReturnValueOnce({
+                update: vi.fn().mockReturnThis(),
+                eq: vi.fn().mockReturnThis(),
+                select: vi.fn().mockResolvedValue({ data: [], error: null })
+            })
+            .mockReturnValueOnce(lecturaDelGrupo({ data: { id: 'ABC123' }, error: null }))
+
+        const fallo = updateGroupName('ABC123', 'Nuevo Nombre')
+        await expect(fallo).rejects.toThrow('No tienes permiso para cambiar el nombre de este grupo')
+        await expect(fallo).rejects.not.toBeInstanceOf(GroupNotFoundError)
+    })
+
+    it('S19: si el grupo ya no se ve (borrado o ya no eres miembro) dice «Este grupo ya no existe»', async () => {
+        const lectura = lecturaDelGrupo({ data: null, error: null })
+        ; (supabase.from as any)
+            .mockReturnValueOnce({
+                update: vi.fn().mockReturnThis(),
+                eq: vi.fn().mockReturnThis(),
+                select: vi.fn().mockResolvedValue({ data: [], error: null })
+            })
+            .mockReturnValueOnce(lectura)
+
+        const fallo = updateGroupName('ABC123', 'Nuevo Nombre')
+        await expect(fallo).rejects.toBeInstanceOf(GroupNotFoundError)
+        await expect(fallo).rejects.toThrow('Este grupo ya no existe')
+        expect(supabase.from).toHaveBeenNthCalledWith(2, 'groups')
+        expect(lectura.eq).toHaveBeenCalledWith('id', 'ABC123')
+    })
+
+    it('S19: si tampoco se puede leer el grupo, se queda en el error de permiso', async () => {
+        ; (supabase.from as any)
+            .mockReturnValueOnce({
+                update: vi.fn().mockReturnThis(),
+                eq: vi.fn().mockReturnThis(),
+                select: vi.fn().mockResolvedValue({ data: [], error: null })
+            })
+            .mockReturnValueOnce(lecturaDelGrupo({ data: null, error: { message: 'red' } }))
 
         await expect(updateGroupName('ABC123', 'Nuevo Nombre'))
             .rejects.toThrow('No tienes permiso para cambiar el nombre de este grupo')
@@ -508,15 +551,32 @@ describe('deleteGroup', () => {
             .rejects.toThrow('No se pudo eliminar el grupo')
     })
 
-    it('lanza un error de permiso si la RLS no deja eliminar ninguna fila', async () => {
-        ; (supabase.from as any).mockReturnValue({
-            delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            select: vi.fn().mockResolvedValue({ data: [], error: null })
-        })
+    it('lanza un error de permiso si la RLS no deja eliminar ninguna fila y el grupo sigue visible', async () => {
+        ; (supabase.from as any)
+            .mockReturnValueOnce({
+                delete: vi.fn().mockReturnThis(),
+                eq: vi.fn().mockReturnThis(),
+                select: vi.fn().mockResolvedValue({ data: [], error: null })
+            })
+            .mockReturnValueOnce(lecturaDelGrupo({ data: { id: 'ABC123' }, error: null }))
 
-        await expect(deleteGroup('ABC123'))
-            .rejects.toThrow('No tienes permiso para eliminar este grupo')
+        const fallo = deleteGroup('ABC123')
+        await expect(fallo).rejects.toThrow('No tienes permiso para eliminar este grupo')
+        await expect(fallo).rejects.not.toBeInstanceOf(GroupNotFoundError)
+    })
+
+    it('S19: si el grupo ya no se ve dice «Este grupo ya no existe»', async () => {
+        ; (supabase.from as any)
+            .mockReturnValueOnce({
+                delete: vi.fn().mockReturnThis(),
+                eq: vi.fn().mockReturnThis(),
+                select: vi.fn().mockResolvedValue({ data: [], error: null })
+            })
+            .mockReturnValueOnce(lecturaDelGrupo({ data: null, error: null }))
+
+        const fallo = deleteGroup('ABC123')
+        await expect(fallo).rejects.toBeInstanceOf(GroupNotFoundError)
+        await expect(fallo).rejects.toThrow('Este grupo ya no existe')
     })
 })
 
@@ -666,7 +726,7 @@ describe('shareGroup', () => {
         expect(result).toBe('shared')
     })
 
-    it('fallback a clipboard si share no disponible', async () => {
+    it('sin compartir del sistema cae al portapapeles y dice «copiado», no «compartido» (R2-002)', async () => {
         // Configurar navigator sin share usando Object.assign
         const mockWriteText = vi.fn().mockResolvedValue(undefined)
         const originalNavigator = global.navigator
@@ -684,8 +744,11 @@ describe('shareGroup', () => {
 
         const result = await shareGroup('Grupo Test', 'ABC123')
 
+        // Un copiado no es un compartido: quien llama tiene que poder decirlo con palabras
+        // propias («Enlace copiado»), no quedarse callado como ante la hoja del sistema.
         expect(mockWriteText).toHaveBeenCalledWith(expect.stringContaining('ABC123'))
-        expect(result).toBe('shared')
+        expect(result).toBe('copied')
+        expect(result).not.toBe('shared')
 
         // Restaurar navigator
         Object.defineProperty(global, 'navigator', {

@@ -120,6 +120,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
 
 S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «Sí, como el artboard (Recomendado)» («Tú · Administras el grupo» + «Mi lista» en móvil; «Ver mi lista» en escritorio); permisos — «Cualquier admin, con migración (Recomendado)» (renombrar y eliminar valen para `group_members.role = 'admin'`, no sólo `groups.creator_id`); opciones — «En la ficha y en la pestaña (Recomendado)» (hoja «Opciones» en la ficha y el menú de la fila de Grupos, con el mismo código detrás); salir — «Sí, con la hoja del artboard 12 (Recomendado)» («¿Salir de «…»?», «Nada se borra…», el código para volver; tras salir, a Personas); último admin — «No se deja salir y se explica (Recomendado)»; avisos — «Pantalla nueva como el artboard (Recomendado)» (`/groups/[id]/avisos`, 5 interruptores, antelación 3/7/14; un valor guardado fuera de la lista se enseña tal cual hasta que se cambie); invitar — «Sí, hoja común con la pestaña (Recomendado)» («Copiar enlace», «Copiar código»; en escritorio, la tarjeta «Invita a alguien»); estados no dibujados — «Reusar las palabras y el esqueleto de T6a (Recomendado)». Límites: la única migración es la de permisos (riesgo alto, su propio commit); el objetivo del tour `grupo-participantes` y `/groups/tour-group` siguen hasta T11; los e2e que abren los avisos por su etiqueta se actualizan en el tramo que los cambie. Añadido (propietario, L56, verbatim): celebraciones — «Las 3 más cercanas, sin límite (Recomendado)»; santo — ««Su santo» siempre (Recomendado)»; tu fila sin administrar — ««Tú» a secas (Recomendado)»; tus fechas — «No, solo las de los demás (Recomendado)». Añadido (propietario, L61, verbatim): fila de Grupos — «La misma hoja «Opciones» (Recomendado)» (el ⋮ de la fila abre la hoja de 04 P2; se retiran el menú emergente y los diálogos viejos); último admin — «Visible, explica al tocar (Recomendado)» (subtítulo «Administras este grupo»; al tocar, hoja «No puedes salir de «…»» / «Eres quien administra este grupo. Si ya no lo necesitáis, puedes eliminarlo.» / «Entendido»). Añadido (propietario, L64, verbatim): compartir — «Añadir «Compartir…» al sistema (Recomendado)» (la hoja «Invita a alguien» conserva «Copiar enlace» y «Copiar código» y, en el móvil y donde el dispositivo lo permita, suma «Compartir…» con el compartir del sistema); varios grupos — «Se queda así (Recomendado)» (el «Invitar a alguien» del vacío con varios grupos sigue llevando a la vista «Grupos»).
 
+S19 — Pendientes de T7 (propietario, L69, verbatim): «Vamos con las pendientes de T7». Grupo que ya no ves — ««Este grupo ya no existe» (Recomendado)» (renombrar o eliminar un grupo que la base ya no devuelve dice eso; si sigue visible y no puedes, sigue siendo un error de permiso); interbloqueo — «Cerrojo propio para salir (Recomendado)» (salir se serializa con un cerrojo propio del grupo y deja de bloquear la fila de `groups`; si el grupo se está borrando, la salida puede rechazarse justo antes de que desaparezca); tarjeta del tour — «Quitar el menú viejo y su código muerto (Recomendado)» (`GroupCard` se queda con la lista de miembros; T11 decide qué enseña); pruebas RLS — «Sí, en PR y en deploy (Recomendado)» (las pruebas de `supabase/tests/rls/` corren en el job de e2e, que también usa el deploy). Además, sin decisión de producto: el disparador del creador exime a los papeles de servicio como el de miembros (R1-002); la hoja «Invita a alguien» distingue fallo al compartir de copia y, si cae al portapapeles, dice «Enlace copiado» (R2-001, R2-002); un solo título de invitación (R2-003); el e2e de 360 px mide «Compartir…» con un `navigator.share` simulado (R3-001 de T7e).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -172,6 +174,12 @@ S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «S
 - [x] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit 1749c45 + 5f1fea2
 - [x] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit dd1745b + 248dfdf
 - [x] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit 5752d10 + 32c1526
+- [x] T7g1 — Pruebas RLS en CI (`test:rls`, paso en `e2e.yml`, docs). S19 · inline · rama `feat/rediseno-07-pendientes` · commit 018d85a
+- [x] T7g2 — «Este grupo ya no existe» al renombrar/eliminar un grupo que ya no se ve. S19 · inline · commit 50070e2
+- [x] T7g3 — `GroupCard` sin el menú viejo ni sus props muertas; docs. S19 · worker · commit dd8408e
+- [x] T7g4 — Hoja «Invita a alguien»: R2-001, R2-002, R2-003 y «Compartir…» en el e2e de 360 px. S19 · worker · commit f2a6b87
+- [x] T7g5 — Migración: el disparador del creador exime a los papeles de servicio (R1-002). S19 · worker · commit a8d23c0
+- [x] T7g6 — Migración: salir sin interbloqueo con el borrado del grupo (cerrojo propio). S19 · worker · commit cb87352 + de84df7 + b955d3d
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
@@ -1063,3 +1071,56 @@ su entrada deslizante (ahora espera a que termine la animación; mismas asercion
 verdes + 12 saltados por diseño, Mobile Chrome 94 verdes, Mobile Safari (acotado como CI) 18 verdes; tsc 0, eslint 0.
 Riesgo medio, revisión no debida. Al vaciar su `outputDir`, Playwright borró los scratch sin versionar
 `test-results/t6b-l44-probes/` y `test-results/t7c/` (la prueba RLS versionada sigue en `supabase/tests/rls/`).
+
+L68 — 2026-12-11, propietario: «Merge hecho». PR #112 (`feat/rediseno-07-grupo` → `feat/rediseno`) squash `faaffc6`,
+mismo árbol que la punta de la rama (`25dc5bd`). **T7 cerrado.** Antes de desplegar hay que aplicar
+`20261209120000_group_admin_rename_delete.sql` y `20261210120000_group_last_admin_leave.sql`. Trabajo posterior anotado en
+L62, L63, L65 y L67 (posible interbloqueo salir/borrar, menú viejo de `GroupCard`, avisos de T7e, e2e de 360 px sin
+«Compartir…»). Siguiente tramo: T8.
+
+L69 — 2026-12-11, propietario: «Vamos con las pendientes de T7». Mapa del explorador (sólo lectura) de los siete
+pendientes de L60, L62, L63 y L65; R3-002 de T7c ya estaba hecho (`6fb8597`). Hallazgos: el interbloqueo salir/borrar es
+real por orden de cerrojos (salir bloquea su fila de `group_members` y luego `groups`; borrar bloquea `groups` y la cascada
+luego las filas); el ⋮ y el ↗ de `GroupCard` son código muerto (montada con `isAdmin={false}` y un `onShare` vacío); las
+pruebas RLS sólo se corren a mano y no tienen script. Decisiones del propietario (ask_user_question), en S19. Rama
+`feat/rediseno-07-pendientes` desde `feat/rediseno` (`faaffc6`), L68 en `83753e9`. Tareas T7g1–T7g6.
+
+L70 — 2026-12-11, propietario: «AHora mismo no se sube nada a producción, se queda todo en local y la base de datos en
+local. Hasta que no esté todo migrado y probado no se va a subir nada a producción». Las migraciones de T7g5 y T7g6 sólo
+se aplican a la pila local; ningún despliegue hasta que el rediseño esté migrado y probado entero.
+
+L71 — 2026-12-11, T7g1 y T7g2. `018d85a`: `pnpm test:rls` (`scripts/run-rls-tests.ts`) corre cada
+`supabase/tests/rls/*.sql` con `psql` en `supabase_db_<project_id>` y para al primer fallo; `e2e.yml` lo ejecuta tras
+`supabase start` y antes de sembrar. Probado a mano: 12 `ok`; un `.sql` que falla a propósito → salida 1. `50070e2`:
+renombrar/eliminar con cero filas lee el grupo una vez; si ya no se ve, `GroupNotFoundError` y la hoja dice «Este grupo ya no
+existe» y se cierra. Suite 143 / 1630 + 1 todo; tsc y eslint 0. Verificación independiente de T7g1 (ítem 5): **PASS** en
+las cinco comprobaciones (sin ejecutar en un runner real). Revisión nativa `review-2390872f97d0cbaf` (base `83753e9`, sólo
+commits, T7g1 + T7g2, lentes resilience y reliability): **aprobada**, acuse quemado. Aviso no bloqueante R3-001: las
+pruebas unitarias no cubren el camino de `spawnSync` con salida distinta de cero (probado a mano, sin prueba fija). Un
+sondeo del verificador reescribió un momento `node_modules/.modules.yaml`; comprobado sano después (vitest y tsx arrancan).
+
+L72 — 2026-12-11, T7g3–T7g6 (workers; el padre commitea). `dd8408e` (T7g3): `GroupCard` queda con `{ group }`: fuera el ⋮,
+«Cambiar nombre»/«Eliminar grupo», el ↗ que no hacía nada e `ignorarPulso`; la prueba del tour que pulsaba «Compartir grupo»
+ahora exige que no exista. `f2a6b87` (T7g4): `shareGroup` devuelve `'copied'` al caer al portapapeles y la hoja dice «Enlace
+copiado al portapapeles»; `onCopied` y `onShareFailed` separados; un solo título (`inviteCardTitle`); el e2e de 360 px simula
+`navigator.share` con `addInitScript` y mide «Compartir…». Suite 143 / 1631 + 1 todo; tsc y eslint 0. `a8d23c0` (T7g5) y
+`cb87352` (T7g6), aplicadas sólo a la base local (L70). Verificación independiente (ítems 2 y 4): **PASS** en T7g5 (forma de
+privilegios idéntica, un JWT que dice `service_role` sigue rechazado) y T7g6 (ABBA original reproducido con `40P01` en la base
+y sin interbloqueo con el cambio, 20 intercalados al azar sin errores; la regla del último admin aguanta dos salidas reales a
+la vez); **FAIL** en docs: decían que todo `.sql` termina en `ROLLBACK` y t7g6 confirma sus datos y los borra → `b955d3d`.
+Hallazgo del verificador: la cascada de borrar un grupo corre como `postgres` (dueño de la tabla), así que el disparador la
+exime y nunca llama a `group_keeps_admin`. Revisión nativa `review-72ae5e503d71fff9` (base `50070e2`, sólo commits, lentes
+risk, resilience y reliability, escalada por ítem 4): corrección R3-LOCK-ORDER (el cerrojo se tomaba antes de mirar si el
+grupo existe); por lo anterior la cascada no lo alcanza, pero el orden se endureció igual en `de84df7` (comprobar, cerrar,
+volver a comprobar; caso C nuevo; cabecera sin la afirmación falsa del `FOR KEY SHARE`), commiteada sobre `cb87352` en un
+HEAD separado para que el rango revisado fuera sólo T7g5–T7g6 y llevada a la rama con `cherry-pick`. El validador la aprobó y
+el acuse quemó la autoridad. Avisos no bloqueantes: R1 la función `SECURITY DEFINER` sigue ejecutable por `authenticated`
+(heredado de T7d); R1 posible `40P01` salir/borrar por otro par de cerrojos (el verificador no lo reproduce: borrar un hijo no
+hace comprobación de clave ajena); R3-TEST-GAP (cubierto ahora por el caso C). Pruebas RLS: 4 ficheros en verde.
+
+L73 — 2026-12-11, cierre de T7g. e2e en local (:8082, config temporal borrada al terminar, semilla y usuario e2e de nuevo):
+chromium y Mobile Chrome sobre `mobile-layout`, `groups-navigation` y `tour` → 36 verdes, 1 saltado por diseño; incluye el
+detector C2 de 360 px con «Compartir…» simulado. Revisión nativa `review-6a4f1546cd4fa1ef` (base `cb87352`, sólo commits:
+T7g3, T7g4, la corrección de T7g6 y las docs; lentes readability y reliability; debida por tocar `e2e.yml`): **aprobada**,
+acuse quemado. Aviso R2-001 (la sección de T7e seguía diciendo tres desenlaces de `shareGroup`) corregido en el commit de
+este cierre. **T7g cerrado.** Nada desplegado (L70); las migraciones de T7c, T7d, T7g5 y T7g6 sólo están en la base local.

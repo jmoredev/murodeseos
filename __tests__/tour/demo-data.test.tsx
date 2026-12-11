@@ -147,10 +147,9 @@ describe('Grupo de demostración', () => {
         expect(screen.queryByText('Cambiar nombre')).toBeNull();
         expect(screen.queryByText('Eliminar grupo')).toBeNull();
 
-        // Compartir no escribe, pero tampoco puede repartir el código de un grupo inventado: desde
-        // T7e la hoja común es la que reparte, y aquí no se abre.
-        fireEvent.click(screen.getByLabelText('Compartir grupo'));
-
+        // Tampoco puede repartir el código de un grupo inventado: desde T7g3 la tarjeta del tour ya no
+        // tiene «Compartir grupo» (S19) y la hoja común de invitar no se abre.
+        expect(screen.queryByLabelText('Compartir grupo')).toBeNull();
         expect(screen.queryByTestId('group-invite-sheet')).toBeNull();
         expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
         expect(supabase.from).not.toHaveBeenCalled();

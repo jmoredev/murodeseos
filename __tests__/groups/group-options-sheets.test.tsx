@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGroupOptions, type GroupOptionsTarget } from '@/components/groups/options/useGroupOptions';
 import { deleteGroup, leaveGroup, updateGroupName } from '@/lib/group-utils';
+import { GroupNotFoundError } from '@/lib/groups/errors';
 
 /**
  * La hoja «Opciones» (04 · P2) y las que abre —cambiar el nombre, eliminar, salir (12) y la
@@ -178,6 +179,39 @@ describe('eliminar el grupo', () => {
 
         expect(await screen.findByText('No se pudo eliminar el grupo')).toBeInTheDocument();
         expect(onDeleted).not.toHaveBeenCalled();
+        consola.mockRestore();
+    });
+});
+
+describe('un grupo que ya no existe (S19)', () => {
+    it('al eliminarlo dice «Este grupo ya no existe» y cierra la hoja', async () => {
+        vi.mocked(deleteGroup).mockRejectedValue(new GroupNotFoundError());
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { onDeleted } = pintar(ADMIN);
+
+        pulsar('Eliminar el grupo');
+        pulsar('Eliminar');
+
+        expect(await screen.findByText('Este grupo ya no existe')).toBeInTheDocument();
+        expect(screen.queryByText('No se pudo eliminar el grupo')).toBeNull();
+        expect(screen.queryByText('¿Eliminar grupo?')).toBeNull();
+        expect(onDeleted).not.toHaveBeenCalled();
+        consola.mockRestore();
+    });
+
+    it('al renombrarlo dice «Este grupo ya no existe» y cierra la hoja', async () => {
+        vi.mocked(updateGroupName).mockRejectedValue(new GroupNotFoundError());
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const { onRenamed } = pintar(ADMIN);
+
+        pulsar('Cambiar el nombre del grupo');
+        fireEvent.change(screen.getByPlaceholderText('Nuevo nombre'), { target: { value: 'Otro' } });
+        pulsar('Guardar');
+
+        expect(await screen.findByText('Este grupo ya no existe')).toBeInTheDocument();
+        expect(screen.queryByText('No se pudo renombrar el grupo')).toBeNull();
+        expect(screen.queryByText('Cambiar nombre del grupo')).toBeNull();
+        expect(onRenamed).not.toHaveBeenCalled();
         consola.mockRestore();
     });
 });

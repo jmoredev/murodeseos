@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { useToast } from '@/components/Toast';
 import { deleteGroup, leaveGroup, updateGroupName } from '@/lib/group-utils';
+import { GroupNotFoundError } from '@/lib/groups/errors';
 import {
     GROUP_OPTIONS_COPY,
     canLeaveGroup,
@@ -131,7 +132,13 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
             onRenamed(step.target.id, nombre);
         } catch (error) {
             console.error('Error renaming group:', error);
-            showToast(GROUP_OPTIONS_COPY.renameFailed, 'error');
+            if (error instanceof GroupNotFoundError) {
+                // S19: no hay nada que renombrar; la hoja no puede hacer más.
+                cerrarDelGrupo(step.target.id);
+                showToast(GROUP_OPTIONS_COPY.groupGone, 'error');
+            } else {
+                showToast(GROUP_OPTIONS_COPY.renameFailed, 'error');
+            }
         } finally {
             enVuelo.current = false;
             setBusy(false);
@@ -151,7 +158,12 @@ export function useGroupOptions({ userId, onRenamed, onDeleted, onLeft }: UseGro
             onDeleted(id);
         } catch (error) {
             console.error('Error deleting group:', error);
-            showToast(GROUP_OPTIONS_COPY.deleteFailed, 'error');
+            if (error instanceof GroupNotFoundError) {
+                cerrarDelGrupo(id);
+                showToast(GROUP_OPTIONS_COPY.groupGone, 'error');
+            } else {
+                showToast(GROUP_OPTIONS_COPY.deleteFailed, 'error');
+            }
         } finally {
             enVuelo.current = false;
             setBusy(false);

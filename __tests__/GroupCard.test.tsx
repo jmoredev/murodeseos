@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import { GroupCard } from '@/components/GroupCard'
 import { vi, describe, it, expect } from 'vitest'
 
@@ -22,15 +22,7 @@ describe('GroupCard', () => {
     }
 
     it('muestra correctamente el título del grupo', () => {
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={false}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
+        render(<GroupCard group={mockGroup} />)
 
         expect(screen.getByText('Grupo de Prueba')).toBeInTheDocument()
         expect(screen.getByText('🎁')).toBeInTheDocument()
@@ -49,15 +41,7 @@ describe('GroupCard', () => {
             ],
         }
 
-        render(
-            <GroupCard
-                group={groupWithManyMembers}
-                isAdmin={false}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
+        render(<GroupCard group={groupWithManyMembers} />)
 
         // Verificar que solo se muestran los primeros 3 participantes
         expect(screen.getByText('Usuario 1')).toBeInTheDocument()
@@ -72,40 +56,25 @@ describe('GroupCard', () => {
         expect(screen.getByText('+ 2 otros participantes')).toBeInTheDocument()
     })
 
-    it('muestra el botón de "Eliminar grupo" cuando isAdmin es true', async () => {
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={true}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
+    it('T7g3: no enseña menú de opciones ni acciones de renombrar o eliminar (S19)', () => {
+        render(<GroupCard group={mockGroup} />)
 
-        // Hacer clic en el botón de opciones de admin
-        const adminButton = screen.getByRole('button', { name: /opciones/i })
-        expect(adminButton).toBeInTheDocument()
+        // El menú ⋮ de esta tarjeta es de antes de T7d y ya no tenía quién lo abriera: el grupo del
+        // tour se monta sin administración. Renombrar y eliminar viven en la hoja «Opciones» de la
+        // ficha y de cada fila de la pestaña (T7d); aquí no queda ninguno de los dos.
+        expect(screen.queryByRole('button', { name: /opciones/i })).toBeNull()
+        expect(screen.queryByLabelText('Opciones de grupo')).toBeNull()
+        expect(screen.queryByText('Cambiar nombre')).toBeNull()
+        expect(screen.queryByText('Eliminar grupo')).toBeNull()
 
-        fireEvent.click(adminButton)
-
-        // Esperar a que aparezca el menú desplegable
-        await waitFor(() => {
-            expect(screen.getByText('Eliminar grupo')).toBeInTheDocument()
-            expect(screen.getByText('Cambiar nombre')).toBeInTheDocument()
-        })
+        // El ↗ de compartir sólo existía para un manejador vacío en los dos montajes del tour
+        // (`isAdmin={false}` + `onShare={ignorarPulso}`): tampoco está.
+        expect(screen.queryByLabelText('Compartir grupo')).toBeNull()
+        expect(screen.queryByRole('button', { name: /compartir/i })).toBeNull()
     })
 
     it('T6a: ya no ofrece editar el alias de una persona ni el del grupo (S17)', () => {
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={true}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
+        render(<GroupCard group={mockGroup} />)
 
         // El alias de persona se edita desde su ficha (T6c) y el de grupo ya no existe: en la
         // tarjeta no queda ningún lápiz ni ningún campo en línea.
@@ -114,32 +83,8 @@ describe('GroupCard', () => {
         expect(screen.queryByRole('textbox')).toBeNull();
     })
 
-    it('NO muestra opciones de admin cuando isAdmin es false', () => {
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={false}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
-
-        // Verificar que NO aparece el botón de opciones de admin
-        const adminButton = screen.queryByRole('button', { name: /opciones/i })
-        expect(adminButton).not.toBeInTheDocument()
-    })
-
     it('muestra todos los participantes cuando son 3 o menos', () => {
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={false}
-                onShare={vi.fn()}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
+        render(<GroupCard group={mockGroup} />)
 
         // Verificar que se muestran todos los miembros sin truncar
         expect(screen.getByText('Usuario 1')).toBeInTheDocument()
@@ -147,24 +92,5 @@ describe('GroupCard', () => {
 
         // Verificar que NO se muestra el indicador de "más"
         expect(screen.queryByText(/y \d+ más/)).not.toBeInTheDocument()
-    })
-
-    it('llama a onShare cuando se hace clic en el botón de compartir', () => {
-        const mockOnShare = vi.fn()
-
-        render(
-            <GroupCard
-                group={mockGroup}
-                isAdmin={false}
-                onShare={mockOnShare}
-                onRename={vi.fn()}
-                onDelete={vi.fn()}
-            />
-        )
-
-        const shareButton = screen.getByRole('button', { name: /compartir/i })
-        fireEvent.click(shareButton)
-
-        expect(mockOnShare).toHaveBeenCalledWith('TEST123')
     })
 })

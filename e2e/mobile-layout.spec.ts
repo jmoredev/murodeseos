@@ -696,6 +696,16 @@ test.describe('Diseño móvil a 360px', () => {
     });
 
     test('share dialog actions stay within the viewport at 360px (C2 detector)', async ({ page }) => {
+        // El Chromium sin cabeza de los e2e no trae Web Share API, así que la hoja escondería su
+        // tercer botón —«Compartir…», T7e · L64— y el detector mediría una hoja que en un móvil de
+        // verdad tiene tres acciones. Se simula `navigator.share` con `addInitScript`, que corre
+        // antes de los scripts de la app (por eso va antes de la primera navegación), para que
+        // `canShareNatively()` (lib/groups/group-invite.ts) lo vea y el botón se pinte. Nunca se
+        // pulsa: abrirlo abriría el compartir del sistema; aquí sólo se mide su caja (R3-001).
+        await page.addInitScript(() => {
+            Object.defineProperty(navigator, 'share', { value: async () => {}, configurable: true });
+        });
+
         await waitAppShellLoaded(page, '/?tab=groups');
 
         // Open the invitation sheet the way a user does: the ↗ button of a group
@@ -729,14 +739,17 @@ test.describe('Diseño móvil a 360px', () => {
         // The sheet's code field is a readable 17 px box (`group-invite-code`),
         // so the old C2 concern (a UUID at `text-4xl tracking-widest`) is gone
         // with the retired «Invita a tus amigos» dialog; the detector stays as
-        // the guard that the sheet's two actions remain reachable on a 360 px
+        // the guard that the sheet's three actions remain reachable on a 360 px
         // phone. The buttons' boxes are measured against the real viewport.
         const vh = await page.evaluate(() => window.innerHeight);
-        // El tercer botón de la hoja —«Compartir…», T7e · L64— no entra aquí: sólo se pinta donde
-        // `navigator.share` es una función, y el Chromium sin cabeza de los e2e no la tiene.
+        // El tercer botón —«Compartir…», T7e · L64— entra en la medida desde R3-001: con el Web
+        // Share simulado de arriba (`addInitScript`) la hoja lo pinta, y en un móvil de verdad es
+        // la acción más alta de las tres, así que es la que primero se sale por abajo. Se mide su
+        // caja, no se pulsa.
         const actions: [string, Locator][] = [
             ['Copiar enlace', page.getByLabel('Copiar enlace')], // components/groups/invite/InviteSheet.tsx
             ['Copiar código', page.getByLabel('Copiar código')],
+            ['Compartir…', page.getByLabel('Compartir…')], // el tercero, sólo con Web Share (L64)
             ['Cerrar', page.getByLabel('Cerrar')], // la ✕ de SheetFrame (T7d)
         ];
         for (const [label, locator] of actions) {

@@ -81,6 +81,8 @@ export const GROUP_OPTIONS_COPY = {
     deleteCancel: 'Cancelar',
     deleteConfirm: 'Eliminar',
     deleteFailed: 'No se pudo eliminar el grupo',
+    /** Renombrar o eliminar un grupo que la base ya no devuelve (S19, «Este grupo ya no existe»). */
+    groupGone: 'Este grupo ya no existe',
 
     /** Salir (12): la nota de lo que **no** se pierde. */
     leaveNote: 'Nada se borra: tus deseos, tus reservas y el grupo siguen donde están.',

@@ -19,6 +19,7 @@
     "test:unit": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:rls": "tsx scripts/run-rls-tests.ts",
     "test:e2e:prepare": "supabase start && tsx scripts/seed-complete-database.ts && tsx scripts/setup-e2e-user.ts",
     "test:e2e": "pnpm run test:e2e:prepare && playwright test",
     "test:e2e:serial": "pnpm run test:e2e:prepare && playwright test --workers=1",

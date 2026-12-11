@@ -89,14 +89,6 @@ export interface GroupsTabProps {
     demoData?: { groups: readonly Group[] };
 }
 
-/**
- * «Compartir» de un grupo de demostración: no hace nada, a propósito.
- *
- * La tarjeta exige el manejador para pintarse, pero el código de invitación de un grupo que no
- * existe en la base de datos no sirve para nada, así que el botón está y no reparte nada.
- */
-function ignorarPulso() {}
-
 export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const demoGroups = demoData?.groups;
     // Objetivos del tour (S3, S7): la lista y los dos botones de la vista «Grupos». Se registran
@@ -730,7 +722,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                                     className="mt-2"
                                 >
                                     {demoGroups.map((grupo) => (
-                                        <GroupCard key={grupo.id} group={grupo} isAdmin={false} onShare={ignorarPulso} />
+                                        <GroupCard key={grupo.id} group={grupo} />
                                     ))}
                                 </View>
                             ) : groups.length === 0 ? (
@@ -847,7 +839,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                             className="mt-2"
                         >
                             {demoGroups.map((grupo) => (
-                                <GroupCard key={grupo.id} group={grupo} isAdmin={false} onShare={ignorarPulso} />
+                                <GroupCard key={grupo.id} group={grupo} />
                             ))}
                         </View>
                     ) : groups.length === 0 ? (

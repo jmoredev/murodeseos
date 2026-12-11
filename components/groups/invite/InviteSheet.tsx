@@ -33,8 +33,9 @@ import { SheetActions, SheetButton, SheetFrame } from '../options/SheetFrame';
  * Lo que se copia y lo que se dice vive en `components/groups/page/invite.ts`: la tarjeta de
  * escritorio y esta hoja comparten la misma invitación, así que no hay dos listas de palabras que
  * se puedan separar. La confirmación la pinta quien monta la hoja (`onCopied`), que es quien tiene
- * el brindis; la hoja **no se cierra** al copiar ni al compartir: los otros botones quedan a un
- * toque y, al volver de la hoja del sistema, sigues donde estabas.
+ * el brindis, y un compartir que falla tiene el suyo (`onShareFailed`): una copia y un fallo no se
+ * cuentan con el mismo canal (R2-001). La hoja **no se cierra** al copiar ni al compartir: los
+ * otros botones quedan a un toque y, al volver de la hoja del sistema, sigues donde estabas.
  */
 
 /** El grupo al que invita la hoja: lo que ya sabía quien la abrió. */
@@ -49,11 +50,19 @@ export interface InviteSheetProps {
     visible: boolean;
     target: GroupInvite;
     onClose: () => void;
-    /** El aviso de copiado, o el del fallo: lo pinta quien tiene el brindis. */
+    /**
+     * La confirmación de una copia (R2-001): la de «Copiar enlace» / «Copiar código», o la de un
+     * «Compartir…» que cayó al portapapeles (R2-002). El brindis lo pinta quien monta la hoja.
+     */
     onCopied: (message: string) => void;
+    /**
+     * El aviso de un compartir que **falló** (R2-001): uno más de los brindis de quien monta la
+     * hoja, pero separado de `onCopied` para que un fallo nunca se cuente como una copia.
+     */
+    onShareFailed: (message: string) => void;
 }
 
-export function InviteSheet({ visible, target, onClose, onCopied }: InviteSheetProps) {
+export function InviteSheet({ visible, target, onClose, onCopied, onShareFailed }: InviteSheetProps) {
     const isDesktop = useIsDesktop();
     const copias = inviteCopies(target.code);
     const etiqueta = inviteCodeLabel(target.name);
@@ -68,13 +77,16 @@ export function InviteSheet({ visible, target, onClose, onCopied }: InviteSheetP
     const compartir = async () => {
         const aviso = await shareInvite(target);
 
-        if (aviso) onCopied(aviso);
+        // Copiar no es compartir (R2-001, R2-002): cada uno tiene su aviso, y el que no habla
+        // —compartido o cancelado— no dice nada.
+        if (aviso?.kind === 'copied') onCopied(aviso.message);
+        else if (aviso) onShareFailed(aviso.message);
     };
 
     return (
         <SheetFrame
             visible={visible}
-            title={GROUP_PAGE_COPY.inviteSheetTitle}
+            title={GROUP_PAGE_COPY.inviteCardTitle}
             onClose={onClose}
             testID="group-invite-sheet"
             withCloseButton
