@@ -372,7 +372,7 @@ describe('escritorio (09 · D1)', () => {
 
 describe('los huecos de T8d y T8e', () => {
     it('pinta «Próximas celebraciones» encima del hilo, en el móvil', async () => {
-        pintar({ celebrations: <div>Próximas celebraciones (T8d)</div> });
+        pintar({ celebrations: () => <div>Próximas celebraciones (T8d)</div> });
 
         expect(await screen.findByText('Próximas celebraciones (T8d)')).toBeInTheDocument();
     });

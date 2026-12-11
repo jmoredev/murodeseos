@@ -8,7 +8,7 @@ import { parseTabParam, type Tab } from '@/lib/tabs';
 import { GroupsTab } from '@/components/GroupsTab';
 import { WishListTab } from '@/components/WishListTab';
 import { ProfileTab } from '@/components/ProfileTab';
-import { AvisosScreen } from '@/components/avisos/AvisosScreen';
+import { AvisosTab } from '@/components/avisos/AvisosTab';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import WhatsNewModal from '@/components/WhatsNewModal';
 import { useTourActive, useTourRequestedTab, useTourTabReporter } from '@/components/tour/TourState';
@@ -221,9 +221,9 @@ export default function LandingPage() {
                         />
                     )}
                     {activeTab === 'profile' && <ProfileTab userId={user.id} />}
-                    {/* La cuarta pestaña (09 · S20, S21): la pantalla de avisos de T8a, sin los huecos
-                        de T8d/T8e en este tramo. `?tab=avisos` la abre desde una dirección. */}
-                    {activeTab === 'avisos' && <AvisosScreen userId={user.id} />}
+                    {/* La cuarta pestaña (09 · S20, S21): la pantalla de avisos de T8a con las
+                        celebraciones (T8d) y la fila de Novedades (T8e). `?tab=avisos` la abre. */}
+                    {activeTab === 'avisos' && <AvisosTab userId={user.id} />}
                 </ResponsiveLayout>
                 {/* Log L4: el tour va primero; el modal de novedades espera a que termine o se
                     salte, en vez de estrenarse encima el mismo día. */}

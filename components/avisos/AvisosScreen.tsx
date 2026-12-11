@@ -26,6 +26,7 @@ import {
     type DaySectionKey,
 } from '@/lib/avisos/grouping';
 import { AVISOS_LIST_LIMIT, buildAvisoRows, type AvisoRow } from '@/lib/avisos/rows';
+import { splitCelebrationNotifications } from '@/lib/avisos/celebrations';
 import { AvisoRowView } from './AvisoRowView';
 import { AvisosSkeleton } from './AvisosSkeleton';
 import { AvisosEmptyState, AvisosLoadError } from './AvisosStates';
@@ -96,8 +97,11 @@ export interface AvisosUpdatesRow {
 
 export interface AvisosScreenProps {
     userId: string;
-    /** Hueco de T8d: «Próximas celebraciones», con su propio dibujo. */
-    celebrations?: React.ReactNode;
+    /**
+     * Hueco de T8d: «Próximas celebraciones». Recibe los avisos que ya cargó la pantalla y su único
+     * «ahora», para no hacer otra consulta ni contradecir las fechas del hilo.
+     */
+    celebrations?: (context: { notifications: Notification[]; now: Date }) => React.ReactNode;
     /** Hueco de T8e: la fila de Novedades y la fecha que la coloca. */
     updatesRow?: AvisosUpdatesRow;
 }
@@ -256,7 +260,9 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
     // Un solo «ahora» para todo el pintado: si cada fila mirara el reloj, un aviso podría caer en
     // «Hoy» por su sección y en «ayer» por su hora en la misma pantalla.
     const now = new Date();
-    const rows = buildAvisoRows(notifications, now);
+    // S21: los cumpleaños y santos van arriba, en «Próximas celebraciones», y no se repiten en el hilo.
+    const rows = buildAvisoRows(splitCelebrationNotifications(notifications).others, now);
+    const celebraciones = celebrations?.({ notifications, now }) ?? null;
     const sections = groupAvisosByDay(rows, now);
     const tramoDeNovedades = updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
 
@@ -377,7 +383,7 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
                         </View>
 
                         <View className="min-w-0 gap-3">
-                            {celebrations}
+                            {celebraciones}
                             <AvisosSettingsCard onPress={irAAjustes} />
                         </View>
                     </View>
@@ -404,7 +410,7 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
 
                 <AvisosSettingsEntry onPress={irAAjustes} />
 
-                {celebrations ? <View className="mt-3.5">{celebrations}</View> : null}
+                {celebraciones ? <View className="mt-3.5">{celebraciones}</View> : null}
 
                 {hilo}
             </ScrollView>
