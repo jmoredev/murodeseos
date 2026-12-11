@@ -12,6 +12,21 @@ export const MIN_REMINDER_LEAD_DAYS = 1;
 export const MAX_REMINDER_LEAD_DAYS = 365;
 
 /**
+ * La lista corta de antelaciones que ofrece la pantalla de avisos del grupo (04 · P3, T7f).
+ *
+ * Es **una lista corta, no un rango**: el artboard dibuja «3 días antes», «7 días antes» y «14 días
+ * antes». El almacenamiento no cambia —`lead_days` sigue admitiendo 1–365 y su defecto sigue siendo
+ * 15—, así que un valor guardado fuera de esta lista se enseña tal cual hasta que el usuario elija
+ * otro (la misma regla de la lista corta de tallas de T3).
+ */
+export const LEAD_DAYS_CHOICES = [3, 7, 14] as const;
+
+/** «3 días antes» / «1 día antes»: la antelación como la escribe el artboard. */
+export function leadDaysLabel(days: number): string {
+    return days === 1 ? '1 día antes' : `${days} días antes`;
+}
+
+/**
  * Lee la antelación configurada por el usuario para un grupo. Si no hay fila se
  * resuelve con el valor por defecto (15), igual que hace el RPC en el servidor.
  */

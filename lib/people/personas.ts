@@ -54,6 +54,22 @@ export interface PersonCelebration {
     days: number;
 }
 
+/** De dónde sale una fecha del perfil: el santo (`name_day`) o el cumpleaños (`birth_date`). */
+export type CelebrationKind = 'santo' | 'cumple';
+
+/**
+ * Una fecha del perfil ya resuelta contra el calendario de hoy: qué es, qué día cae y cuántos días
+ * faltan. Es la pieza que comparten la lista de «Personas», la hoja de unirse y la ficha de grupo
+ * (T7a): cada pantalla decide cómo lo escribe, pero el día y la cuenta salen de aquí.
+ */
+export interface CelebrationDate {
+    kind: CelebrationKind;
+    day: number;
+    month: number;
+    /** Días que faltan para la próxima vez que cae (0 = hoy). */
+    days: number;
+}
+
 export const NO_DATES_LINE = 'Sin fechas todavía';
 
 /**
@@ -66,7 +82,8 @@ export const NO_DATES_LINE = 'Sin fechas todavía';
  */
 export const UPCOMING_DAYS = 15;
 
-function dayAndMonth(day: number, month: number): string {
+/** «3 de diciembre»: el día y el mes, sin año (S10: el santo y el cumpleaños se ven así). */
+export function dayAndMonth(day: number, month: number): string {
     return `${day} de ${MONTH_NAMES[month - 1]}`;
 }
 
@@ -74,6 +91,37 @@ function daysInWords(days: number): string {
     if (days === 0) return 'es hoy';
     if (days === 1) return 'falta 1 día';
     return `faltan ${days} días`;
+}
+
+/** «Su santo» / «Su cumpleaños»: la etiqueta de la fecha dentro de una frase. */
+export function celebrationLabel(kind: CelebrationKind): string {
+    return kind === 'santo' ? 'Su santo' : 'Su cumpleaños';
+}
+
+/**
+ * Las fechas que tiene una persona, la más cercana primero: el santo y el cumpleaños. Con las dos el
+ * mismo día manda el santo, que es el orden en el que se miran.
+ *
+ * Devuelve la lista y no sólo la primera porque la ficha de grupo pinta **las dos** si caen cerca
+ * (04 · P1: el santo y el cumpleaños de Javier en la misma lista).
+ */
+export function celebrationDates(
+    person: Pick<PersonSource, 'name_day' | 'birth_date'> | null | undefined,
+    today: Date,
+): CelebrationDate[] {
+    const santo = parseProfileDate(person?.name_day);
+    const cumple = parseProfileDate(person?.birth_date);
+
+    const fechas: CelebrationDate[] = [];
+
+    if (santo) {
+        fechas.push({ kind: 'santo', day: santo.day, month: santo.month, days: daysUntilNextOccurrence(santo, today) });
+    }
+    if (cumple) {
+        fechas.push({ kind: 'cumple', day: cumple.day, month: cumple.month, days: daysUntilNextOccurrence(cumple, today) });
+    }
+
+    return fechas.sort((a, b) => a.days - b.days);
 }
 
 /**
@@ -84,23 +132,11 @@ export function nearestCelebration(
     person: Pick<PersonSource, 'name_day' | 'birth_date'> | null | undefined,
     today: Date,
 ): PersonCelebration | null {
-    const santo = parseProfileDate(person?.name_day);
-    const cumple = parseProfileDate(person?.birth_date);
+    const [primera] = celebrationDates(person, today);
 
-    const fechas = [
-        santo
-            ? { label: 'Su santo', day: santo.day, month: santo.month, days: daysUntilNextOccurrence(santo, today) }
-            : null,
-        cumple
-            ? { label: 'Su cumpleaños', day: cumple.day, month: cumple.month, days: daysUntilNextOccurrence(cumple, today) }
-            : null,
-    ].filter((fecha) => fecha !== null);
+    if (!primera) return null;
 
-    if (fechas.length === 0) return null;
-
-    const [primera] = [...fechas].sort((a, b) => a.days - b.days);
-
-    return { label: `${primera.label}, el ${dayAndMonth(primera.day, primera.month)}`, days: primera.days };
+    return { label: `${celebrationLabel(primera.kind)}, el ${dayAndMonth(primera.day, primera.month)}`, days: primera.days };
 }
 
 /** ¿Esta fecha ya es «la próxima»? Es lo que hace que la fila lleve el énfasis del artboard. */

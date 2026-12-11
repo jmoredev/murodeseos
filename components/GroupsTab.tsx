@@ -1,15 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, Text, TextInput, View, type ViewStyle } from 'react-native';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useIsDesktop } from '@/lib/use-is-desktop';
-import { updateGroupName, deleteGroup, joinGroup } from '@/lib/group-utils';
-import { getSiteBaseUrl } from '@/lib/site-url';
+import { joinGroup } from '@/lib/group-utils';
 import { useToast } from '@/components/Toast';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
 import { GroupCard, type Group } from '@/components/GroupCard';
 import { GroupRow } from '@/components/people/GroupRow';
+import { useGroupInvite } from '@/components/groups/invite/useGroupInvite';
+import { useGroupOptions } from '@/components/groups/options/useGroupOptions';
 import { PersonRow } from '@/components/people/PersonRow';
 import { PersonasSkeleton } from '@/components/people/PersonasSkeleton';
 import {
@@ -72,7 +73,9 @@ import { setLastView, useLastView } from '@/lib/people/last-view';
  * Lo que **no** entra aquí: el alias de persona se edita **en su ficha** (T6c, `app/wishlist/[id]`,
  * 07 · P7), no en esta lista, y al volver de la ficha la pestaña se relee en el foco para que el
  * nombre que ves sea el que acabas de guardar. «Unirme con un código» es la hoja de T6b; la ruta de
- * siempre, `/groups/join`, sigue siendo la de los enlaces de invitación.
+ * siempre, `/groups/join`, sigue siendo la de los enlaces de invitación. Invitar tampoco se inventa
+ * aquí: el «Compartir grupo» de la fila y el «Invitar a alguien» del vacío abren la **hoja común**
+ * de T7e (`components/groups/invite/`), que es la misma que abre la ficha (S18).
  */
 
 export interface GroupsTabProps {
@@ -103,7 +106,9 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const objetivoCrear = useTourTarget('grupos-crear');
     const router = useRouter();
     const isDesktop = useIsDesktop();
-    const { showToast, ToastComponent } = useToast();
+    // El brindis de la pestaña: la hoja de unirse (T6b) y la de invitar (T7e) traen el suyo, y aquí
+    // queda el de la propia pestaña.
+    const { ToastComponent } = useToast();
 
     const [data, setData] = useState<PersonasData>({ groups: [], people: [], profiles: {} });
     // Para qué usuario están cargados los datos: así la carga se vuelve a encender sola al cambiar
@@ -122,26 +127,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const loading = !demoGroups && loadedForUserId !== userId;
 
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [shareModalOpen, setShareModalOpen] = useState(false);
-    const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
-    const [renameModalOpen, setRenameModalOpen] = useState(false);
-    const [groupToRename, setGroupToRename] = useState<{ id: string; name: string } | null>(null);
-    const [newName, setNewName] = useState('');
-    const [deleteModalOpen, setDeleteModalOpen] = useState(false);
-    const [groupToDelete, setGroupToDelete] = useState<{ id: string; name: string } | null>(null);
-
-    /**
-     * ¿Hay un menú de grupo abierto? Mientras lo haya, la **capa** de la lista sube por encima del
-     * bloque de acciones que viene después en el DOM (07 · P2: el menú se abre encima de todo).
-     *
-     * Subir sólo la fila no basta: en React Native Web cada `View` es su propio contexto de
-     * apilado (`position: relative` + `z-index: 0`), así que el `zIndex` de la fila queda encerrado
-     * dentro de la lista y el bloque de acciones —otro hermano posterior, con su propio contexto—
-     * la pisa. Medido a 390, 360 y 768 px: el toque en «Cambiar nombre» de la última fila
-     * aterrizaba en «Crear un grupo» y la app se iba a `/groups/create`.
-     */
-    const [groupMenuOpen, setGroupMenuOpen] = useState(false);
-    const menuLayerStyle: ViewStyle = { position: 'relative', zIndex: groupMenuOpen ? 60 : 0 };
 
     /**
      * La hoja de «Unirme con un código» (07 · P4–P6 · S17). Vive aquí y no en una ruta: la acción de
@@ -224,8 +209,6 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     const cambiarVista = (siguiente: 'people' | 'groups') => {
         setView(siguiente);
         setLastView(siguiente);
-        // El menú de una fila se va con su vista: la capa que subió no puede quedarse arriba.
-        setGroupMenuOpen(false);
     };
 
     /**
@@ -248,8 +231,8 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
      * comportamiento son los del artboard 04 —«Invitar a alguien», nota 4: «no pregunta nada y abre
      * directamente el enlace y el código»—, y el código es de un grupo concreto. Con uno solo no hay
      * nada que elegir; con varios se abre la vista «Grupos», donde cada fila lleva su «Compartir
-     * grupo» con el suyo. En escritorio no hay acción que ofrecer: la columna «Tus grupos» ya está a
-     * la vista con esos mismos botones (D1).
+     * grupo» con el suyo (la hoja de elegir grupo es la de Inicio, T10). En escritorio no hay acción
+     * que ofrecer: la columna «Tus grupos» ya está a la vista con esos mismos botones (D1).
      */
     const invitarDesdeElVacio = () => {
         if (groups.length === 1) {
@@ -388,100 +371,66 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
         cambiarVista('people');
     };
 
+    /**
+     * «Compartir grupo» de una fila: abre la **hoja común** de invitación (T7e) con el grupo que la
+     * fila ya conoce —nombre y código—, en vez del diálogo viejo «Invita a tus amigos» que tenía su
+     * propia copia (se retira). Es la misma hoja que el «Invitar a alguien» de la ficha (S18: «hoja
+     * común con la pestaña»), montada con el mismo gancho, así que las palabras y lo que se copia
+     * viven en un solo sitio.
+     *
+     * El código del grupo es su id, como en la hoja de salir (04 · P2 · T7d): es lo que se escribe en
+     * «Personas › Unirme con un código».
+     */
     const abrirCompartir = (groupId: string) => {
-        setSelectedGroupId(groupId);
-        setShareModalOpen(true);
+        const grupo = groupById.get(groupId);
+        if (!grupo) return;
+
+        abrirInvitacion({ id: grupo.id, name: grupo.name, code: grupo.id });
     };
 
-    const closeShareModal = () => {
-        setShareModalOpen(false);
-        setTimeout(() => setSelectedGroupId(null), 300);
-    };
+    /**
+     * El grupo deja de ser tuyo: lo eliminas o lo dejas. Las dos cosas se ven igual en la pestaña
+     * —el grupo desaparece y con él la gente que sólo estaba en él—, así que comparten un solo
+     * camino: el que ya usaba eliminar desde T6a.
+     */
+    const olvidarGrupo = useCallback((groupId: string) => {
+        setData((previo) => ({
+            ...previo,
+            groups: previo.groups.filter((grupo) => grupo.id !== groupId),
+            // Fuera el grupo, fuera su gente de la lista de personas.
+            people: previo.people
+                .map((persona) => ({
+                    ...persona,
+                    groupIds: persona.groupIds.filter((id) => id !== groupId),
+                }))
+                .filter((persona) => persona.groupIds.length > 0),
+        }));
+    }, []);
 
-    const copyToClipboard = async () => {
-        if (selectedGroupId && Platform.OS === 'web') {
-            try {
-                await navigator.clipboard.writeText(selectedGroupId);
-                showToast('Código copiado al portapapeles');
-            } catch (err) {
-                console.error('Failed to copy', err);
-            }
-        }
-    };
+    /**
+     * La hoja «Invita a alguien» (04 · D, T7e), una sola para toda la pestaña y **la misma** que la
+     * de la ficha (S18: «hoja común con la pestaña»). La abre el «Compartir grupo» de cada fila con
+     * su grupo, y el «Invitar a alguien» del vacío cuando no hay nada que elegir.
+     */
+    const { open: abrirInvitacion, sheets: hojasDeInvitacion } = useGroupInvite();
 
-    const shareNative = async () => {
-        if (selectedGroupId && Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.share) {
-            try {
-                await navigator.share({
-                    title: 'Únete a mi grupo en Muro de Deseos',
-                    text: `Usa el código: ${selectedGroupId}`,
-                    url: `${getSiteBaseUrl()}/groups/join?code=${selectedGroupId}`,
-                });
-            } catch {
-                // El usuario cerró la hoja del sistema: no es un error.
-            }
-        } else {
-            copyToClipboard();
-        }
-    };
-
-    const openRenameModal = (groupId: string, currentName: string) => {
-        setGroupToRename({ id: groupId, name: currentName });
-        setNewName(currentName);
-        setRenameModalOpen(true);
-    };
-
-    const handleRenameSubmit = async () => {
-        if (!groupToRename || !newName.trim()) return;
-
-        try {
-            await updateGroupName(groupToRename.id, newName.trim());
-
+    /**
+     * La hoja «Opciones» (04 · P2, T7d), una sola para toda la pestaña y **la misma** que la de la
+     * ficha (S18, L61). La abre el ⋮ de cada fila con su papel dentro del grupo: quien no administra
+     * también la tiene, con los avisos y «Salir del grupo» (las filas de administrar no existen para
+     * él). El código del grupo es su id, que es lo que la hoja de salir dice para volver a entrar.
+     */
+    const { open: abrirOpcionesDeGrupo, sheets: hojasDeOpciones } = useGroupOptions({
+        userId,
+        onRenamed: (groupId, name) => {
             setData((previo) => ({
                 ...previo,
-                groups: previo.groups.map((grupo) =>
-                    grupo.id === groupToRename.id ? { ...grupo, name: newName.trim() } : grupo,
-                ),
+                groups: previo.groups.map((grupo) => (grupo.id === groupId ? { ...grupo, name } : grupo)),
             }));
-
-            setRenameModalOpen(false);
-            setGroupToRename(null);
-        } catch (error) {
-            console.error('Error renaming group:', error);
-            showToast('No se pudo renombrar el grupo', 'error');
-        }
-    };
-
-    const openDeleteModal = (groupId: string, currentName: string) => {
-        setGroupToDelete({ id: groupId, name: currentName });
-        setDeleteModalOpen(true);
-    };
-
-    const handleDeleteConfirm = async () => {
-        if (!groupToDelete) return;
-
-        try {
-            await deleteGroup(groupToDelete.id);
-
-            setData((previo) => ({
-                ...previo,
-                groups: previo.groups.filter((grupo) => grupo.id !== groupToDelete.id),
-                // Fuera el grupo, fuera su gente de la lista de personas.
-                people: previo.people
-                    .map((persona) => ({
-                        ...persona,
-                        groupIds: persona.groupIds.filter((id) => id !== groupToDelete.id),
-                    }))
-                    .filter((persona) => persona.groupIds.length > 0),
-            }));
-
-            setDeleteModalOpen(false);
-            setGroupToDelete(null);
-        } catch (error) {
-            console.error('Error deleting group:', error);
-            showToast('No se pudo eliminar el grupo', 'error');
-        }
-    };
+        },
+        onDeleted: olvidarGrupo,
+        onLeft: olvidarGrupo,
+    });
 
     // -----------------------------------------------------------------------------------------
     // Las piezas de cada vista, compartidas por las dos formas (móvil y escritorio).
@@ -492,17 +441,27 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
      * se puede ver ni limpiar no puede filtrar esa columna (R3-003)—.
      */
     const listaDeGrupos = (conObjetivo: boolean, resultados: readonly GroupRowData[] = groupResults) => (
-        <View className="mt-1" style={menuLayerStyle} {...(conObjetivo ? objetivoLista : {})}>
+        <View className="mt-1" {...(conObjetivo ? objetivoLista : {})}>
             {resultados.map((grupo) => (
                 <GroupRow
                     key={grupo.id}
                     group={grupo}
                     onShare={demoGroups ? undefined : abrirCompartir}
-                    // El menú («Cambiar nombre», «Eliminar grupo») es de quien administra, como en
-                    // la tarjeta de siempre (58ae6b2 · `isAdmin ?`): compartir lo ve todo el mundo.
-                    onRename={demoGroups || !grupo.isAdmin ? undefined : openRenameModal}
-                    onDelete={demoGroups || !grupo.isAdmin ? undefined : openDeleteModal}
-                    onMenuOpenChange={demoGroups ? undefined : setGroupMenuOpen}
+                    // El ⋮ abre la hoja «Opciones» de la ficha (T7d, L61) y lo ve **todo el mundo**:
+                    // quien no administra tiene ahí los avisos y «Salir del grupo». Lo que cambia
+                    // con el papel son las filas de dentro, no el botón.
+                    onOptions={
+                        demoGroups
+                            ? undefined
+                            : (elegido) =>
+                                  abrirOpcionesDeGrupo({
+                                      id: elegido.id,
+                                      name: elegido.name,
+                                      code: elegido.id,
+                                      isAdmin: elegido.isAdmin,
+                                      adminCount: elegido.adminCount,
+                                  })
+                    }
                 />
             ))}
         </View>
@@ -659,152 +618,16 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
     );
 
     // -----------------------------------------------------------------------------------------
-    // Los tres diálogos de administración, intactos: la ficha del grupo es T7 y aquí sólo se
-    // conserva lo que hoy funciona (compartir, cambiar el nombre público y eliminar).
+    // Las ventanas de la pestaña: la hoja de unirse (T6b) y las dos hojas de un grupo, que son las
+    // **mismas** que las de la ficha —invitar (T7e) y «Opciones» (T7d)—, montadas aquí una sola vez
+    // con `useGroupInvite` y `useGroupOptions`. El diálogo viejo «Invita a tus amigos», con su propia
+    // copia, se retira: una invitación, una hoja (S18).
     // -----------------------------------------------------------------------------------------
     const modales = (
         <>
             {hojaDeUnirse}
-            {shareModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={closeShareModal} />
-                    <View
-                        className="w-full max-w-sm max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-8 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <View className="items-center mb-8">
-                            <View className="w-20 h-20 bg-surface-container-low rounded-3xl items-center justify-center mb-4">
-                                <AppIcon
-                                    name="arrow-up-right"
-                                    size={32}
-                                    className="text-on-surface/70"
-                                    importantForAccessibility="no"
-                                />
-                            </View>
-                            <Text className="text-2xl font-display text-on-background mb-2">Invita a tus amigos</Text>
-                            <Text className="text-on-surface/70 font-sans-medium text-center">
-                                Comparte este código para que puedan unirse al grupo.
-                            </Text>
-                        </View>
-
-                        <Pressable
-                            onPress={copyToClipboard}
-                            className="bg-surface-container-low rounded-3xl p-6 mb-8 items-center justify-center active:opacity-90"
-                        >
-                            <Text className="text-xl md:text-4xl font-mono font-sans-bold text-on-background tracking-wider md:tracking-widest uppercase break-all">
-                                {selectedGroupId}
-                            </Text>
-                            <Text className="text-xs font-sans-bold text-on-surface/70 mt-2 uppercase tracking-widest">
-                                Toca para copiar
-                            </Text>
-                        </Pressable>
-
-                        <PrimaryButton
-                            onPress={shareNative}
-                            accessibilityLabel="Compartir enlace"
-                            className="mb-4"
-                            textClassName="text-on-primary font-sans-bold text-lg"
-                        >
-                            Compartir enlace
-                        </PrimaryButton>
-
-                        <Pressable
-                            onPress={closeShareModal}
-                            accessibilityRole="button"
-                            accessibilityLabel="Cerrar"
-                            className="w-full items-center py-2"
-                        >
-                            <Text className="text-primary font-sans-bold">Cerrar</Text>
-                        </Pressable>
-                    </View>
-                </View>
-            ) : null}
-
-            {renameModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={() => setRenameModalOpen(false)} />
-                    <View
-                        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <Text className="text-xl font-display text-on-background mb-4">Cambiar nombre del grupo</Text>
-                        <TextInput
-                            value={newName}
-                            onChangeText={setNewName}
-                            accessibilityLabel="Nuevo nombre del grupo"
-                            className="w-full px-4 py-3 rounded-full bg-surface-container-highest text-on-background font-sans-semibold mb-6"
-                            style={{ fontSize: 16 }}
-                            placeholder="Nuevo nombre"
-                            autoFocus
-                        />
-                        <View className="flex-row gap-3 justify-end">
-                            <Pressable
-                                onPress={() => setRenameModalOpen(false)}
-                                accessibilityRole="button"
-                                accessibilityLabel="Cancelar"
-                                className="px-4 py-2"
-                            >
-                                <Text className="text-primary font-sans-semibold">Cancelar</Text>
-                            </Pressable>
-                            <PrimaryButton onPress={handleRenameSubmit} accessibilityLabel="Guardar" className="px-6">
-                                Guardar
-                            </PrimaryButton>
-                        </View>
-                    </View>
-                </View>
-            ) : null}
-
-            {deleteModalOpen ? (
-                <View
-                    className="absolute inset-0 z-[100] items-center justify-center px-4 bg-black/60"
-                    style={Platform.OS === 'web' ? { position: 'fixed' as never } : {}}
-                    accessibilityViewIsModal
-                >
-                    <Pressable className="absolute inset-0" onPress={() => setDeleteModalOpen(false)} />
-                    <View
-                        className="w-full max-w-md max-h-[85vh] overflow-y-auto bg-surface-container-lowest rounded-3xl p-6 shadow-ambient-lg"
-                        style={{ maxHeight: '85dvh' } as never}
-                    >
-                        <View className="w-12 h-12 rounded-full bg-primary/12 items-center justify-center mb-4">
-                            <AppIcon name="trash-2" size={24} className="text-primary" />
-                        </View>
-                        <Text className="text-xl font-display text-on-background mb-2">¿Eliminar grupo?</Text>
-                        <Text className="text-on-surface/70 mb-6 font-sans-medium">
-                            Estás a punto de eliminar el grupo{' '}
-                            <Text className="font-sans-bold text-on-background">
-                                &quot;{groupToDelete?.name}&quot;
-                            </Text>
-                            . Esta acción no se puede deshacer.
-                        </Text>
-                        <View className="flex-row gap-3 justify-end">
-                            <Pressable
-                                onPress={() => setDeleteModalOpen(false)}
-                                accessibilityRole="button"
-                                accessibilityLabel="Cancelar"
-                                className="px-4 py-2"
-                            >
-                                <Text className="text-primary font-sans-semibold">Cancelar</Text>
-                            </Pressable>
-                            <Pressable
-                                onPress={handleDeleteConfirm}
-                                accessibilityRole="button"
-                                accessibilityLabel="Eliminar"
-                                className="px-4 py-2 bg-primary rounded-full shadow-ambient"
-                            >
-                                <Text className="text-on-primary font-sans-semibold">Eliminar</Text>
-                            </Pressable>
-                        </View>
-                    </View>
-                </View>
-            ) : null}
+            {hojasDeInvitacion}
+            {hojasDeOpciones}
         </>
     );
 
@@ -886,13 +709,7 @@ export function GroupsTab({ userId, demoData }: GroupsTabProps) {
                     </View>
 
                     <View className="gap-4">
-                        <View
-                            className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient"
-                            // La capa de la lista sube con el menú abierto: el bloque «Crear o
-                            // unirme» es otro hermano posterior y, sin esto, pinta por encima del
-                            // desplegable (su propio contexto de apilado gana al de la fila).
-                            style={menuLayerStyle}
-                        >
+                        <View className="rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-ambient">
                             <Text
                                 accessibilityRole="header"
                                 className="text-[24px] font-display-extrabold leading-[1.2] tracking-[-0.015em] text-ink"

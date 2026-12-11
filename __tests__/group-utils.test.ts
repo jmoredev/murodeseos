@@ -6,6 +6,7 @@ import {
     updateGroupName,
     deleteGroup,
     removeMemberFromGroup,
+    leaveGroup,
     generateShareMessage,
     shareGroup
 } from '@/lib/group-utils'
@@ -259,6 +260,7 @@ describe('joinGroup', () => {
 
     it('une a un usuario a un grupo existente', async () => {
         const mockGroup = { id: 'ABC123', name: 'Grupo Test', icon: '🎉' }
+        const mockMemberInsert = vi.fn().mockResolvedValue({ error: null })
 
             ; (supabase.from as any).mockImplementation((table: string) => {
                 if (table === 'groups') {
@@ -272,7 +274,7 @@ describe('joinGroup', () => {
                         select: vi.fn().mockReturnThis(),
                         eq: vi.fn().mockReturnThis(),
                         single: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
-                        insert: vi.fn().mockResolvedValue({ error: null })
+                        insert: mockMemberInsert
                     }
                 }
             })
@@ -281,6 +283,14 @@ describe('joinGroup', () => {
             groupCode: 'ABC123',
             userId: 'user-456'
         })
+
+        // La política de INSERT de `group_members` (migración `20261209120000`) sólo
+        // deja entrar como `member`: el alta de quien se une no puede mandar `admin`.
+        expect(mockMemberInsert).toHaveBeenCalledWith(expect.objectContaining({
+            group_id: 'ABC123',
+            user_id: 'user-456',
+            role: 'member'
+        }))
 
         expect(result).toEqual({
             group: mockGroup,
@@ -400,23 +410,27 @@ describe('updateGroupName', () => {
 
     it('actualiza el nombre del grupo correctamente', async () => {
         const mockUpdate = vi.fn().mockReturnThis()
-        const mockEq = vi.fn().mockResolvedValue({ error: null })
+        const mockEq = vi.fn().mockReturnThis()
+        const mockSelect = vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
 
                 ; (supabase.from as any).mockReturnValue({
                     update: mockUpdate,
-                    eq: mockEq
+                    eq: mockEq,
+                    select: mockSelect
                 })
 
         await updateGroupName('ABC123', 'Nuevo Nombre')
 
         expect(mockUpdate).toHaveBeenCalledWith({ name: 'Nuevo Nombre' })
         expect(mockEq).toHaveBeenCalledWith('id', 'ABC123')
+        expect(mockSelect).toHaveBeenCalledWith('id')
     })
 
     it('retorna true en caso de éxito', async () => {
         ; (supabase.from as any).mockReturnValue({
             update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: null })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
         })
 
         const result = await updateGroupName('ABC123', 'Nuevo Nombre')
@@ -426,11 +440,23 @@ describe('updateGroupName', () => {
     it('lanza error si falla la actualización', async () => {
         ; (supabase.from as any).mockReturnValue({
             update: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: { message: 'Update failed' } })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: null, error: { message: 'Update failed' } })
         })
 
         await expect(updateGroupName('ABC123', 'Nuevo Nombre'))
             .rejects.toThrow('No se pudo actualizar el nombre del grupo')
+    })
+
+    it('lanza un error de permiso si la RLS no deja tocar ninguna fila', async () => {
+        ; (supabase.from as any).mockReturnValue({
+            update: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [], error: null })
+        })
+
+        await expect(updateGroupName('ABC123', 'Nuevo Nombre'))
+            .rejects.toThrow('No tienes permiso para cambiar el nombre de este grupo')
     })
 })
 
@@ -444,23 +470,27 @@ describe('deleteGroup', () => {
 
     it('elimina un grupo correctamente', async () => {
         const mockDelete = vi.fn().mockReturnThis()
-        const mockEq = vi.fn().mockResolvedValue({ error: null })
+        const mockEq = vi.fn().mockReturnThis()
+        const mockSelect = vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
 
                 ; (supabase.from as any).mockReturnValue({
                     delete: mockDelete,
-                    eq: mockEq
+                    eq: mockEq,
+                    select: mockSelect
                 })
 
         await deleteGroup('ABC123')
 
         expect(mockDelete).toHaveBeenCalled()
         expect(mockEq).toHaveBeenCalledWith('id', 'ABC123')
+        expect(mockSelect).toHaveBeenCalledWith('id')
     })
 
     it('retorna true en caso de éxito', async () => {
         ; (supabase.from as any).mockReturnValue({
             delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: null })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [{ id: 'ABC123' }], error: null })
         })
 
         const result = await deleteGroup('ABC123')
@@ -470,11 +500,23 @@ describe('deleteGroup', () => {
     it('lanza error si falla la eliminación', async () => {
         ; (supabase.from as any).mockReturnValue({
             delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockResolvedValue({ error: { message: 'Delete failed' } })
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: null, error: { message: 'Delete failed' } })
         })
 
         await expect(deleteGroup('ABC123'))
             .rejects.toThrow('No se pudo eliminar el grupo')
+    })
+
+    it('lanza un error de permiso si la RLS no deja eliminar ninguna fila', async () => {
+        ; (supabase.from as any).mockReturnValue({
+            delete: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            select: vi.fn().mockResolvedValue({ data: [], error: null })
+        })
+
+        await expect(deleteGroup('ABC123'))
+            .rejects.toThrow('No tienes permiso para eliminar este grupo')
     })
 })
 
@@ -614,14 +656,14 @@ describe('shareGroup', () => {
         })
     })
 
-    it('retorna true si share es exitoso', async () => {
+    it('dice que se compartió si share es exitoso', async () => {
         Object.defineProperty(global.navigator, 'share', {
             value: vi.fn().mockResolvedValue(undefined),
             writable: true
         })
 
         const result = await shareGroup('Grupo Test', 'ABC123')
-        expect(result).toBe(true)
+        expect(result).toBe('shared')
     })
 
     it('fallback a clipboard si share no disponible', async () => {
@@ -640,9 +682,10 @@ describe('shareGroup', () => {
             configurable: true
         })
 
-        await shareGroup('Grupo Test', 'ABC123')
+        const result = await shareGroup('Grupo Test', 'ABC123')
 
         expect(mockWriteText).toHaveBeenCalledWith(expect.stringContaining('ABC123'))
+        expect(result).toBe('shared')
 
         // Restaurar navigator
         Object.defineProperty(global, 'navigator', {
@@ -652,13 +695,95 @@ describe('shareGroup', () => {
         })
     })
 
-    it('retorna false si usuario cancela', async () => {
+    it('dice que se canceló si la persona cierra la hoja del sistema (AbortError, T7e · L64)', async () => {
+        // Cerrar la hoja del sistema no es un fallo: es la persona decidiendo que no.
         Object.defineProperty(global.navigator, 'share', {
-            value: vi.fn().mockRejectedValue(new Error('User cancelled')),
+            value: vi.fn().mockRejectedValue(new DOMException('cerrada', 'AbortError')),
             writable: true
         })
 
         const result = await shareGroup('Grupo Test', 'ABC123')
-        expect(result).toBe(false)
+        expect(result).toBe('cancelled')
+    })
+
+    it('dice que falló si el compartir del sistema da un error de verdad', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+        Object.defineProperty(global.navigator, 'share', {
+            value: vi.fn().mockRejectedValue(new Error('sin permiso')),
+            writable: true
+        })
+
+        const result = await shareGroup('Grupo Test', 'ABC123')
+        expect(result).toBe('failed')
+
+        consoleError.mockRestore()
+    })
+
+    it('dice que falló si tampoco se puede copiar al portapapeles', async () => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const originalNavigator = global.navigator
+
+        Object.defineProperty(global, 'navigator', {
+            value: {
+                ...originalNavigator,
+                share: undefined,
+                clipboard: { writeText: vi.fn().mockRejectedValue(new Error('permiso denegado')) }
+            },
+            writable: true,
+            configurable: true
+        })
+
+        const result = await shareGroup('Grupo Test', 'ABC123')
+        expect(result).toBe('failed')
+
+        Object.defineProperty(global, 'navigator', {
+            value: originalNavigator,
+            writable: true,
+            configurable: true
+        })
+        consoleError.mockRestore()
+    })
+})
+
+describe('leaveGroup (T7d · S18: salir del grupo)', () => {
+    /** La cadena `delete().eq().eq().select()` de PostgREST, con lo que devuelve al final. */
+    function cadenaDeBorrado(resultado: { data: unknown; error: unknown }) {
+        const select = vi.fn().mockResolvedValue(resultado)
+        const segundoEq = vi.fn(() => ({ select }))
+        const primerEq = vi.fn(() => ({ eq: segundoEq }))
+        const borrar = vi.fn(() => ({ eq: primerEq }))
+            ; (supabase.from as any).mockReturnValue({ delete: borrar })
+
+        return { borrar, primerEq, segundoEq, select }
+    }
+
+    beforeEach(() => {
+        vi.clearAllMocks()
+    })
+
+    it('borra sólo tu fila de ese grupo y pide las filas borradas', async () => {
+        const { borrar, primerEq, segundoEq, select } = cadenaDeBorrado({ data: [{ group_id: 'g1' }], error: null })
+
+        await expect(leaveGroup('g1', 'yo')).resolves.toBe(true)
+
+        expect(supabase.from).toHaveBeenCalledWith('group_members')
+        expect(borrar).toHaveBeenCalledTimes(1)
+        expect(primerEq).toHaveBeenCalledWith('group_id', 'g1')
+        expect(segundoEq).toHaveBeenCalledWith('user_id', 'yo')
+        expect(select).toHaveBeenCalledWith('group_id')
+    })
+
+    it('cero filas borradas no es un éxito: lanza', async () => {
+        cadenaDeBorrado({ data: [], error: null })
+
+        await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
+    })
+
+    it('un error de la base lanza', async () => {
+        cadenaDeBorrado({ data: null, error: { message: 'boom' } })
+        const consola = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
+        consola.mockRestore()
     })
 })

@@ -102,7 +102,10 @@ test.describe('Funcionalidad "Ya lo tengo"', () => {
         const groupId = E2E_CONFIG.group.id;
         await page.goto(`/groups/${groupId}`);
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}`));
-        await page.getByText(friendName).filter({ visible: true }).first().click();
+        // T7b: la fila de la persona es un enlace con nombre propio. El nombre suelto ya no basta:
+        // en la ficha nueva también aparece en «Próximas celebraciones», que no navega. La etiqueta
+        // va **exacta** para que no case por subcadena con otra persona de nombre más largo.
+        await page.getByLabel(`Ver la lista de ${friendName}`, { exact: true }).click();
 
         // Verificar que estamos en la lista del amigo
         await expect(page.getByText(`Lista de ${friendName}`)).toBeVisible({ timeout: 15000 });

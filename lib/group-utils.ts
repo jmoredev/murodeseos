@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { canShareNatively } from './groups/group-invite'
 import { getSiteBaseUrl } from './site-url'
 
 // Caracteres seguros para códigos (sin confusión entre O/0, I/1/l)
@@ -171,48 +172,82 @@ export function generateShareMessage(groupName: string, groupCode: string): stri
     return `¡Únete a mi grupo de regalos "${groupName}" en Muro de Deseos! 🎁\n\nUsa el código: ${groupCode}\no entra aquí: ${deepLink}`
 }
 
+/** Lo que puede pasar al compartir una invitación (T7e · L64). */
+export type ShareOutcome = 'shared' | 'cancelled' | 'failed'
+
 /**
- * Comparte usando la Web Share API (si está disponible)
+ * ¿El error es la persona cerrando la hoja del sistema? No es un fallo y no se cuenta.
+ *
+ * Los navegadores rechazan con `AbortError` cuando se cierra el compartir; React Native Web y
+ * algunos navegadores lanzan un `Error` normal con ese `name`, así que se mira el nombre y no el
+ * tipo.
  */
-export async function shareGroup(groupName: string, groupCode: string): Promise<boolean> {
+function esCancelacionDelSistema(error: unknown): boolean {
+    return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError'
+}
+
+/**
+ * Comparte la invitación del grupo y dice **qué ha pasado** (T7e · L64).
+ *
+ * Antes devolvía un booleano, que mezclaba dos cosas muy distintas: la persona que cierra la hoja
+ * del sistema (no es un error: no hay nada que contar) y el compartir que falla de verdad (la hoja
+ * lo dice con un brindis). Ahora lo dice, y quien comparte decide qué hacer con cada caso.
+ *
+ * Sin Web Share API (`canShareNatively`, el mismo criterio que esconde el botón) cae al
+ * portapapeles con el mensaje de siempre, que es como funcionaba esta función desde el principio.
+ */
+export async function shareGroup(groupName: string, groupCode: string): Promise<ShareOutcome> {
     const message = generateShareMessage(groupName, groupCode)
 
-    if (navigator.share) {
+    if (canShareNatively()) {
         try {
             await navigator.share({
                 title: `Únete a ${groupName}`,
                 text: message,
             })
-            return true
-        } catch {
-            // Usuario canceló o error
+            return 'shared'
+        } catch (error) {
+            if (esCancelacionDelSistema(error)) return 'cancelled'
 
-            return false
+            console.error('No se pudo compartir la invitación del grupo:', error)
+            return 'failed'
         }
     } else {
         // Fallback: copiar al portapapeles
         try {
             await navigator.clipboard.writeText(message)
-            return true
+            return 'shared'
         } catch (error) {
             console.error('Failed to copy to clipboard:', error)
-            return false
+            return 'failed'
         }
     }
 }
 
 /**
  * Actualiza el nombre de un grupo
+ *
+ * La RLS de `groups` sólo deja escribir al creador del grupo o a un miembro con
+ * `group_members.role = 'admin'` (migración `20261209120000`). Cuando la política
+ * no deja tocar la fila, PostgREST **no** devuelve error: la actualización afecta
+ * a cero filas. Por eso se piden las filas tocadas (`.select('id')`) y cero filas
+ * es un error de permiso, nunca un éxito.
  */
 export async function updateGroupName(groupId: string, newName: string) {
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from('groups')
         .update({ name: newName })
         .eq('id', groupId)
+        .select('id')
 
     if (error) {
         console.error('Error updating group name:', error)
         throw new Error('No se pudo actualizar el nombre del grupo')
+    }
+
+    // La RLS filtra filas en silencio: cero filas tocadas es «no tienes permiso».
+    if (!data || data.length === 0) {
+        throw new Error('No tienes permiso para cambiar el nombre de este grupo')
     }
 
     return true
@@ -220,21 +255,57 @@ export async function updateGroupName(groupId: string, newName: string) {
 
 /**
  * Elimina un grupo y todos sus miembros
+ *
+ * Los miembros se van con la clave foránea `on delete cascade`, así que basta con
+ * borrar la fila del grupo. Como en `updateGroupName`, la RLS de `groups` filtra
+ * filas sin devolver error: se piden las filas borradas (`.select('id')`) y cero
+ * filas es un error de permiso.
  */
 export async function deleteGroup(groupId: string) {
-    // Primero eliminar los miembros (aunque ON DELETE CASCADE debería encargarse, es bueno ser explícito o manejarlo si no hay cascade)
-    // Asumimos que hay ON DELETE CASCADE en la FK de group_members -> groups.
-    // Si no, tendríamos que borrar miembros primero.
-    // Vamos a intentar borrar el grupo directamente.
-
-    const { error } = await supabase
+    const { data, error } = await supabase
         .from('groups')
         .delete()
         .eq('id', groupId)
+        .select('id')
 
     if (error) {
         console.error('Error deleting group:', error)
         throw new Error('No se pudo eliminar el grupo')
+    }
+
+    // La RLS filtra filas en silencio: cero filas borradas es «no tienes permiso».
+    if (!data || data.length === 0) {
+        throw new Error('No tienes permiso para eliminar este grupo')
+    }
+
+    return true
+}
+
+/**
+ * Sale del grupo: borra **tu** fila de `group_members` y nada más.
+ *
+ * La RLS de `group_members` filtra filas sin devolver error, así que un borrado que no toca nada
+ * (una membresía que ya no está, o que no es tuya) se lee como lo que es: no has salido. Se piden
+ * las filas borradas (`.select('group_id')`) y cero filas lanza, igual que `updateGroupName` y
+ * `deleteGroup` desde T7c. Quien impide que el último administrador se quede fuera del grupo es la
+ * hoja («No puedes salir de «…»»), no la base: desde T7c nadie cambia papeles, así que la regla se
+ * decide donde se puede explicar.
+ */
+export async function leaveGroup(groupId: string, userId: string) {
+    const { data, error } = await supabase
+        .from('group_members')
+        .delete()
+        .eq('group_id', groupId)
+        .eq('user_id', userId)
+        .select('group_id')
+
+    if (error) {
+        console.error('Error leaving group:', error)
+        throw new Error('No se ha podido salir del grupo')
+    }
+
+    if (!data || data.length === 0) {
+        throw new Error('No se ha podido salir del grupo')
     }
 
     return true

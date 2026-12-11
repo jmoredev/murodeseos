@@ -118,6 +118,8 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
 `group_members.group_alias` queda sin uso, no se borra); `?tab=groups`, `tab-grupos` y los objetivos del tour
 `grupos-lista`, `grupos-unirse` y `grupos-crear` siguen funcionando hasta T11 (S7).
 
+S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «Sí, como el artboard (Recomendado)» («Tú · Administras el grupo» + «Mi lista» en móvil; «Ver mi lista» en escritorio); permisos — «Cualquier admin, con migración (Recomendado)» (renombrar y eliminar valen para `group_members.role = 'admin'`, no sólo `groups.creator_id`); opciones — «En la ficha y en la pestaña (Recomendado)» (hoja «Opciones» en la ficha y el menú de la fila de Grupos, con el mismo código detrás); salir — «Sí, con la hoja del artboard 12 (Recomendado)» («¿Salir de «…»?», «Nada se borra…», el código para volver; tras salir, a Personas); último admin — «No se deja salir y se explica (Recomendado)»; avisos — «Pantalla nueva como el artboard (Recomendado)» (`/groups/[id]/avisos`, 5 interruptores, antelación 3/7/14; un valor guardado fuera de la lista se enseña tal cual hasta que se cambie); invitar — «Sí, hoja común con la pestaña (Recomendado)» («Copiar enlace», «Copiar código»; en escritorio, la tarjeta «Invita a alguien»); estados no dibujados — «Reusar las palabras y el esqueleto de T6a (Recomendado)». Límites: la única migración es la de permisos (riesgo alto, su propio commit); el objetivo del tour `grupo-participantes` y `/groups/tour-group` siguen hasta T11; los e2e que abren los avisos por su etiqueta se actualizan en el tramo que los cambie. Añadido (propietario, L56, verbatim): celebraciones — «Las 3 más cercanas, sin límite (Recomendado)»; santo — ««Su santo» siempre (Recomendado)»; tu fila sin administrar — ««Tú» a secas (Recomendado)»; tus fechas — «No, solo las de los demás (Recomendado)». Añadido (propietario, L61, verbatim): fila de Grupos — «La misma hoja «Opciones» (Recomendado)» (el ⋮ de la fila abre la hoja de 04 P2; se retiran el menú emergente y los diálogos viejos); último admin — «Visible, explica al tocar (Recomendado)» (subtítulo «Administras este grupo»; al tocar, hoja «No puedes salir de «…»» / «Eres quien administra este grupo. Si ya no lo necesitáis, puedes eliminarlo.» / «Entendido»). Añadido (propietario, L64, verbatim): compartir — «Añadir «Compartir…» al sistema (Recomendado)» (la hoja «Invita a alguien» conserva «Copiar enlace» y «Copiar código» y, en el móvil y donde el dispositivo lo permita, suma «Compartir…» con el compartir del sistema); varios grupos — «Se queda así (Recomendado)» (el «Invitar a alguien» del vacío con varios grupos sigue llevando a la vista «Grupos»).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -162,9 +164,14 @@ sin selector); los datos de ejemplo del tour se siguen pintando. Límites: sin m
   `feat/rediseno-06-personas` · commits `611cca7`, `a475ef4`, `1383eab`, `8aceb5b` · PR #109, squash `1e23f55` en `feat/rediseno`
 - [x] T6b — Unirse con un código como hoja (07 P4–P6) con los textos del artboard. S4, S7, S17 · worker · rama
   `feat/rediseno-06b-unirse` (desde T6a) · commits cb85d12, a91616c, aa20c69 · PR #110, squash `ad5d9a3` en `feat/rediseno`
-- [ ] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
-  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commit —
-- [ ] T7 — Ficha de grupo (04). S4, S7 · — · commit —
+- [x] T6c — Alias de persona desde su ficha («Editar alias», hoja 07 P7). S4, S7, S17 · — · rama
+  `feat/rediseno-06c-alias` (desde `feat/rediseno` tras el squash de T6b) · commits 07b0ade, ac17da0, 865458a, e2a4bc7, 3cd6847 · PR #111, squash `aba430e` en `feat/rediseno`
+- [x] T7a — Modelo y carga de la ficha de grupo (filas con alias, fecha y deseos; meta; próximas celebraciones; permisos), sin UI. S4, S7, S18 · worker · rama `feat/rediseno-07-grupo` · commit 054b726
+- [x] T7b — La ficha (04 P1 y escritorio): cabecera, acciones, celebraciones, participantes con tu fila, esqueleto y estados. S4, S7, S18 · — · commit 69aaabf
+- [x] T7c — Migración: renombrar y eliminar para cualquier admin del grupo (RLS), con sus pruebas. S18 · — · commit 720bad5 + b38e7d7
+- [x] T7d — Hoja «Opciones» (P2) con renombrar/eliminar compartidos con la pestaña, y «Salir del grupo» (12) con el bloqueo del último admin. S4, S7, S18 · — · commit 1749c45 + 5f1fea2
+- [x] T7e — Hoja «Invita a alguien» común con la pestaña y tarjeta de escritorio. S4, S7, S18 · — · commit dd1745b + 248dfdf
+- [x] T7f — Avisos del grupo como pantalla (P3, `/groups/[id]/avisos`) y sus e2e. S4, S7, S18 · — · commit 5752d10 + 32c1526
 - [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
@@ -890,3 +897,169 @@ avisos para después: alias viejo repintado tras «Quitar» + fallo con lectura 
 lectura tardía que falla (R3-002), cola sin tiempo límite si una escritura se cuelga (R4-001), lectura que llega tras un
 fallo no repinta el alias (R4-002), foto sin respaldo si no carga (R4-003), andamiaje de test duplicado (R2-001). Las
 revisiones `review-92657be03d3660b1` y `review-821efffc86149c42` quedaron `escalated` (L47-L49). e2e sin correr en local.
+
+L52 — 2026-12-09, propietario: «Squash de #111 y seguir con T7». CI de #111 verde (tipos y unitarias; e2e Chromium con
+el caso nuevo del alias) → squash `aba430e`, mismo árbol que la punta de T6c. **T6 cerrado.** T7 sale de ahí, en
+`feat/rediseno-07-grupo`.
+
+L53 — 2026-12-09, decisiones del propietario para T7 (respuestas verbatim, recogidas en S18): «Sí, como el artboard
+(Recomendado)»; «Cualquier admin, con migración (Recomendado)»; «En la ficha y en la pestaña (Recomendado)»; «Sí, con la
+hoja del artboard 12 (Recomendado)»; «No se deja salir y se explica (Recomendado)»; «Pantalla nueva como el artboard
+(Recomendado)»; «Sí, hoja común con la pestaña (Recomendado)»; «Reusar las palabras y el esqueleto de T6a
+(Recomendado)». Mapa previo (explorador): renombrar/eliminar dependen hoy de `groups.creator_id` en la RLS
+(`supabase/migrations/20260102122206_estructura_inicial.sql:642,650`) mientras la UI decide por `role = 'admin'`; «Salir»
+no existe; los avisos tienen 6 opciones (con sorteo) y antelación 1–365 (defecto 15). T7 se parte en T7a–T7f.
+
+L54 — 2026-12-09, T7a (worker). Modelo y carga de la ficha de grupo, **sin UI** (04 · S4, S7, S18):
+`lib/groups/group-page.ts` (`buildGroupPage`: `metaLine` «6 participantes · Tú lo administras», `participantsLine`,
+filas **contigo primero** y el resto por `joined_at`, alias con el nombre real detrás, «N deseos» que puedes ver /
+«Sin deseos todavía», «Su santo · 3 de diciembre» / «Cumpleaños · 9 de enero» / «Sin fechas todavía», tu fila «Tú ·
+Administras el grupo» (y «Tú · Miembro del grupo», que el artboard no dibuja) con «Mi lista» / «Ver mi lista»,
+celebraciones de los demás en la ventana de «Personas» (`UPCOMING_DAYS` 15, sin cambiarla) con «La próxima», «Faltan N
+días» / «Falta 1 día» / «Es hoy», y permisos `isAdmin` (`role = 'admin'`), `adminCount`, `canLeave`) y `lib/groups/load.ts`
+(`loadGroupPage`; rechaza si fallan el grupo o sus miembros, `GroupPageNotFoundError` si no existe; alias, perfiles y
+deseos degradan). `lib/people/load.ts` exporta `loadProfiles`, `countVisibleWishes`, `readAliasesSafe`; `lib/people/personas.ts`
+gana `celebrationDates`, `celebrationLabel`, `dayAndMonth` y `nearestCelebration` se apoya en ellos sin cambiar palabras.
+Desvíos a decidir con T7b: el artboard dibuja una celebración a 16 días (fuera de la ventana de 15); «Onomástica» y «Su
+santo» salen de la misma columna (`name_day`), el modelo usa «Su santo»; los datos del tour no traen fechas ni deseos.
+RED→GREEN: `__tests__/groups/group-page.test.ts` (24) y `__tests__/groups/load.test.ts` (9), en rojo por módulo ausente →
+verdes; `__tests__/people` sin cambios y verde. Checks: tsc 0; eslint 0; `__tests__/people __tests__/groups` 223 + 1 todo.
+
+L55 — 2026-12-09, T7f (worker). Los avisos del grupo son una pantalla, `/groups/[id]/avisos` (04 · P3 · S4, S7, S18): el
+botón de la ficha conserva su nombre accesible y **navega**. `components/groups/notifications/` (palabras y mapeo de las
+cinco filas, interruptor `role=switch` con «Sí/No» escrito, esqueleto, error, ruta con vuelta `back()` o a la ficha, y la
+pantalla: un «Guardar cambios» para las cinco, antelación 3/7/14 con un valor guardado fuera de lista tal cual, «Cambios
+guardados», error que conserva lo elegido). `setGroupNotificationPreferences` escribe las cinco en una llamada sin tocar
+`draw_performed`; `lib/reminder-utils.ts` gana `LEAD_DAYS_CHOICES` y `leadDaysLabel`; sin migraciones ni cambios de
+defaults o `UPCOMING_DAYS`. El modal `GroupNotificationSettingsModal`, sin llamadores, se retira (padre) y el suelo de «no vacío» de `contrast-floor` baja de 70 a 60 (68 usos sin el modal). RED→GREEN:
+`__tests__/group-notification-screen.test.tsx` (16) y los dos de lib, en rojo por módulos ausentes → verdes (42). e2e
+`group-notification-preferences`, `birthday-reminders` (7 incluye / 3 excluye) y `mobile-layout` actualizados, **sin
+ejecutar en local**. Verificación independiente de T7a (ítem 3): **PASS**, diferencial de `nearestCelebration`,
+`loadPersonas` y `loadGroupPeople` idéntico en 1 859 combinaciones; aviso: `readAliasesSafe` ya no rechaza si el alias
+llega `null` (inalcanzable por tipo).
+Corrección de la revisión nativa (2 CRITICAL): un **error** de `auth.getUser()` ya no se lee como «sin sesión» (enseña el
+error de carga con «Reintentar»; sólo un resultado limpio sin usuario manda a `/login`), y mientras se guarda los cinco
+interruptores y la antelación están deshabilitados (entrada ignorada). RED→GREEN: 2 casos nuevos (18) → verdes; tsc 0; eslint 0.
+
+L56 — 2026-12-09, decisiones del propietario para T7b (verbatim, añadidas a S18): «Las 3 más cercanas, sin límite
+(Recomendado)»; ««Su santo» siempre (Recomendado)»; ««Tú» a secas (Recomendado)»; «No, solo las de los demás
+(Recomendado)». T7a fijaba la ventana de 15 días y «Tú · Miembro del grupo»: T7b los ajusta en el modelo.
+
+L57 — 2026-12-09, T7b (worker). La ficha de grupo (04 · P1 y D1) sobre el modelo de T7a: `components/groups/page/`
+(pantalla, filas y tarjetas, celebraciones, tarjeta «Invita a alguien», esqueleto, error y grupo inexistente, copy) y una
+ruta que sólo resuelve sesión, carga, vuelta y acciones. Móvil: «‹ Personas» (`dismissTo('/?tab=groups')`), nombre, meta,
+«Invitar a alguien» (comparte con `shareGroup`; hoja en T7e) y «Opciones» ⋮ (navega a `/avisos`; hoja en T7d) con el nombre
+accesible que usan los e2e. Escritorio: cabecera en tarjeta, rejilla con «Ver su lista»/«Ver mi lista» y, a la derecha,
+celebraciones e «Invita a alguien» con el código en campo de sólo lectura y «Copiar enlace»/«Copiar código». Se retiran
+«Detalles del grupo» y la tarjeta «Código: …»; cada fila abre `/wishlist/[id]` y la tuya `?tab=wishlist`. L56 en el modelo:
+las tres celebraciones más cercanas sin ventana, «Su santo» siempre, «Tú» a secas sin administrar y tus fechas fuera;
+`lib/people/*` intacto. `buildDemoGroupPage()` pinta `/groups/tour-group` y `useTourTarget('grupo-participantes')` sigue en
+la ruta. RED→GREEN: `group-page.test.ts` (7 rojos → 28), `group-page-screen.test.tsx` (18, rojo por módulo ausente) y la
+expectativa de `load.test.ts` al tope nuevo (aprobada por el padre). Cinco e2e abren la lista con `getByLabel('Ver la lista
+de …')`, **sin ejecutar en local**. tsc 0, eslint 0. `contrast-floor` queda en 61 usos sobre un suelo de 60.
+
+L58 — 2026-12-09, T7c (worker). Renombrar y eliminar para cualquier admin, y cerrar la escalada de membresía (S18
+«Cualquier admin, con migración»; propietario: «Cerrarlo en T7c antes del commit (Recomendado)»; riesgo alto, commit
+propio): `20261209120000_group_admin_rename_delete.sql` cambia sólo las dos políticas de escritura de `groups` («El creador
+o un admin puede actualizar/eliminar el grupo»: creador o `role = 'admin'` vía `private.is_group_admin`) y cierra
+`group_members`: disparador `group_members_prevent_change` → 42501 («El papel de un miembro no se puede cambiar», «Una
+membresía no se puede mover a otro grupo», «… no se puede cambiar de persona») para sesiones de usuario, y la política de
+INSERT exige `role = 'member'` o ser el creador (`private.is_group_creator`); `createGroup`/`joinGroup` siguen igual.
+`creator_id` inmutable (`groups_prevent_creator_change`). Cliente: `updateGroupName`/`deleteGroup` piden `.select('id')` y
+cero filas lanza «No tienes permiso…» (antes, éxito falso). Antes de T7c un miembro podía ponerse `role = 'admin'` (filas=1).
+RED→GREEN unitario 6 → 34; suite 137 / 1567 + 1 todo; tsc 0; eslint 0. RLS en la pila local: 29/29 por psql y 24/24 por
+HTTP con JWT reales; migración reejecutable (scripts en `test-results/t7c/`, sin versionar).
+Verificación independiente de T7c (riesgos 1 y 2): **PASS**, sin bloqueos (políticas y funciones leídas del catálogo,
+matriz de papeles por psql y por PostgREST con JWT firmados, cascada, reejecución idéntica; sin probar la base vacía desde
+cero porque exigiría `db reset`). Su prueba queda versionada: `supabase/tests/rls/t7c_group_admin_rename_delete.sql` (5
+bloques `ok`, transacción con ROLLBACK). Avisos: `removeMemberFromGroup` sigue dando éxito con 0 filas (un admin no puede
+quitar a otro miembro: la RLS lo impide); un admin puede escribir cualquier columna del grupo que administra, como ya
+podía el creador; renombrar/eliminar un grupo inexistente dice «No tienes permiso…».
+
+L59 — 2026-12-09, PAUSA (propietario: «Cuando termines guarda y seguimos mañana»). Estado en `feat/rediseno-07-grupo`, sin
+push: T7a `054b726` y T7f `5752d10` + `32c1526` aprobados; T7b `69aaabf` aprobado; T7c `720bad5` + prueba `b38e7d7`, con
+verificación PASS pero la revisión nativa `review-f04410eda6ec2624` (base `69aaabf`) terminó **escalated** (causalidad
+desconocida de un hallazgo R4-001 cuyo texto no llegó); avisos no bloqueantes: un grupo inexistente o ya borrado dice «No
+tienes permiso…», la prueba RLS no corre en CI, las funciones `private.*` tienen EXECUTE para `authenticated`. La
+migración está aplicada en la base local. Siguiente: decidir qué hacer con esa revisión escalada; T7d (hoja «Opciones» y
+«Salir del grupo»), T7e (hoja «Invita a alguien»); revisar los avisos de T7b (`e2e/wishlist-visibility.spec.ts:129`
+podría apuntar a tu propia fila; `router` en las dependencias de la carga); después push y PR.
+
+L60 — 2026-12-10, revisión nueva de T7c (propietario: «Revisión nueva de T7c»). La escalada de `review-f04410eda6ec2624`
+venía de un revisor que no respondía: el primer intento del linaje nuevo `review-c55c4e44feb55f30` (base `69aaabf`,
+sólo commits, lentes risk y reliability, escalado por riesgo 2) cortó a los 120 s sin primera salida
+(`pi-host-relay-timeout`, `opencode-go/glm-5.3`). Con `GENTLE_PI_REVIEW_RELAY_FIRST_OUTPUT_TIMEOUT_MS=300000` en la
+sesión, el mismo linaje **aprobó** y el acuse quemó la autoridad (risk 325 s, reliability 507 s). Hallazgos no
+bloqueantes, trabajo posterior: R1-001/R3-001 un grupo inexistente o ya borrado dice «No tienes permiso…»
+(`lib/group-utils.ts:226`, también `deleteGroup`); R1-002 `groups_prevent_creator_change` no exime a
+`service_role`/`postgres` como sí hace `group_members_prevent_change`; R1-003 la prueba RLS no corre en CI; R3-002 la
+prueba RLS no cubre el caso positivo de unirse con `role = 'member'`. Siguiente: T7d, T7e, avisos de T7b, push y PR.
+
+L61 — 2026-12-10, decisiones del propietario para T7d (verbatim, añadidas a S18): «La misma hoja «Opciones»
+(Recomendado)»; «Visible, explica al tocar (Recomendado)». Contexto: desde T7c nadie cambia papeles, así que el único
+admin es en la práctica quien creó el grupo, que sólo puede eliminarlo. La hoja 12 pinta «Salir del grupo» como botón
+primario con icono neutro («No destructiva»): manda el artboard (S18), no `sistema-nuevo.md` §10.3.
+
+L62 — 2026-12-10, T7d. Hoja «Opciones» común (`components/groups/options/`: `useGroupOptions`, la hoja de 04 · P2,
+renombrar, eliminar, salir de 12 y la explicación del último admin; reglas y palabras en `lib/groups/group-options.ts`),
+montada en la ficha y en el ⋮ de cada fila de Grupos (se retiran el menú emergente y los diálogos viejos). `leaveGroup`
+borra tu fila con `.select` y cero filas es error; `loadPersonas` trae `role` y da `adminCount` por grupo; el botón y el ⋮
+se llaman «Opciones del grupo …» y los e2e de avisos pasan por la hoja (**sin ejecutar en local**). Suite 139 / 1594 + 1
+todo; tsc limpio salvo el scratch sin versionar `test-results/t6b-l44-probes/`; eslint 0; suelo de `contrast-floor` 60→50.
+Commit `1749c45`. Verificación independiente (ítem 3): **PASS** S4, S7, S18, diferencial de `loadPersonas` sin cambios
+salvo `adminCount`. Revisión nativa `review-154ba11ad73137ca`: corrección R3-LAST-ADMIN-RACE (la regla del último admin
+vivía sólo en la pantalla); propietario: «Migración con guarda en la base (Recomendado)». Corrección `5f1fea2`:
+`20261210120000_group_last_admin_leave.sql` (disparador BEFORE DELETE en `group_members`, bloquea la fila del grupo antes de
+contar, deja pasar la cascada de `groups`, exime a los papeles de servicio), `t7d_last_admin_leave.sql` 6/6 `ok` y la
+aserción de T7c que dejaba salir al último admin cambiada (5/5 `ok`); concurrencia probada a mano con dos sesiones;
+aplicada en la base local. La corrección añadió ficheros fuera del alcance congelado: el propietario autorizó el
+`recover` (`scope_changed` → `review-77090d9dabd23688`), que paró por `lens_context_budget_exceeded` (2384 líneas); la
+corrección sola (`1749c45..5f1fea2`) se revisó en `review-49b1845ffea91bcd`: **aprobada**. Trabajo posterior (avisos no
+bloqueantes): R3-INFLIGHT-RESET/R2-001 `open` suelta el cerrojo de una petición en vuelo; R3-MOBILE-BACKDROP/R2-002 en
+móvil tocar el velo no cierra; R2-003 `GROUP_OPTIONS_COPY.close` sin usar; R2-004 la doc de `SheetActions` no cuadra;
+R3-001 posible interbloqueo entre salir y borrar el grupo a la vez; R1 la guarda sólo cubre DELETE (T7c ya cierra el
+UPDATE de papel); R4-001 (refutado) borrar una cuenta que sea último admin. `docs/DESIGN.md` y `GroupCard.tsx` (tarjeta
+del tour) aún hablan del menú viejo. Siguiente: T7e.
+
+L63 — 2026-12-10, avisos de T7d (propietario: «Arranca por ahí»). `0679e59`: reabrir la hoja ya no suelta el cerrojo de
+una petición en vuelo y, al acabar, sólo se cierra la hoja de ese grupo (R3-INFLIGHT-RESET, R2-001); el velo cierra
+también en el móvil (R3-MOBILE-BACKDROP, R2-002); «Cerrar» sale de `GROUP_OPTIONS_COPY.close` (R2-003); la doc de
+`SheetActions` dice el orden real (R2-004); `docs/DESIGN.md` describe la hoja en vez del menú viejo. RED 3 → GREEN;
+suite 139 / 1598 + 1 todo; tsc y eslint limpios. Riesgo medio, revisión no debida (`under_budget`). Sigue pendiente:
+R3-001 (posible interbloqueo entre salir y borrar el grupo a la vez) y el menú viejo de `GroupCard.tsx` (tarjeta del tour).
+
+L64 — 2026-12-10, decisiones del propietario para T7e (verbatim, añadidas a S18): «Añadir «Compartir…» al sistema
+(Recomendado)»; «Se queda así (Recomendado)». Contexto: la hoja del artboard sólo dibuja las dos copias y hoy «Compartir
+grupo» abre el compartir del sistema en el móvil.
+
+L65 — 2026-12-10, T7e (worker). Hoja «Invita a alguien» común (`components/groups/invite/`: `useGroupInvite`,
+`InviteSheet` sobre el `SheetFrame` de T7d), montada en la ficha y en la pestaña: la abren «Invitar a alguien» de la ficha,
+«Compartir grupo» de cada fila y el «Invitar a alguien» del vacío con un solo grupo (con varios sigue llevando a «Grupos»,
+L64). Palabras de 04 · D, código de sólo lectura, «Copiar enlace», «Copiar código» y, en el móvil con Web Share,
+«Compartir…» (L64) con el mensaje de siempre; cancelar no dice nada, fallar sí. Se retira el diálogo viejo «Invita a tus
+amigos». `shareGroup` devuelve `'shared' | 'cancelled' | 'failed'` (único llamador: la hoja). La tarjeta de escritorio no
+cambia. RED → GREEN; suite 141 / 1618 + 1 todo; tsc y eslint limpios; e2e **sin ejecutar en local**. Commits `dd1745b`,
+`248dfdf`. Verificación independiente (ítem 3): **PASS** S4, S7, S18; diferencial con las pruebas viejas de la pestaña:
+6 diferencias, todas pedidas. Revisión nativa `review-be4353a5d3236db8`: **aprobada**. Trabajo posterior (no
+bloqueante): R2-001 `onCopied` también avisa de fallos al compartir; R2-002 la caída al portapapeles devuelve `'shared'`;
+R2-003 `inviteSheetTitle` repite `inviteCardTitle`; R3-001 el e2e de 360 px no mide «Compartir…» (Chromium sin Web Share).
+**T7 cerrado** salvo el trabajo posterior anotado en L62, L63 y aquí.
+
+L66 — 2026-12-10, pendientes antes del PR (propietario: «Pues hacemos 2 y 3 antes del PR»). `7050bf2` (avisos de T7b):
+el selector de `e2e/wishlist-visibility.spec.ts:129` no podía abrir tu propia fila («Mi lista» / «Ver mi lista»), pero
+`getByLabel` busca por subcadena sin distinguir mayúsculas: los cinco e2e que abren una lista desde la ficha pasan a
+`{ exact: true }` (**sin ejecutar en local**); `useGroupPageRoute` carga según `groupId`, `demo` y `retryNonce`, con el
+enrutador en una referencia (hoy `useRouter()` es estable, pero un objeto nuevo recargaba la ficha: RED 1 → GREEN,
+`__tests__/groups/group-page-route.test.tsx`). `6fb8597` (R3-002 de T7c): la prueba RLS fija que un usuario normal se
+une a un grupo existente como `member` (1 fila); T7c 6/6 `ok`, T7d 6/6 `ok`. Suite 142 / 1621 + 1 todo; tsc y eslint
+limpios. Riesgo medio, revisión no debida (`under_budget`). Siguiente: push y PR contra `feat/rediseno`.
+
+L67 — 2026-12-10, e2e en local antes del merge (propietario: «Hay que ejecutar los e2e en local primero por si hay que
+realizar correcciones»; el PR #112 → `feat/rediseno` ya estaba abierto). Pila local en :8082 (config temporal), semilla y
+usuario e2e. Primera corrida (chromium): 75 verdes, 2 rojos de la rama y no de la app: `join-group.spec.ts` borraba la
+membresía con la sesión del usuario, que es el último admin del grupo que crea y desde `5f1fea2` no puede salir (ahora usa
+`supabaseAdmin`, como su limpieza); el detector C2 de `mobile-layout.spec.ts` medía la hoja «Invita a alguien» a mitad de
+su entrada deslizante (ahora espera a que termine la animación; mismas aserciones). `6764757`. Corrida final: chromium 82
+verdes + 12 saltados por diseño, Mobile Chrome 94 verdes, Mobile Safari (acotado como CI) 18 verdes; tsc 0, eslint 0.
+Riesgo medio, revisión no debida. Al vaciar su `outputDir`, Playwright borró los scratch sin versionar
+`test-results/t6b-l44-probes/` y `test-results/t7c/` (la prueba RLS versionada sigue en `supabase/tests/rls/`).

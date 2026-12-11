@@ -134,6 +134,7 @@ vi.mock('@/lib/group-utils', () => ({
     joinGroup: vi.fn(),
     updateGroupName: vi.fn(),
     deleteGroup: vi.fn(),
+    leaveGroup: vi.fn(),
     removeMemberFromGroup: vi.fn(),
     generateShareMessage: vi.fn(),
     shareGroup: vi.fn()

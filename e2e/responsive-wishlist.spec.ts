@@ -156,10 +156,14 @@ test.describe('Lista de Deseos de Amigo Responsiva', () => {
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}`));
 
         const friendName = E2E_CONFIG.secondaryUser.displayName;
-        await expect(page.getByText(friendName)).toBeVisible({ timeout: 10000 });
+        // T7b: cada fila de «Participantes» es un enlace con nombre propio («Ver la lista de …»).
+        // La etiqueta va **exacta**: por defecto `getByLabel` casa por subcadena, así que
+        // «Ver la lista de Juan Perez» también casaría con la de «Juan Perez Ruiz».
+        const filaDelAmigo = page.getByLabel(`Ver la lista de ${friendName}`, { exact: true });
+        await expect(filaDelAmigo).toBeVisible({ timeout: 10000 });
 
         // Entrar en la wishlist del miembro
-        await page.getByText(friendName).first().click();
+        await filaDelAmigo.click();
 
         // Verificar que estamos en su lista
         await expect(page).toHaveURL(/\/wishlist\//);

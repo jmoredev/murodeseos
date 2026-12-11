@@ -27,9 +27,16 @@ const { params, routerPush } = vi.hoisted(() => ({
 
 // El mock global de `vitest.setup.ts` devuelve parámetros vacíos; estas pruebas necesitan los del
 // tour, así que se sustituye entero y se conserva la forma que ya consumen las listas de la portada.
+//
+// El objeto del router es **estable** (uno solo para todas las llamadas) a propósito: el mock global
+// devuelve uno nuevo en cada render, y las pantallas que resuelven su carga en un efecto con `router`
+// en las dependencias —la ficha de grupo, T7b— volverían a cargar en cada render hasta agotar la
+// memoria. Un router que cambia de identidad no es lo que pasa en la app.
+const routerMock = { push: routerPush, replace: vi.fn(), back: vi.fn(), setParams: vi.fn() };
+
 vi.mock('expo-router', () => ({
     Link: ({ children }: any) => children,
-    useRouter: () => ({ push: routerPush, replace: vi.fn(), back: vi.fn(), setParams: vi.fn() }),
+    useRouter: () => routerMock,
     useFocusEffect: (callback: any) => {
         React.useEffect(callback, [callback]);
     },
@@ -133,17 +140,19 @@ describe('Grupo de demostración', () => {
     it('no deja al alcance ningún control que escriba', () => {
         render(<GroupsTab userId={userId} demoData={{ groups: DEMO_GROUPS }} />);
 
-        // Renombrar y eliminar el grupo viven en el menú de administración; los apodos, en los lápices.
-        expect(screen.queryByLabelText('Opciones de grupo')).toBeNull();
+        // Renombrar, salir y eliminar viven en la hoja «Opciones» del ⋮ (T7d); los apodos, en los lápices.
+        expect(screen.queryByLabelText('Opciones del grupo Bienvenida')).toBeNull();
         expect(screen.queryByLabelText('Editar alias del grupo')).toBeNull();
         expect(screen.queryByLabelText(`Editar alias de ${DEMO_GROUP.members[0].name}`)).toBeNull();
         expect(screen.queryByText('Cambiar nombre')).toBeNull();
         expect(screen.queryByText('Eliminar grupo')).toBeNull();
 
-        // Compartir no escribe, pero tampoco puede repartir el código de un grupo inventado.
+        // Compartir no escribe, pero tampoco puede repartir el código de un grupo inventado: desde
+        // T7e la hoja común es la que reparte, y aquí no se abre.
         fireEvent.click(screen.getByLabelText('Compartir grupo'));
 
-        expect(screen.queryByText('Toca para copiar')).toBeNull();
+        expect(screen.queryByTestId('group-invite-sheet')).toBeNull();
+        expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
         expect(supabase.from).not.toHaveBeenCalled();
     });
 });
@@ -159,17 +168,49 @@ describe('Detalle del grupo de demostración', () => {
     it('pinta el grupo del tour con sus miembros y no pregunta a Supabase', () => {
         render(<GroupDetailsPage />);
 
-        // El nombre sale dos veces: en la cabecera y en la tarjeta del grupo.
+        // El nombre sale una vez en la cabecera de la ficha.
         expect(screen.getAllByText(DEMO_GROUP.name).length).toBeGreaterThan(0);
         for (const miembro of DEMO_GROUP_MEMBERS) {
             expect(screen.getByText(miembro.profiles.display_name)).toBeInTheDocument();
         }
+
+        // Desde T7b la ficha del tour se pinta con **el modelo de verdad** (`buildDemoGroupPage`):
+        // la meta es la del artboard, y lo que los datos de ejemplo no traen se dice con las
+        // palabras de T6a («Sin fechas todavía»), no se deja en blanco.
+        expect(screen.getByTestId('grupo-meta')).toHaveTextContent('4 participantes');
+        expect(screen.getAllByText('Sin fechas todavía').length).toBeGreaterThan(0);
+        // Y el bloque que la parada `detalle-grupo` señala sigue existiendo.
+        expect(screen.getByTestId('grupo-participantes')).toBeInTheDocument();
 
         // Ni el grupo ni sus miembros existen en la base de datos (D1): pedirlos daría una pantalla
         // de error, así que no se pide nada, ni siquiera la sesión.
         expect(screen.queryByText('No se pudo cargar el grupo')).toBeNull();
         expect(supabase.from).not.toHaveBeenCalled();
         expect(supabase.auth.getUser).not.toHaveBeenCalled();
+    });
+
+    it('«Opciones» no abre nada en el grupo del tour: no hay nada que escribir (T7d)', () => {
+        render(<GroupDetailsPage />);
+
+        // El nombre accesible es el mismo que el del ⋮ de la fila (T7d), y con el tour no hay hoja:
+        // el grupo de ejemplo no existe en la base y sus opciones escribirían donde no se debe.
+        fireEvent.click(screen.getByLabelText(`Opciones del grupo ${DEMO_GROUP.name}`));
+
+        expect(screen.queryByText(`Opciones de ${DEMO_GROUP.name}`)).toBeNull();
+        expect(screen.queryByLabelText('Salir del grupo')).toBeNull();
+        expect(supabase.from).not.toHaveBeenCalled();
+    });
+
+    it('«Invitar a alguien» no abre la hoja en el grupo del tour (T7e)', () => {
+        render(<GroupDetailsPage />);
+
+        // La tarjeta de escritorio está y no copia nada (T7b); en el móvil el botón de la cabecera
+        // tampoco abre la hoja común: el código de un grupo que no existe no sirve para entrar.
+        fireEvent.click(screen.getByTestId('grupo-invitar'));
+
+        expect(screen.queryByTestId('group-invite-sheet')).toBeNull();
+        expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+        expect(supabase.from).not.toHaveBeenCalled();
     });
 
     it('cada miembro lleva a su lista de deseos', () => {

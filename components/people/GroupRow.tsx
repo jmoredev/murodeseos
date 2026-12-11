@@ -1,13 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { emojiInCircle } from '@/lib/circle-glyph-styles';
 import { groupMetaLine } from '@/lib/people/personas';
+import { groupOptionsLabel } from '@/lib/groups/group-options';
 import type { GroupRow as GroupRowData } from '@/lib/people/load';
 
 /**
- * Una fila de la vista «Grupos» (07 · P2, P3, D1 · T6a · S17).
+ * Una fila de la vista «Grupos» (07 · P2, P3, D1 · T6a · S17; ⋮ de T7d · S18, L61).
  *
  * Lo que cambia frente a la tarjeta de siempre (`components/GroupCard.tsx`):
  *
@@ -16,117 +17,45 @@ import type { GroupRow as GroupRowData } from '@/lib/people/load';
  * - **La fila entera se abre**: lleva a la ficha del grupo y dice cuántas personas sois y si
  *   administras tú («6 personas · administras tú»), **sin** la línea «entraste con un código», que
  *   no se guarda (S17).
- * - **Los controles de administración siguen fuera de la fila y siguen funcionando**: compartir y el
- *   menú de siempre («Cambiar nombre», «Eliminar grupo»), porque la ficha del grupo es T7 y hasta
- *   entonces no hay otro sitio donde hacerlo. Sólo desaparece el lápiz del alias de grupo, que ya no
- *   existe, y el renombrado pasa por el menú en vez de por un diálogo propio de la tarjeta.
- * - **El menú se cierra solo**: al tocar fuera y con Escape en web, y si la fila desaparece con él
- *   abierto. Sin eso `menuOpen` y la capa que la pestaña sube con `onMenuOpenChange` se quedaban
- *   arriba: la lista seguía en una capa de 60 que nadie iba a bajar.
+ * - **El ⋮ abre la hoja «Opciones» de la ficha, no un menú propio** (T7d; L61: «La misma hoja
+ *   «Opciones»»). Hasta T7d esta fila tenía su desplegable —«Cambiar nombre», «Eliminar grupo»— que
+ *   había que cerrar a mano al tocar fuera, con Escape y al desmontarse (R3-003); ahora la fila no
+ *   guarda ningún estado: dice **qué grupo** y quien la pinta decide qué hacer (`onOptions`), así
+ *   que las opciones son las mismas que las de la ficha y hay un solo sitio que las mantiene.
+ * - **El ⋮ lo ve todo el mundo** (S18: «En la ficha y en la pestaña»): quien no administra tiene ahí
+ *   los avisos y «Salir del grupo». Lo que cambia por el papel son las filas de dentro, no el botón.
+ * - **«Compartir grupo» sigue donde estaba** y lo sigue viendo todo el mundo: abre la hoja común de
+ *   invitación (T7e), la misma que el «Invitar a alguien» de la ficha — su contenido no se inventa
+ *   aquí, sólo se dice **de qué grupo** es.
  */
 
 export interface GroupRowProps {
     group: GroupRowData;
     onShare?: (groupId: string) => void;
-    onRename?: (groupId: string, currentName: string) => void;
-    onDelete?: (groupId: string, groupName: string) => void;
-    /**
-     * Avisa de que el menú de la fila se abrió o se cerró. Quien pinta la lista lo necesita para
-     * subir **su** capa: cada `View` de React Native Web es un contexto de apilado propio
-     * (`position: relative` + `z-index: 0`), así que el `zIndex` de la fila sólo compite dentro de
-     * la lista y no puede ganar al bloque de acciones que viene después en el DOM.
-     */
-    onMenuOpenChange?: (open: boolean) => void;
+    /** «Opciones»: abre la hoja de la ficha para este grupo (la monta quien pinta la lista). */
+    onOptions?: (group: GroupRowData) => void;
     /** Sin tour no hay ficha que abrir para un grupo de ejemplo: la fila se pinta pero no navega. */
     interactive?: boolean;
 }
 
-export function GroupRow({ group, onShare, onRename, onDelete, onMenuOpenChange, interactive = true }: GroupRowProps) {
+export function GroupRow({ group, onShare, onOptions, interactive = true }: GroupRowProps) {
     const router = useRouter();
-    const [menuOpen, setMenuOpen] = useState(false);
-    const fila = useRef<View>(null);
-    /** El último estado del menú, para el cierre del desmontaje (el efecto de abajo no depende de él). */
-    const menuAbierto = useRef(false);
-
-    useEffect(() => {
-        menuAbierto.current = menuOpen;
-    }, [menuOpen]);
-
-    /**
-     * Si la fila se va con el menú abierto (se borra el grupo, cambia de vista, se desmonta la
-     * pestaña), la pestaña se queda con la capa subida y su `groupMenuOpen` en `true` para siempre:
-     * se avisa del cierre al desmontar. Sólo el desmontaje: cerrar el menú a mano ya avisa por
-     * `cambiarMenu`.
-     */
-    useEffect(
-        () => () => {
-            if (menuAbierto.current) onMenuOpenChange?.(false);
-        },
-        [onMenuOpenChange],
-    );
-
-    /**
-     * Un toque fuera del menú (o Escape, en web) lo cierra. El oyente es del documento porque el
-     * toque «fuera» aterriza en otro hermano —otra fila, el bloque de acciones, la cabecera—, no en
-     * un ancestro de esta fila. En nativo no hay documento: allí el menú se cierra con su disparador
-     * y con el aviso de desmontaje de arriba.
-     */
-    useEffect(() => {
-        if (!menuOpen || Platform.OS !== 'web' || typeof document === 'undefined') return;
-
-        const cerrar = () => {
-            setMenuOpen(false);
-            onMenuOpenChange?.(false);
-        };
-        const dentroDeLaFila = (target: EventTarget | null) => {
-            const nodo = fila.current as unknown as Node | null;
-
-            return !!nodo && !!target && typeof (target as Node).nodeType === 'number' && nodo.contains(target as Node);
-        };
-        const alPulsarFuera = (event: MouseEvent | TouchEvent) => {
-            if (dentroDeLaFila(event.target)) return;
-            cerrar();
-        };
-        const alTeclear = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') cerrar();
-        };
-
-        document.addEventListener('mousedown', alPulsarFuera);
-        document.addEventListener('touchstart', alPulsarFuera);
-        document.addEventListener('keydown', alTeclear);
-
-        return () => {
-            document.removeEventListener('mousedown', alPulsarFuera);
-            document.removeEventListener('touchstart', alPulsarFuera);
-            document.removeEventListener('keydown', alTeclear);
-        };
-    }, [menuOpen, onMenuOpenChange]);
 
     const abrirFicha = () => {
         if (!interactive) return;
         router.push(`/groups/${group.id}` as never);
     };
 
-    const cambiarMenu = (abierto: boolean) => {
-        setMenuOpen(abierto);
-        onMenuOpenChange?.(abierto);
-    };
-
     return (
         <View
-            ref={fila}
             testID={`group-item-${group.id}`}
             className="flex-row items-center gap-1 border-t border-border first:border-t-0"
-            // El menú se abre **sobre la fila de abajo**, que es otro botón hermano: sin subir la
-            // fila entera a una capa propia, esa fila se queda con los toques y «Cambiar nombre»
-            // no se puede pulsar (medido en móvil a 360 px).
-            style={{ position: 'relative', zIndex: menuOpen ? 50 : 0 }}
         >
             <Pressable
                 testID={`group-row-${group.id}`}
                 onPress={abrirFicha}
                 // `button` y no `link` a propósito: la fila lleva dentro sus propios controles
-                // (compartir y el menú), y un enlace no puede contener botones.
+                // (compartir y opciones), y un enlace no puede contener botones.
                 accessibilityRole="button"
                 accessibilityLabel={`${group.name}, ${group.memberCount} participantes`}
                 className="min-h-[56px] flex-1 flex-row items-center gap-3 rounded-[14px] px-1.5 py-1.5 hover-row active:opacity-90"
@@ -179,56 +108,16 @@ export function GroupRow({ group, onShare, onRename, onDelete, onMenuOpenChange,
                 </Pressable>
             ) : null}
 
-            {onRename || onDelete ? (
-                // `zIndex` explícito: el menú se abre en absoluto **sobre la fila**, que es un
-                // botón hermano. Sin capa propia, la fila se queda con los toques y «Cambiar
-                // nombre» no se puede pulsar (medido en móvil a 360 px).
-                <View className="relative shrink-0">
-                    <Pressable
-                        onPress={() => cambiarMenu(!menuOpen)}
-                        accessibilityRole="button"
-                        accessibilityLabel="Opciones de grupo"
-                        accessibilityState={{ expanded: menuOpen }}
-                        className="min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-surface-container-low"
-                    >
-                        <AppIcon name="more-vertical" size={18} className="text-ink" />
-                    </Pressable>
-
-                    {menuOpen ? (
-                        <View className="absolute right-0 top-full mt-2 w-48 gap-1 overflow-hidden rounded-2xl bg-surface-container-lowest p-1 shadow-ambient-lg">
-                            {onRename ? (
-                                <Pressable
-                                    onPress={() => {
-                                        cambiarMenu(false);
-                                        onRename(group.id, group.name);
-                                    }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Cambiar nombre"
-                                    className="w-full flex-row items-center rounded-xl bg-surface-container-low px-4 py-4"
-                                >
-                                    <Text className="ml-2 text-sm font-sans-bold text-on-background">
-                                        Cambiar nombre
-                                    </Text>
-                                </Pressable>
-                            ) : null}
-                            {onDelete ? (
-                                <Pressable
-                                    onPress={() => {
-                                        cambiarMenu(false);
-                                        onDelete(group.id, group.name);
-                                    }}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Eliminar grupo"
-                                    className="w-full flex-row items-center rounded-xl px-4 py-4 active:bg-surface-container-low"
-                                >
-                                    <Text className="ml-2 text-sm font-sans-bold text-primary">
-                                        Eliminar grupo
-                                    </Text>
-                                </Pressable>
-                            ) : null}
-                        </View>
-                    ) : null}
-                </View>
+            {onOptions ? (
+                <Pressable
+                    onPress={() => onOptions(group)}
+                    accessibilityRole="button"
+                    // El mismo nombre que el botón «Opciones» de la ficha: dos disparadores, una hoja.
+                    accessibilityLabel={groupOptionsLabel(group.name)}
+                    className="min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full bg-surface-container-low"
+                >
+                    <AppIcon name="more-vertical" size={18} className="text-ink" />
+                </Pressable>
             ) : null}
         </View>
     );

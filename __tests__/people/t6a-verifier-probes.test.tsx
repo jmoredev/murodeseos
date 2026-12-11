@@ -76,7 +76,7 @@ describe('S17 · la etiqueta de grupo nunca va dentro del control de la persona'
     it('la fila de la persona no contiene la etiqueta ni ningún otro enlace', async () => {
         const { PersonRow } = await import('@/components/people/PersonRow');
         const { TourTargetProvider } = await import('@/components/tour/TourTargetProvider');
-        render(<TourTargetProvider><PersonRow person={{ id: 'ana', name: 'Ana', wishCount: 3, groupIds: ['g1'] }} groups={[{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: false, memberIds: [] }]} celebration={null} /></TourTargetProvider>);
+        render(<TourTargetProvider><PersonRow person={{ id: 'ana', name: 'Ana', wishCount: 3, groupIds: ['g1'] }} groups={[{ id: 'g1', name: 'Familia Martín', icon: '🎸', memberCount: 6, isAdmin: false, adminCount: 1, memberIds: [] }]} celebration={null} /></TourTargetProvider>);
         const persona = screen.getByTestId('person-ana');
         expect(persona.contains(screen.getByTestId('person-group-ana-g1'))).toBe(false);
         expect(screen.getByTestId('person-group-ana-g1').getAttribute('aria-label')).toBe('Abrir el grupo Familia Martín');

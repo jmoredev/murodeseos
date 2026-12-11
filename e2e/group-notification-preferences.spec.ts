@@ -5,10 +5,11 @@ import { supabaseAdmin } from './supabase-admin';
 /**
  * Preferencias de aviso por grupo y por usuario.
  *
- * Recorre la interfaz real: abre la configuración del grupo, desactiva un aviso y
- * comprueba que la preferencia se guarda y que la base deja de insertar ese aviso.
- * Al reactivarlo, vuelve a llegar. El filtrado vive en un trigger `BEFORE INSERT`
- * sobre `notifications`, así que se comprueba de punta a punta contra la API real.
+ * Recorre la interfaz real: desde la ficha del grupo, el botón de avisos abre la **pantalla**
+ * `/groups/[id]/avisos` (04 · P3, T7f · S18), donde se desactiva un aviso, se guarda con su único
+ * «Guardar cambios» y se comprueba que la preferencia se guarda y que la base deja de insertar ese
+ * aviso. Al reactivarlo, vuelve a llegar. El filtrado vive en un trigger `BEFORE INSERT` sobre
+ * `notifications`, así que se comprueba de punta a punta contra la API real.
  *
  * El grupo es propio de la prueba para no tocar los del seed.
  */
@@ -86,32 +87,44 @@ test.describe('Notificaciones configurables por grupo', () => {
         await page.goto(`/groups/${groupId}`);
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}`));
 
-        // Abrir la configuración desde la página del grupo.
-        await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByText('Notificaciones del grupo')).toBeVisible();
+        // La ficha ya no lleva directa a los avisos: el ⋮ abre la hoja «Opciones» (T7d) y su
+        // primera fila navega a la pantalla de avisos del grupo (T7f).
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await page.getByLabel('Avisos de este grupo').click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible();
+
+        const avisoReserva = page.getByRole('switch', { name: 'Alguien reserva un regalo' });
 
         // Por defecto está activado.
-        await expect(page.getByLabel(/Se reserva un deseo: activado/)).toBeVisible();
-        await page.getByLabel(/Se reserva un deseo: activado/).click();
+        await expect(avisoReserva).toBeChecked();
+        await avisoReserva.click();
+        await expect(avisoReserva).not.toBeChecked();
 
+        // Nada se guarda hasta pulsar el único botón de la pantalla.
+        await expect.poll(reservedPreferenceEnabled).toBe(undefined);
+        await page.getByRole('button', { name: 'Guardar cambios' }).click();
+        await expect(page.getByText('Cambios guardados')).toBeVisible();
         await expect.poll(reservedPreferenceEnabled).toBe(false);
-        await expect(page.getByLabel(/Se reserva un deseo: desactivado/)).toBeVisible();
 
         // Con el aviso desactivado, la base no inserta la fila.
         await insertReservedNotice();
         await expect.poll(reservedNotices).toBe(0);
 
-        // Cerrar y reabrir: la preferencia persiste.
-        await page.keyboard.press('Escape');
-        await expect(page.getByText('Notificaciones del grupo')).toHaveCount(0);
-        await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByLabel(/Se reserva un deseo: desactivado/)).toBeVisible();
+        // Recargar la pantalla: la preferencia persiste.
+        await page.reload();
+        await expect(page.getByRole('switch', { name: 'Alguien reserva un regalo' })).not.toBeChecked();
 
         // Reactivar: el aviso vuelve a llegar.
-        await page.getByLabel(/Se reserva un deseo: desactivado/).click();
+        await page.getByRole('switch', { name: 'Alguien reserva un regalo' }).click();
+        await page.getByRole('button', { name: 'Guardar cambios' }).click();
         await expect.poll(reservedPreferenceEnabled).toBe(true);
 
         await insertReservedNotice();
         await expect.poll(reservedNotices).toBe(1);
+
+        // La vuelta de la pantalla lleva a la ficha del grupo.
+        await page.getByLabel(`Grupo prefs ${groupId}`).click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${groupId}$`));
     });
 });

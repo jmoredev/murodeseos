@@ -5,13 +5,12 @@ import { GroupRow } from '@/components/people/GroupRow';
 import type { GroupRow as GroupRowData } from '@/lib/people/load';
 
 /**
- * El menú de una fila de grupo (07 · P2 · T6a · R3-003).
+ * El ⋮ de una fila de grupo (07 · P2), desde T7d (S18, L61: «La misma hoja «Opciones»»).
  *
- * El menú se cerraba sólo por su propio disparador o eligiendo una de sus acciones. Si el dedo caía
- * fuera —o si la fila desaparecía con el menú abierto— `menuOpen` y la capa que la pestaña sube con
- * `onMenuOpenChange` se quedaban arriba. Aquí se fija que se cierra solo: al tocar fuera, con
- * Escape en web y al desmontarse la fila, y que **nada** de eso se dispara al tocar dentro del menú
- * (que es justo lo que tiene que seguir funcionando).
+ * Hasta T7d el ⋮ abría un menú propio («Cambiar nombre», «Eliminar grupo») que había que cerrar
+ * a mano al tocar fuera, con Escape y al desmontarse (R3-003). Ahora abre la hoja «Opciones» de la
+ * ficha, que monta la pestaña: la fila sólo dice **qué grupo** y no guarda ningún estado. Lo que se
+ * fija aquí es ese contrato y el nombre accesible, que es el mismo que el del botón de la ficha.
  */
 
 const GRUPO: GroupRowData = {
@@ -20,76 +19,33 @@ const GRUPO: GroupRowData = {
     icon: '🎸',
     memberCount: 6,
     isAdmin: true,
+    adminCount: 1,
     memberIds: ['yo', 'javier'],
 };
 
-function pintarFila() {
-    const onMenuOpenChange = vi.fn();
-    const onRename = vi.fn();
-    const onDelete = vi.fn();
+describe('el ⋮ de una fila de grupo abre la hoja «Opciones» (T7d)', () => {
+    it('se llama como el botón de la ficha y avisa de qué grupo es', () => {
+        const onOptions = vi.fn();
+        render(<GroupRow group={GRUPO} onOptions={onOptions} />);
 
-    const utils = render(
-        <GroupRow group={GRUPO} onRename={onRename} onDelete={onDelete} onMenuOpenChange={onMenuOpenChange} />,
-    );
+        fireEvent.click(screen.getByLabelText('Opciones del grupo Familia Martín'));
 
-    return { ...utils, onMenuOpenChange, onRename, onDelete };
-}
-
-function abrirMenu() {
-    fireEvent.click(screen.getByLabelText('Opciones de grupo'));
-    expect(screen.getByText('Cambiar nombre')).toBeInTheDocument();
-}
-
-describe('el menú de una fila de grupo se cierra solo', () => {
-    it('se abre y avisa a la pestaña para que suba la capa de la lista', () => {
-        const { onMenuOpenChange } = pintarFila();
-
-        abrirMenu();
-
-        expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
+        expect(onOptions).toHaveBeenCalledTimes(1);
+        expect(onOptions).toHaveBeenCalledWith(GRUPO);
     });
 
-    it('un toque fuera lo cierra y avisa del cierre', () => {
-        const { onMenuOpenChange } = pintarFila();
+    it('ya no hay menú propio en la fila', () => {
+        render(<GroupRow group={GRUPO} onOptions={vi.fn()} />);
 
-        abrirMenu();
-        fireEvent.mouseDown(document.body);
+        fireEvent.click(screen.getByLabelText('Opciones del grupo Familia Martín'));
 
         expect(screen.queryByText('Cambiar nombre')).toBeNull();
-        expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
+        expect(screen.queryByText('Eliminar grupo')).toBeNull();
     });
 
-    it('Escape lo cierra en web', () => {
-        const { onMenuOpenChange } = pintarFila();
+    it('sin `onOptions` (grupos de ejemplo del tour) no hay ⋮', () => {
+        render(<GroupRow group={GRUPO} />);
 
-        abrirMenu();
-        fireEvent.keyDown(document, { key: 'Escape' });
-
-        expect(screen.queryByText('Cambiar nombre')).toBeNull();
-        expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
-    });
-
-    it('tocar dentro del menú no lo cierra, y la acción sigue funcionando', () => {
-        const { onMenuOpenChange, onRename } = pintarFila();
-
-        abrirMenu();
-        fireEvent.mouseDown(screen.getByText('Cambiar nombre'));
-
-        // Sigue abierto: el toque era dentro.
-        expect(screen.getByText('Cambiar nombre')).toBeInTheDocument();
-        expect(onMenuOpenChange).toHaveBeenLastCalledWith(true);
-
-        fireEvent.click(screen.getByText('Cambiar nombre'));
-
-        expect(onRename).toHaveBeenCalledWith('g1', 'Familia Martín');
-    });
-
-    it('si la fila se va con el menú abierto, avisa del cierre', () => {
-        const { onMenuOpenChange, unmount } = pintarFila();
-
-        abrirMenu();
-        unmount();
-
-        expect(onMenuOpenChange).toHaveBeenLastCalledWith(false);
+        expect(screen.queryByLabelText('Opciones del grupo Familia Martín')).toBeNull();
     });
 });

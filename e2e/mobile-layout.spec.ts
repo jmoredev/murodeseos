@@ -437,7 +437,7 @@ async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?t
         // cargada (su recuento) y después se deja delante la vista «Grupos».
         await expect(page.getByTestId('personas-count')).toBeVisible({ timeout: 15000 });
         await abrirVistaGrupos(page);
-        await expect(page.getByLabel('Opciones de grupo').first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByLabel(/^Opciones del grupo /).first()).toBeVisible({ timeout: 15000 });
         await expect(page.getByText(/Cargando/i)).not.toBeVisible();
         return;
     }
@@ -472,6 +472,15 @@ test.describe('Diseño móvil a 360px', () => {
 
         await gotoGroupDetail(page);
         await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id}`);
+
+        // T7f: los avisos del grupo son una pantalla (04 · P3), no un modal; desde T7d se llega por
+        // la hoja «Opciones» del ⋮ de la ficha. La hoja y la pantalla también se miden a 360 px.
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id} (opciones abiertas)`);
+        await page.getByLabel('Avisos de este grupo').click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+        await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id}/avisos`);
     });
 
     test('interactive tap targets are at least 24px on the main in-app routes', async ({ page }) => {
@@ -486,6 +495,14 @@ test.describe('Diseño móvil a 360px', () => {
 
         const groupRoute = await gotoGroupDetail(page);
         await expectTapTargetsAtLeast24(page, groupRoute);
+
+        // La pantalla de avisos del grupo (T7f) es toda controles táctiles: interruptores de 48 px y
+        // el selector de antelación. Se llega por la hoja «Opciones» (T7d).
+        await page.getByLabel(/^Opciones del grupo /).click();
+        await page.getByLabel('Avisos de este grupo').click();
+        await expect(page).toHaveURL(new RegExp(`/groups/${E2E_CONFIG.group.id}/avisos`));
+        await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+        await expectTapTargetsAtLeast24(page, `/groups/${E2E_CONFIG.group.id}/avisos`);
     });
 
     test('primary actions are at least 44px, including the wish form save', async ({ page }) => {
@@ -534,67 +551,70 @@ test.describe('Diseño móvil a 360px', () => {
         await expect(page.getByLabel('Tu nombre')).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/profile/datos');
 
-        // 3) /?tab=groups: open the rename dialog through the group menu, the
-        //    same path a user follows (admin fixture user has the menu).
+        // 3) /?tab=groups: open the rename sheet through the ⋮ of the group row, the
+        //    same path a user follows (admin fixture user has every row).
         //    Each hop is self-diagnosing — this exact flow is how CI run
         //    36934213771 ended on another member's wishlist silently (tap on
-        //    the ⋮ and on the menu item bubbled to the card / landed on the
+        //    the ⋮ and on the row item bubbled to the card / landed on the
         //    member row underneath): if any hop misbehaves the failure names
         //    it instead of looking like a missing input.
         // T6a: las opciones del grupo viven en la vista «Grupos» de la pestaña «Personas» (07);
-        // `waitAppShellLoaded` ya la deja delante.
+        // `waitAppShellLoaded` ya la deja delante. T7d: el ⋮ abre la hoja «Opciones» de la ficha (ya
+        // no hay menú propio) y «Cambiar el nombre del grupo» está dentro.
         await waitAppShellLoaded(page, '/?tab=groups');
 
-        // La PRIMERA y la ÚLTIMA fila, no sólo la primera: el verificador de T6a reprodujo que el
-        // menú de la última fila se pintaba por debajo del bloque de acciones que viene después en
-        // el DOM (el toque en «Cambiar nombre» aterrizaba en «Crear un grupo»), y con `.first()`
-        // ese caso no se medía nunca. Con una sola fila se comprueba una vez.
-        const menusDeGrupo = page.getByLabel('Opciones de grupo');
+        // La PRIMERA y la ÚLTIMA fila, no sólo la primera: en T6a el desplegable de la última fila se
+        // pintaba por debajo del bloque de acciones y el toque aterrizaba en «Crear un grupo». La
+        // hoja es un modal, pero la medición sigue cubriendo el último caso. Con una sola fila se
+        // comprueba una vez.
+        const botonesDeOpciones = page.getByLabel(/^Opciones del grupo /);
         await expect(
-            menusDeGrupo.first(),
-            `/?tab=groups: la vista «Grupos» no ofrece «Opciones de grupo» (el usuario del fixture administra su grupo; drift del selector o de los permisos).`,
+            botonesDeOpciones.first(),
+            `/?tab=groups: la vista «Grupos» no ofrece el ⋮ de opciones (drift del selector).`,
         ).toBeVisible({ timeout: 10000 });
-        const filasAMedir = (await menusDeGrupo.count()) > 1 ? [0, (await menusDeGrupo.count()) - 1] : [0];
+        const filasAMedir = (await botonesDeOpciones.count()) > 1 ? [0, (await botonesDeOpciones.count()) - 1] : [0];
 
         for (const [indice, fila] of filasAMedir.entries()) {
             const esLaUltima = indice === filasAMedir.length - 1;
-            await menusDeGrupo.nth(fila).click();
-            // Hop 1: the tap must open the MENU, never navigate.
-            const renameItem = page.getByText('Cambiar nombre', { exact: true }).first();
+            await botonesDeOpciones.nth(fila).click();
+            // Hop 1: the tap must open the OPTIONS SHEET, never navigate.
+            const renameItem = page.getByLabel('Cambiar el nombre del grupo').first();
             await expect(
                 renameItem,
-                `/?tab=groups (fila ${fila}): tras tocar «Opciones de grupo» el menú del grupo no abrió («Cambiar nombre» no visible) — el tap navegó, cerró la tarjeta o el menú no se renderizó (fallo de propagación de taps en GroupRow).`,
+                `/?tab=groups (fila ${fila}): tras tocar el ⋮ la hoja «Opciones» no abrió («Cambiar el nombre del grupo» no visible) — el tap navegó a la ficha o la hoja no se renderizó (fallo de propagación de taps en GroupRow).`,
             ).toBeVisible({ timeout: 10000 });
             await renameItem.click();
-            // Hop 2: the menu-item tap must open the DIALOG, never navigate (CI
+            // Hop 2: the sheet-item tap must open the RENAME SHEET, never navigate (CI
             // run 36934213771 ended on the public wishlist of the other member
             // here). Assert the route first: if the app navigated, the failure
             // says so plainly instead of looking like a missing input.
             await expect(
                 page,
-                `/?tab=groups (fila ${fila}): tocar «Cambiar nombre» navegó fuera de la pestaña de grupos (mis-tap: el desplegable se pinta por debajo del bloque de acciones —«Crear un grupo», «Unirme con un código»— y el toque aterriza ahí) en vez de abrir el diálogo de renombrado.`,
+                `/?tab=groups (fila ${fila}): tocar «Cambiar el nombre del grupo» navegó fuera de la pestaña de grupos (mis-tap: el toque aterriza en la fila de debajo) en vez de abrir la hoja de renombrado.`,
             ).toHaveURL(/tab=groups/);
             await expect(
-                page.getByLabel('Nuevo nombre del grupo'),
-                `/?tab=groups (fila ${fila}): el diálogo de renombrado no abrió tras tocar «Cambiar nombre» (siguiendo en la pestaña de grupos).`,
+                page.getByLabel('Nuevo nombre'),
+                `/?tab=groups (fila ${fila}): la hoja de renombrado no abrió tras tocar «Cambiar el nombre del grupo» (siguiendo en la pestaña de grupos).`,
             ).toBeVisible({ timeout: 10000 });
 
             // Se deja abierto el de la última medición: es el que escanea el paso del tamaño de
             // letra de los campos; el de la primera fila se cierra para poder medir la siguiente.
             if (!esLaUltima) {
                 await page.getByRole('button', { name: 'Cancelar' }).click();
-                await expect(page.getByLabel('Nuevo nombre del grupo')).toBeHidden({ timeout: 10000 });
+                await expect(page.getByLabel('Nuevo nombre')).toBeHidden({ timeout: 10000 });
             }
         }
 
         await expectFormFontSizeAtLeast16(page, '/?tab=groups (renombrar abierto)');
 
-        // 4) Group detail: open the notification settings modal (same flow the
-        //    birthday specs use) and scan its input.
-        const groupRoute = await gotoGroupDetail(page);
-        await page.getByLabel(/Preferencias de notificaciones/).click();
-        await expect(page.getByText('Notificaciones del grupo')).toBeVisible();
-        await expectFormFontSizeAtLeast16(page, `${groupRoute} (ajustes de notificaciones abiertos)`);
+        // 4) /groups/create: el único formulario de la app que se escribe con el teclado y que no
+        //    es el de un deseo. Desde T7f los avisos del grupo son una pantalla con la lista corta
+        //    de antelación (04 · P3), sin ningún campo que se escriba: su superficie ya no es un
+        //    formulario y su control de antelación es un botón que abre tres opciones, así que no
+        //    entra en este escaneo (mira el paso de objetivos táctiles, donde sí se mide).
+        await page.goto('/groups/create');
+        await expect(page.getByPlaceholder(/Ej: Amigos/)).toBeVisible({ timeout: 10000 });
+        await expectFormFontSizeAtLeast16(page, '/groups/create');
 
         // 5) /login and /signup: reachable by direct navigation while logged in
         //    (no auth redirect on mount), so the audit's auth-form inputs are
@@ -678,25 +698,46 @@ test.describe('Diseño móvil a 360px', () => {
     test('share dialog actions stay within the viewport at 360px (C2 detector)', async ({ page }) => {
         await waitAppShellLoaded(page, '/?tab=groups');
 
-        // Open the share dialog the way a user does: the ↗ button of a group
-        // card (`Compartir grupo`, GroupCard.tsx:187) → GroupsTab.tsx:158-161
-        // opens the dialog anchored at GroupsTab.tsx:395.
+        // Open the invitation sheet the way a user does: the ↗ button of a group
+        // row (`Compartir grupo`, components/people/GroupRow.tsx) opens the
+        // shared «Invita a alguien» sheet (components/groups/invite/InviteSheet.tsx,
+        // T7e) — the same one the ficha opens.
         await page.getByLabel('Compartir grupo').first().click();
-        await expect(page.getByText('Invita a tus amigos')).toBeVisible({ timeout: 10000 }); // GroupsTab.tsx:407
+        await expect(page.getByTestId('group-invite-sheet')).toBeVisible({ timeout: 10000 });
 
-        // The failure mode is vertical: TALL dialog content pushes the panel's
-        // action buttons below the fold — no horizontal offender can ever
-        // report that. With the current fixture the code IS the group id
-        // ('E2E001', 6 chars: it renders on ONE line at text-4xl
-        // tracking-widest, GroupsTab.tsx:417-420), so per the verification's
-        // height budget (~526px of 640) this is a real but not-yet-biteable
-        // detector GREEN today; a long invitation code (C2's actual concern)
-        // would make it red. The buttons' boxes are measured against the real
-        // viewport.
+        // La hoja entra deslizándose (`SheetFrame` → `Modal animationType="slide"`, T7d/T7e), y
+        // React Native Web la implementa con keyframes CSS en el contenedor del modal: mientras
+        // dura la entrada (0,25 s) la hoja va desplazada hacia abajo y sus botones están fuera del
+        // viewport. Medir ahí mide la animación, no la hoja, así que se espera a que la entrada
+        // termine —el mismo mecanismo que `e2e/mobile-screens.spec.ts:29` documenta para las
+        // capturas—. No hay tope silencioso: si la animación no termina, esto se agota y el caso
+        // falla en vez de medir a ciegas.
+        await page.evaluate(async () => {
+            const hoja = document.querySelector('[data-testid="group-invite-sheet"]');
+            if (!hoja) return true;
+            const entradas = document.getAnimations().filter((animacion) => {
+                // `AnimationEffect` no declara `target`; los keyframes de RN Web sí lo tienen.
+                const objetivo = (animacion.effect as KeyframeEffect | null)?.target ?? null;
+                return Boolean(objetivo && (objetivo === hoja || objetivo.contains(hoja)));
+            });
+            await Promise.all(entradas.map((animacion) => animacion.finished.catch(() => undefined)));
+            return true;
+        });
+
+        // The failure mode is vertical: TALL sheet content pushes its action
+        // buttons below the fold — no horizontal offender can ever report that.
+        // The sheet's code field is a readable 17 px box (`group-invite-code`),
+        // so the old C2 concern (a UUID at `text-4xl tracking-widest`) is gone
+        // with the retired «Invita a tus amigos» dialog; the detector stays as
+        // the guard that the sheet's two actions remain reachable on a 360 px
+        // phone. The buttons' boxes are measured against the real viewport.
         const vh = await page.evaluate(() => window.innerHeight);
+        // El tercer botón de la hoja —«Compartir…», T7e · L64— no entra aquí: sólo se pinta donde
+        // `navigator.share` es una función, y el Chromium sin cabeza de los e2e no la tiene.
         const actions: [string, Locator][] = [
-            ['Compartir enlace', page.getByLabel('Compartir enlace')], // GroupsTab.tsx:425
-            ['Cerrar', page.getByLabel('Cerrar')], // GroupsTab.tsx:435
+            ['Copiar enlace', page.getByLabel('Copiar enlace')], // components/groups/invite/InviteSheet.tsx
+            ['Copiar código', page.getByLabel('Copiar código')],
+            ['Cerrar', page.getByLabel('Cerrar')], // la ✕ de SheetFrame (T7d)
         ];
         for (const [label, locator] of actions) {
             const count = await locator.count();

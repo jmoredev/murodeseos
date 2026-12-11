@@ -31,13 +31,15 @@ async function abrirVistaGrupos(page: Page) {
 }
 
 /**
- * La regresión del verificador de T6a: «Cambiar nombre» de la ÚLTIMA fila de grupos.
+ * La regresión del verificador de T6a: «Opciones» de la ÚLTIMA fila de grupos.
  *
- * El menú de la fila se abría **por debajo** del bloque de acciones que viene después en el DOM
- * (en React Native Web cada `View` es su propio contexto de apilado, así que el `zIndex` de la fila
- * se queda dentro de la lista), y el toque aterrizaba en «Crear un grupo» y se iba a
- * `/groups/create`. Se comprueba en la última fila, que es la única que pisa ese bloque, y en las
- * dos formas de la pestaña.
+ * En T6a el menú de la fila se abría **por debajo** del bloque de acciones que viene después en el
+ * DOM (en React Native Web cada `View` es su propio contexto de apilado, así que el `zIndex` de la
+ * fila se queda dentro de la lista), y el toque aterrizaba en «Crear un grupo» y se iba a
+ * `/groups/create`. Desde T7d (S18, L61) el ⋮ abre la hoja «Opciones» de la ficha —un modal—, pero
+ * la prueba sigue midiendo lo mismo: que tocar el ⋮ de la **última** fila abre las opciones y no
+ * navega, y que «Cambiar el nombre del grupo» está dentro y abre su hoja. Se comprueba en las dos
+ * formas de la pestaña.
  */
 async function cambiarNombreDeLaUltimaFila(page: Page) {
     await abrirVistaGrupos(page);
@@ -49,49 +51,51 @@ async function cambiarNombreDeLaUltimaFila(page: Page) {
     ).toBeVisible({ timeout: 20000 });
 
     const ultima = filas.last();
-    const menu = ultima.getByLabel('Opciones de grupo');
+    const menu = ultima.getByLabel(/^Opciones del grupo /);
     await expect(
         menu,
-        '/?tab=groups: la última fila no ofrece «Opciones de grupo» (el usuario del fixture administra su grupo; si dejó de administrarlo, esta regresión ya no se puede medir aquí).',
+        '/?tab=groups: la última fila no ofrece el ⋮ de opciones (drift del selector o de la fila).',
     ).toBeVisible({ timeout: 10000 });
     await menu.click();
 
-    const cambiarNombre = ultima.getByText('Cambiar nombre', { exact: true });
+    // La hoja es la de 04 · P2; si el toque se hubiera perdido en otra fila o en el bloque de
+    // acciones, aquí no habría hoja.
+    const cambiarNombre = page.getByLabel('Cambiar el nombre del grupo');
     await expect(
         cambiarNombre,
-        '/?tab=groups: el menú de la última fila no abrió («Cambiar nombre» no visible) — el toque navegó o el menú quedó debajo de la lista.',
+        '/?tab=groups: la hoja «Opciones» de la última fila no abrió («Cambiar el nombre del grupo» no visible) — el toque navegó a la ficha o la hoja no se renderizó.',
     ).toBeVisible({ timeout: 10000 });
     await cambiarNombre.click();
 
-    // Si el bloque de acciones pinta por encima del desplegable, este toque cae en «Crear un
-    // grupo» y acaba en `/groups/create`; si el menú no se cerró, no hay diálogo.
+    // Si el `Pressable` de la fila se tragara el toque, la app se iría a la ficha del grupo o a
+    // «Crear un grupo»; si la hoja no se abriera, no habría campo de nombre.
     await expect(
         page,
-        '/?tab=groups: tocar «Cambiar nombre» en la ÚLTIMA fila navegó fuera de la pestaña (el desplegable se pinta por debajo del bloque de acciones: el toque aterriza en «Crear un grupo»).',
+        '/?tab=groups: tocar «Cambiar el nombre del grupo» en la ÚLTIMA fila navegó fuera de la pestaña (el toque aterriza en la fila de debajo).',
     ).toHaveURL(/tab=groups/);
     await expect(
-        page.getByLabel('Nuevo nombre del grupo'),
-        '/?tab=groups: el diálogo de renombrado no abrió tras tocar «Cambiar nombre» (el toque se perdió en el bloque de acciones).',
+        page.getByLabel('Nuevo nombre'),
+        '/?tab=groups: la hoja de renombrado no abrió tras tocar «Cambiar el nombre del grupo».',
     ).toBeVisible({ timeout: 10000 });
 }
 
-test.describe('El menú de la última fila abre por encima de todo (S7, S17) · móvil', () => {
+test.describe('Las opciones de la última fila abren sin navegar (S7, S18) · móvil', () => {
     // 390 px: el ancho del artboard 07, donde el verificador de T6a reprodujo el defecto (también
     // a 360 y a 768: es el móvil, no un ancho concreto).
     test.use({ viewport: { width: 390, height: 844 } });
 
-    test('«Cambiar nombre» de la ÚLTIMA fila abre el diálogo y no navega', async ({ page }) => {
+    test('las opciones de la ÚLTIMA fila abren la hoja y no navegan', async ({ page }) => {
         await page.goto('/?tab=groups');
         await cambiarNombreDeLaUltimaFila(page);
     });
 });
 
-test.describe('El menú de la última fila abre por encima de todo (S7, S17) · escritorio', () => {
+test.describe('Las opciones de la última fila abren sin navegar (S7, S18) · escritorio', () => {
     // D1: las dos columnas a la vez, sin selector. La lista de grupos es una tarjeta y el bloque
     // «Crear o unirme» es la tarjeta de debajo, otro hermano posterior.
     test.use({ viewport: { width: 1280, height: 900 } });
 
-    test('«Cambiar nombre» de la ÚLTIMA fila abre el diálogo y no navega', async ({ page }) => {
+    test('las opciones de la ÚLTIMA fila abren la hoja y no navegan', async ({ page }) => {
         await page.goto('/?tab=groups');
         await cambiarNombreDeLaUltimaFila(page);
     });

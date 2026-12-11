@@ -98,7 +98,10 @@ test.describe('Editar un deseo y el cero en el modal', () => {
 
         // La lista de otro miembro se abre desde el grupo, como en los demás E2E.
         await page.goto(`/groups/${E2E_CONFIG.group.id}`);
-        await page.getByText(E2E_CONFIG.secondaryUser.displayName).first().click();
+        // T7b: la fila de la persona es un enlace con nombre propio; el nombre suelto también
+        // aparece en «Próximas celebraciones», que no navega. La etiqueta va **exacta** para que no
+        // case por subcadena con otra persona de nombre más largo.
+        await page.getByLabel(`Ver la lista de ${E2E_CONFIG.secondaryUser.displayName}`, { exact: true }).click();
         await expect(
             page.getByText(`Lista de ${E2E_CONFIG.secondaryUser.displayName}`)
         ).toBeVisible({ timeout: 15000 });

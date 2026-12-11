@@ -8,6 +8,24 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 import { setLastView } from '@/lib/people/last-view'
 
 /**
+ * La administración del grupo (renombrar, eliminar, salir) se sustituye —escribe en Supabase—,
+ * pero **compartir es el de verdad**: desde T7e · L64 la hoja «Invita a alguien» ofrece
+ * «Compartir…» con el compartir del sistema, y lo que se mide aquí es que llega el mensaje de
+ * siempre, con el enlace del grupo. `joinGroup` se sustituye también: unirse escribe.
+ */
+vi.mock('@/lib/group-utils', async (importOriginal) => {
+    const real = await importOriginal<typeof import('@/lib/group-utils')>()
+
+    return {
+        ...real,
+        updateGroupName: vi.fn(),
+        deleteGroup: vi.fn(),
+        leaveGroup: vi.fn(),
+        joinGroup: vi.fn(),
+    }
+})
+
+/**
  * La pestaña «Personas» con la **carga de verdad** (T6a · S17).
  *
  * Esta prueba existía cuando la pestaña era una rejilla de grupos. Desde T6a la pestaña tiene dos
@@ -228,7 +246,7 @@ describe('GroupsTab (con la carga de verdad)', () => {
     // ============================================
     // Compartir grupo
     // ============================================
-    describe('Compartir grupo', () => {
+    describe('Compartir grupo (T7e: la hoja común con la ficha)', () => {
         async function abrirGruposYCompartir() {
             mockTablas(FIXTURE)
             const user = userEvent.setup()
@@ -245,49 +263,89 @@ describe('GroupsTab (con la carga de verdad)', () => {
             return user
         }
 
-        it('abre el código del grupo al pulsar compartir', async () => {
+        it('la fila abre la hoja «Invita a alguien» de su grupo, no el diálogo viejo', async () => {
             await abrirGruposYCompartir()
 
-            expect(await screen.findByText('Invita a tus amigos')).toBeInTheDocument()
-            expect(screen.getByText('group-1')).toBeInTheDocument()
+            expect(await screen.findByTestId('group-invite-sheet')).toBeInTheDocument()
+            expect(screen.getByText('Invita a alguien')).toBeInTheDocument()
+            expect(screen.getByLabelText('Código de «Grupo Test»')).toHaveValue('group-1')
+            expect(screen.getByLabelText('Copiar enlace')).toBeInTheDocument()
+            expect(screen.getByLabelText('Copiar código')).toBeInTheDocument()
+
+            // El diálogo viejo —«Invita a tus amigos», «Toca para copiar», «Compartir enlace»— se
+            // retiró: una sola hoja para la ficha y la pestaña (S18).
+            expect(screen.queryByText('Invita a tus amigos')).toBeNull()
+            expect(screen.queryByText('Toca para copiar')).toBeNull()
+            expect(screen.queryByLabelText('Compartir enlace')).toBeNull()
         })
 
-        it('comparte la URL de invitación con la ruta base del sitio', async () => {
+        it('«Copiar enlace» copia la URL de invitación con la ruta base del sitio', async () => {
             const user = await abrirGruposYCompartir()
-
-            await user.click(screen.getByLabelText('Compartir enlace'))
-
-            await waitFor(() => {
-                expect(navigator.share).toHaveBeenCalledWith(expect.objectContaining({
-                    url: 'https://jmoredev.github.io/murodeseos/groups/join?code=group-1'
-                }))
-            })
-        })
-
-        it('copia el código al portapapeles', async () => {
-            const user = await abrirGruposYCompartir()
-            const mockWriteText = vi.fn().mockResolvedValue(undefined)
-
+            // `userEvent.setup()` instala su propio portapapeles: el doble se pone después, como
+            // hacía el caso viejo de este mismo fichero.
+            const escribir = vi.fn().mockResolvedValue(undefined)
             Object.defineProperty(navigator, 'clipboard', {
-                value: { writeText: mockWriteText },
+                value: { writeText: escribir },
                 writable: true,
                 configurable: true,
             })
 
-            await user.click(screen.getByText('group-1'))
+            await user.click(screen.getByLabelText('Copiar enlace'))
 
             await waitFor(() => {
-                expect(mockWriteText).toHaveBeenCalledWith('group-1')
+                expect(escribir).toHaveBeenCalledWith(
+                    'https://jmoredev.github.io/murodeseos/groups/join?code=group-1',
+                )
             })
+            expect(await screen.findByText('Enlace copiado al portapapeles')).toBeInTheDocument()
         })
 
-        it('cierra el diálogo correctamente', async () => {
+        it('copia el código al portapapeles', async () => {
             const user = await abrirGruposYCompartir()
+            const escribir = vi.fn().mockResolvedValue(undefined)
+            Object.defineProperty(navigator, 'clipboard', {
+                value: { writeText: escribir },
+                writable: true,
+                configurable: true,
+            })
 
-            await user.click(screen.getByText('Cerrar'))
+            await user.click(screen.getByLabelText('Copiar código'))
 
             await waitFor(() => {
-                expect(screen.queryByText('Invita a tus amigos')).not.toBeInTheDocument()
+                expect(escribir).toHaveBeenCalledWith('group-1')
+            })
+            expect(await screen.findByText('Código copiado al portapapeles')).toBeInTheDocument()
+        })
+
+        it('«Compartir…» abre el compartir del sistema con la invitación del grupo (L64)', async () => {
+            // Lo que la pestaña hacía con su diálogo viejo —compartir el enlace por el sistema— se
+            // sigue pudiendo, ahora desde la hoja común: mismo mensaje, mismo enlace, mismo título
+            // (`shareGroup`/`generateShareMessage`, T7e).
+            const user = await abrirGruposYCompartir()
+            const compartir = vi.mocked(navigator.share)
+            compartir.mockResolvedValue(undefined)
+
+            await user.click(screen.getByLabelText('Compartir…'))
+
+            await waitFor(() => {
+                expect(compartir).toHaveBeenCalledWith({
+                    title: 'Únete a Grupo Test',
+                    text: expect.stringContaining(
+                        'https://jmoredev.github.io/murodeseos/groups/join?code=group-1',
+                    ),
+                })
+            })
+            // La hoja se queda abierta, como al copiar.
+            expect(screen.getByTestId('group-invite-sheet')).toBeInTheDocument()
+        })
+
+        it('cierra la hoja correctamente', async () => {
+            const user = await abrirGruposYCompartir()
+
+            await user.click(screen.getByLabelText('Cerrar'))
+
+            await waitFor(() => {
+                expect(screen.queryByTestId('group-invite-sheet')).not.toBeInTheDocument()
             })
         })
     })
@@ -307,10 +365,11 @@ describe('GroupsTab (con la carga de verdad)', () => {
             })
 
             // Las opciones del grupo viven en la vista «Grupos» (07): primero se cambia de vista y
-            // se abre el menú de la fila, que es donde vive «Cambiar nombre» desde T6a.
+            // se abre la hoja «Opciones» del ⋮ de la fila (T7d: la misma que la de la ficha), que
+            // es donde vive «Cambiar el nombre del grupo».
             await user.click(screen.getByRole('tab', { name: 'Grupos' }))
-            await user.click(screen.getByLabelText('Opciones de grupo'))
-            await user.click(screen.getByLabelText('Cambiar nombre'))
+            await user.click(screen.getByLabelText('Opciones del grupo Grupo Test'))
+            await user.click(screen.getByLabelText('Cambiar el nombre del grupo'))
 
             return user
         }
@@ -369,10 +428,11 @@ describe('GroupsTab (con la carga de verdad)', () => {
             })
 
             // Las opciones del grupo viven en la vista «Grupos» (07): primero se cambia de vista y
-            // se abre el menú de la fila, que es donde vive «Eliminar grupo» desde T6a.
+            // se abre la hoja «Opciones» del ⋮ de la fila (T7d: la misma que la de la ficha), que
+            // es donde vive «Eliminar el grupo».
             await user.click(screen.getByRole('tab', { name: 'Grupos' }))
-            await user.click(screen.getByLabelText('Opciones de grupo'))
-            await user.click(screen.getByLabelText('Eliminar grupo'))
+            await user.click(screen.getByLabelText('Opciones del grupo Grupo Test'))
+            await user.click(screen.getByLabelText('Eliminar el grupo'))
 
             return user
         }

@@ -70,7 +70,10 @@ test.describe('Aviso al reservar un deseo', () => {
         // Navegar por el grupo hasta la lista de la dueña, como un miembro real.
         await page.goto(`/groups/${groupId}`);
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}`));
-        await page.getByText('Ana López').first().click();
+        // T7b: la fila de la dueña es un enlace con nombre propio; el nombre suelto también aparece
+        // en «Próximas celebraciones», que no navega. La etiqueta va **exacta** para que no case por
+        // subcadena con otra persona de nombre más largo.
+        await page.getByLabel('Ver la lista de Ana López', { exact: true }).click();
         await expect(page).toHaveURL(/\/wishlist\//);
 
         const card = page.getByTestId(`wishlist-card-${wishId}`);
