@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { GroupNotFoundError } from './groups/errors'
 import { canShareNatively } from './groups/group-invite'
 import { getSiteBaseUrl } from './site-url'
 
@@ -225,6 +226,24 @@ export async function shareGroup(groupName: string, groupCode: string): Promise<
 }
 
 /**
+ * Tras una escritura de cero filas, distingue «no existe» de «no tienes permiso»
+ * (S19): si el grupo ya no se puede leer (se borró o ya no eres miembro; la RLS
+ * de lectura no separa los dos casos) lanza `GroupNotFoundError`. Si sigue
+ * visible, o la lectura falla, no hace nada y el llamador lanza su error de permiso.
+ */
+async function throwIfGroupGone(groupId: string): Promise<void> {
+    const { data, error } = await supabase
+        .from('groups')
+        .select('id')
+        .eq('id', groupId)
+        .maybeSingle()
+
+    if (!error && !data) {
+        throw new GroupNotFoundError()
+    }
+}
+
+/**
  * Actualiza el nombre de un grupo
  *
  * La RLS de `groups` sólo deja escribir al creador del grupo o a un miembro con
@@ -245,8 +264,10 @@ export async function updateGroupName(groupId: string, newName: string) {
         throw new Error('No se pudo actualizar el nombre del grupo')
     }
 
-    // La RLS filtra filas en silencio: cero filas tocadas es «no tienes permiso».
+    // La RLS filtra filas en silencio: cero filas tocadas es «no tienes permiso»,
+    // salvo que el grupo ya no se vea (S19).
     if (!data || data.length === 0) {
+        await throwIfGroupGone(groupId)
         throw new Error('No tienes permiso para cambiar el nombre de este grupo')
     }
 
@@ -273,8 +294,10 @@ export async function deleteGroup(groupId: string) {
         throw new Error('No se pudo eliminar el grupo')
     }
 
-    // La RLS filtra filas en silencio: cero filas borradas es «no tienes permiso».
+    // La RLS filtra filas en silencio: cero filas borradas es «no tienes permiso»,
+    // salvo que el grupo ya no se vea (S19).
     if (!data || data.length === 0) {
+        await throwIfGroupGone(groupId)
         throw new Error('No tienes permiso para eliminar este grupo')
     }
 
