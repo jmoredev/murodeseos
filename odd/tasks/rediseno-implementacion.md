@@ -1063,3 +1063,9 @@ su entrada deslizante (ahora espera a que termine la animación; mismas asercion
 verdes + 12 saltados por diseño, Mobile Chrome 94 verdes, Mobile Safari (acotado como CI) 18 verdes; tsc 0, eslint 0.
 Riesgo medio, revisión no debida. Al vaciar su `outputDir`, Playwright borró los scratch sin versionar
 `test-results/t6b-l44-probes/` y `test-results/t7c/` (la prueba RLS versionada sigue en `supabase/tests/rls/`).
+
+L68 — 2026-12-11, propietario: «Merge hecho». PR #112 (`feat/rediseno-07-grupo` → `feat/rediseno`) squash `faaffc6`,
+mismo árbol que la punta de la rama (`25dc5bd`). **T7 cerrado.** Antes de desplegar hay que aplicar
+`20261209120000_group_admin_rename_delete.sql` y `20261210120000_group_last_admin_leave.sql`. Trabajo posterior anotado en
+L62, L63, L65 y L67 (posible interbloqueo salir/borrar, menú viejo de `GroupCard`, avisos de T7e, e2e de 360 px sin
+«Compartir…»). Siguiente tramo: T8.
