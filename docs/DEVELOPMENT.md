@@ -276,7 +276,7 @@ Los tests se encuentran en el directorio `__tests__`.
 - Nombramiento: `Componente.test.tsx` o `utilidad.test.ts`.
 
 ### Pruebas RLS de la base (`supabase/tests/rls/`)
-Las reglas de seguridad de la base (RLS, disparadores de guarda) se prueban con scripts SQL: cada fichero abre una transacción, comprueba casos con `raise exception` si algo falla y termina en `ROLLBACK`, así que no deja datos. Con la pila local en marcha (`supabase start`):
+Las reglas de seguridad de la base (RLS, disparadores de guarda) se prueban con scripts SQL: cada fichero comprueba casos con `raise exception` si algo falla y no deja datos: casi todos trabajan dentro de una transacción que termina en `ROLLBACK`; los que necesitan una segunda sesión de verdad (`t7g6_leave_lock_order.sql`, que lanza otro `psql` dentro del contenedor con `\!`) confirman sus datos de prueba, los borran al final aunque falle una aserción y comprueban que no queda nada. Con la pila local en marcha (`supabase start`):
 
 ```bash
 pnpm test:rls

@@ -38,8 +38,9 @@ jobs:
         run: pnpm exec supabase start
 
       # The SQL row-level-security tests (supabase/tests/rls/) run against the
-      # freshly migrated stack before any seeding: each file ends in ROLLBACK,
-      # and a failing assertion stops psql and fails the job. Because deploy.yml
+      # freshly migrated stack before any seeding: each file leaves no data
+      # behind (ROLLBACK, or committed fixtures it deletes itself), and a failing
+      # assertion stops psql and fails the job. Because deploy.yml
       # reuses this workflow, a broken database guard also blocks a deploy.
       - name: Row-level-security tests
         run: pnpm test:rls

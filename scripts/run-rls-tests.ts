@@ -1,8 +1,9 @@
 /**
  * Runs the SQL row-level-security tests in supabase/tests/rls/ against the local
  * Supabase stack (`supabase start` must be running). Each file runs in its own
- * psql session inside the database container; the files wrap everything in a
- * transaction that ends in ROLLBACK, so they leave no data behind.
+ * psql session inside the database container. The files leave no data behind:
+ * most run inside a transaction that ends in ROLLBACK, and the ones that need a
+ * real second session commit their fixtures and delete them at the end.
  *
  * Usage: `pnpm test:rls` (CI runs the same command in .github/workflows/e2e.yml).
  * A failing assertion raises an exception, psql stops (ON_ERROR_STOP) and this
