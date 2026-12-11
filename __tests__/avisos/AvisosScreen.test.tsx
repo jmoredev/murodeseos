@@ -371,6 +371,20 @@ describe('escritorio (09 · D1)', () => {
 });
 
 describe('los huecos de T8d y T8e', () => {
+    // Revisión `review-8ae60a484079e136` · R2-001: sin el hueco de celebraciones, los cumpleaños no
+    // se pierden: siguen en el hilo.
+    it('sin el hueco de celebraciones, el cumpleaños sigue en la lista por días', async () => {
+        vi.mocked(getNotifications).mockResolvedValue([
+            aviso({ type: 'birthday', metadata: { event_date: '2099-01-09', honoree_id: 'pablo' } }),
+        ]);
+        vi.mocked(getNotificationCounts).mockResolvedValue({ unread: 1, total: 1 });
+
+        pintar();
+
+        expect(await screen.findByText(/cumple años pronto/)).toBeInTheDocument();
+        expect(screen.queryByTestId('avisos-empty')).toBeNull();
+    });
+
     it('pinta «Próximas celebraciones» encima del hilo, en el móvil', async () => {
         pintar({ celebrations: () => <div>Próximas celebraciones (T8d)</div> });
 

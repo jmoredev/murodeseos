@@ -110,4 +110,19 @@ describe('la pestaña Avisos (T8d, T8e)', () => {
         expect(screen.queryByTestId('novedades-row')).toBeNull();
         expect(screen.queryByTestId('aviso-dia-today')).toBeNull();
     });
+
+    /**
+     * Revisión `review-8ae60a484079e136` · R4-001: con sólo celebraciones la pantalla no puede decir
+     * «Todavía no hay avisos» debajo de «Próximas celebraciones».
+     */
+    it('con sólo celebraciones las pinta y no enseña el vacío de P3', async () => {
+        vi.mocked(getNotifications).mockResolvedValue([AVISOS[1]]);
+        vi.mocked(getNotificationCounts).mockResolvedValue({ unread: 1, total: 1 });
+
+        render(<AvisosTab userId="yo" />);
+
+        expect(await screen.findByText('Próximas celebraciones')).toBeInTheDocument();
+        expect(screen.queryByTestId('avisos-empty')).toBeNull();
+        expect(screen.queryByText('Todavía no hay avisos')).toBeNull();
+    });
 });

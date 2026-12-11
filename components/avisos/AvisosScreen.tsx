@@ -26,7 +26,7 @@ import {
     type DaySectionKey,
 } from '@/lib/avisos/grouping';
 import { AVISOS_LIST_LIMIT, buildAvisoRows, type AvisoRow } from '@/lib/avisos/rows';
-import { splitCelebrationNotifications } from '@/lib/avisos/celebrations';
+import { buildCelebrationRows, splitCelebrationNotifications } from '@/lib/avisos/celebrations';
 import { AvisoRowView } from './AvisoRowView';
 import { AvisosSkeleton } from './AvisosSkeleton';
 import { AvisosEmptyState, AvisosLoadError } from './AvisosStates';
@@ -262,16 +262,22 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
     // Un solo «ahora» para todo el pintado: si cada fila mirara el reloj, un aviso podría caer en
     // «Hoy» por su sección y en «ayer» por su hora en la misma pantalla.
     const now = new Date();
-    // S21: los cumpleaños y santos van arriba, en «Próximas celebraciones», y no se repiten en el hilo.
-    const rows = buildAvisoRows(splitCelebrationNotifications(notifications).others, now);
+    // S21: con el hueco de celebraciones, los cumpleaños y santos van arriba y no se repiten en el
+    // hilo. Sin el hueco no se pierden: se quedan en el hilo (revisión R2-001).
+    const delHilo = celebrations
+        ? splitCelebrationNotifications(notifications).others
+        : notifications;
+    const rows = buildAvisoRows(delHilo, now);
+    const hayCelebraciones = Boolean(celebrations) && buildCelebrationRows(notifications, now).length > 0;
+    // El bloque decide solo si pinta algo; `hayCelebraciones` sólo decide si el vacío de P3 sobra.
     const celebraciones = celebrations?.({ notifications, now }) ?? null;
     const sections = groupAvisosByDay(rows, now);
-    // El hilo son los avisos reales. Sin ninguno manda el vacío de P3 (S20, «… y el vacío»), también
-    // cuando hay una novedad que pintar o celebraciones arriba: la fila de Novedades es **una fila
+    // El hilo son los avisos reales. Sin ninguno manda el vacío de P3 (S20, «… y el vacío») salvo que
+    // haya celebraciones arriba (R4-001), también cuando hay una novedad que pintar: la fila de Novedades es **una fila
     // del hilo** (T8e) y no hay hilo que la sostenga, así que no se pinta (P3 tampoco la dibuja).
-    const hayAvisos = rows.length > 0;
+    const hayFilasEnElHilo = rows.length > 0;
     const tramoDeNovedades =
-        hayAvisos && updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
+        hayFilasEnElHilo && updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
 
     // El tramo donde cae la novedad de T8e, cuando el día aún no tiene avisos reales (p. ej. la
     // novedad es de ayer y los avisos son de hoy): el tramo se crea vacío para colgarla.
@@ -329,7 +335,9 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
         </View>
     );
 
-    const hilo = hayAvisos ? (
+    // Con sólo celebraciones no hay hilo ni vacío: decir «Todavía no hay avisos» debajo de
+    // «Próximas celebraciones» se contradiría (revisión R4-001).
+    const hilo = hayFilasEnElHilo ? (
         <View>
             {secciones.map((seccion) => (
                 <View key={seccion.key} testID={`aviso-dia-${seccion.key}`}>
@@ -348,13 +356,13 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
                 </View>
             ))}
 
-            {hayAvisos ? (
+            {hayFilasEnElHilo ? (
                 <Text className="mt-3 text-center text-[16px] leading-[1.35] text-ink-2">
                     {AVISOS_COPY.footer}
                 </Text>
             ) : null}
         </View>
-    ) : (
+    ) : hayCelebraciones ? null : (
         <AvisosEmptyState
             onGroups={() =>
                 router.push(AVISOS_COPY.groupsTabHref as Parameters<typeof router.push>[0])
