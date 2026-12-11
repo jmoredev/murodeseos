@@ -21,10 +21,23 @@
 -- que sigue serializando las salidas del mismo grupo —la regla del último administrador
 -- sigue valiendo con dos salidas a la vez de los dos últimos administradores: la segunda
 -- espera, cuenta con una foto posterior (READ COMMITTED) y ve el borrado de la primera— pero
--- ya no toma ningún cerrojo de fila de `groups`. La comprobación de clave ajena de
--- `group_members` sigue tomando su `FOR KEY SHARE` sobre la fila del grupo, que sí es
--- compatible con un `UPDATE`/`FOR NO KEY UPDATE` de esa fila, así que salir tampoco espera
--- a un renombrado del grupo.
+-- ya no toma ningún cerrojo de fila de `groups`: borrar una membresía no pide ninguno (en
+-- local, el `DELETE` de `group_members` sólo toma `RowExclusiveLock` sobre esa tabla, ningún
+-- cerrojo de fila sobre `groups`), así que salir tampoco espera a un renombrado del grupo.
+--
+-- Orden de cerrojos de los tres caminos (corrección R3-LOCK-ORDER):
+--   * Salir de un grupo vivo: «¿existe el grupo?» sin cerrojo, luego el cerrojo de salida del
+--     grupo, luego otra vez «¿existe?» (READ COMMITTED: pudo borrarse y confirmar mientras
+--     se esperaba) y sólo entonces la cuenta de administradores.
+--   * Borrar el grupo: la cascada de `group_members` borra las membresías como dueña de la
+--     tabla (`postgres`) y el disparador exime a `postgres`/`service_role`/`supabase_admin`
+--     antes de llamar aquí, así que no entra en esta función ni toma el cerrojo de salida
+--     (en local, durante la cascada `current_user` es `postgres`); y si el disparador
+--     llegara aquí con el grupo ya borrado —papel con sesión de usuario, no el dueño—, la
+--     primera comprobación devuelve `true` sin cerrojo: un grupo que se está borrando no se
+--     queda el cerrojo que una salida en vuelo espera (ése era el ABBA).
+--   * Dos salidas del mismo grupo: la segunda espera, vuelve a mirar el grupo y cuenta una
+--     foto posterior; si sólo queda un admin, se rechaza (T7d).
 --
 -- Lo que cambia, y es la decisión del propietario (S19: «si el grupo se está borrando, la
 -- salida puede rechazarse justo antes de que desaparezca»): si el grupo se está borrando en
@@ -32,9 +45,9 @@
 -- o chocar con la cascada y rechazarse—; lo que no hace es quedarse bloqueada.
 --
 -- Todo lo demás de la función se queda como estaba: SECURITY DEFINER con `search_path` fijo,
--- mismos permisos, la misma cuenta de administradores, la misma salida temprana (`true`,
--- «sobrevive un admin») cuando el grupo ya no está —que es el paso de la cascada de
--- `public.groups`: sin grupo no hay a quién dejar sin administrador— y el disparador
+-- mismos permisos, la misma cuenta de administradores y la misma salida temprana (`true`,
+-- «sobrevive un admin») cuando el grupo ya no está —sin grupo no hay a quién dejar sin
+-- administrador—, sólo que ahora va antes del cerrojo; el disparador
 -- `group_members_prevent_last_admin_leave`, que no se toca y sigue con su exención para
 -- `service_role`/`postgres`/`supabase_admin`.
 --
@@ -53,12 +66,18 @@ as $$
 declare
   v_otros int;
 begin
+  -- Primero «¿existe el grupo?» y después el cerrojo (R3-LOCK-ORDER): si el grupo ya no
+  -- está, esta salida no deja a nadie sin administrador y no se queda ningún cerrojo.
+  perform 1 from public.groups as g where g.id = p_group_id;
+  if not found then
+    return true;
+  end if;
+
   -- Cerrojo propio del grupo: serializa las salidas del mismo grupo sin tocar la fila de
   -- `public.groups` (y se suelta solo al terminar la transacción).
   perform pg_advisory_xact_lock(hashtextextended('group_leave:' || p_group_id, 0));
 
-  -- Si el grupo ya no está (cascada de `public.groups`), la salida no deja a nadie sin
-  -- administrador: sobrevive.
+  -- READ COMMITTED: mientras se esperaba el cerrojo, otra transacción pudo borrar el grupo.
   perform 1 from public.groups as g where g.id = p_group_id;
   if not found then
     return true;
