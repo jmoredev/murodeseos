@@ -273,6 +273,15 @@ Los tests se encuentran en el directorio `__tests__`.
 - `wish-reservation.test.ts`: reserva y cancelación en listas ajenas vía Supabase.
 - Nombramiento: `Componente.test.tsx` o `utilidad.test.ts`.
 
+### Pruebas RLS de la base (`supabase/tests/rls/`)
+Las reglas de seguridad de la base (RLS, disparadores de guarda) se prueban con scripts SQL: cada fichero abre una transacción, comprueba casos con `raise exception` si algo falla y termina en `ROLLBACK`, así que no deja datos. Con la pila local en marcha (`supabase start`):
+
+```bash
+pnpm test:rls
+```
+
+`scripts/run-rls-tests.ts` ejecuta cada `.sql` en orden alfabético con `psql` dentro del contenedor `supabase_db_<project_id>` (el `project_id` sale de `supabase/config.toml`) y sale con error al primer fallo; una carpeta sin `.sql` también es un error. CI ejecuta el mismo comando en `.github/workflows/e2e.yml` justo después de `supabase start`, antes de sembrar; como el deploy reutiliza ese workflow, una guarda rota también bloquea la publicación. Una prueba nueva se añade como otro `.sql` en esa carpeta.
+
 ### E2E (Playwright en CI)
 `playwright.config.ts` define 5 proyectos de prueba (`chromium`, `firefox`, `webkit`, `Mobile Chrome`, `Mobile Safari`, más el proyecto `setup` de autenticación); CI (`.github/workflows/e2e.yml`) ejecuta tres invocaciones Playwright separadas, cada una con su propia re-siembra:
 
