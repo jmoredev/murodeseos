@@ -122,6 +122,9 @@ S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «S
 
 S19 — Pendientes de T7 (propietario, L69, verbatim): «Vamos con las pendientes de T7». Grupo que ya no ves — ««Este grupo ya no existe» (Recomendado)» (renombrar o eliminar un grupo que la base ya no devuelve dice eso; si sigue visible y no puedes, sigue siendo un error de permiso); interbloqueo — «Cerrojo propio para salir (Recomendado)» (salir se serializa con un cerrojo propio del grupo y deja de bloquear la fila de `groups`; si el grupo se está borrando, la salida puede rechazarse justo antes de que desaparezca); tarjeta del tour — «Quitar el menú viejo y su código muerto (Recomendado)» (`GroupCard` se queda con la lista de miembros; T11 decide qué enseña); pruebas RLS — «Sí, en PR y en deploy (Recomendado)» (las pruebas de `supabase/tests/rls/` corren en el job de e2e, que también usa el deploy). Además, sin decisión de producto: el disparador del creador exime a los papeles de servicio como el de miembros (R1-002); la hoja «Invita a alguien» distingue fallo al compartir de copia y, si cae al portapapeles, dice «Enlace copiado» (R2-001, R2-002); un solo título de invitación (R2-003); el e2e de 360 px mide «Compartir…» con un `navigator.share` simulado (R3-001 de T7e).
 
+S20 — Alcance de T8, artboard 09 (propietario, L75, verbatim): reserva retirada — «No en T8, queda pendiente (Recomendado)» (T8 sin migraciones); pestaña — «Mi lista · Personas · Avisos · Perfil (Recomendado)» (Avisos es la cuarta pestaña con el número de sin leer y se quita la campana de la cabecera; Perfil sigue hasta T10); qué entra — «Próximas celebraciones arriba (Recomendado)», «Pantalla «Avisos por grupo» (Recomendado)», «Novedades en la lista y su historial (Recomendado)» (además de la lista por días Hoy/Ayer/Esta semana, «Sin leer» en palabras, «Marcar todo como leído» y el vacío; las tarjetas de activar o bloqueados P4/P5 no entran: no hay push); últimos 20 — ««Se muestran los últimos 20 avisos» (Recomendado)» (sin borrar nada en la base).
+S21 — Límites técnicos de T8 (L75): `?tab=avisos` (los `?tab=` viejos siguen, S7); el objetivo del tour `notificaciones` se conserva y pasa a la pestaña; «2 sin leer · de 7 en total» con dos cuentas exactas (`count: 'exact', head: true`), no sobre las 20 cargadas; las celebraciones salen de los avisos `birthday`/`name_day` que ya existen (`metadata`), una por persona, y no se repiten en la lista por días; «Avisos por grupo» es una ruta nueva `/avisos/grupos` que lleva a `/groups/[id]/avisos` (T7f), sin el interruptor del dispositivo; Novedades es una fila sintética de `lib/updates.ts` que abre la ventana de T2a, y esa ventana gana «Ver todo el historial en Avisos» (S9); `wish_deleted_by_owner` es la única fila que no navega; el enlace profundo `?wish=` de `wish_added` se conserva (S16).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -180,7 +183,12 @@ S19 — Pendientes de T7 (propietario, L69, verbatim): «Vamos con las pendiente
 - [x] T7g4 — Hoja «Invita a alguien»: R2-001, R2-002, R2-003 y «Compartir…» en el e2e de 360 px. S19 · worker · commit f2a6b87
 - [x] T7g5 — Migración: el disparador del creador exime a los papeles de servicio (R1-002). S19 · worker · commit a8d23c0
 - [x] T7g6 — Migración: salir sin interbloqueo con el borrado del grupo (cerrojo propio). S19 · worker · commit cb87352 + de84df7 + b955d3d
-- [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
+- [ ] T8a — Datos y pantalla de Avisos (`lib/avisos/`, `components/avisos/`): cuentas, días, filas por tipo con «Sin leer», marcar todo, vacío, esqueleto y error, enlaces. S4, S7, S20, S21 · worker · rama `feat/rediseno-08-avisos` · commit —
+- [ ] T8b — «Avisos por grupo» (`/avisos/grupos`, P6 y su tarjeta de escritorio). S4, S7, S20, S21 · worker · commit —
+- [ ] T8c — Pestaña Avisos (`?tab=avisos`, barra móvil y escritorio con el número), fuera la campana, objetivo del tour. S4, S7, S20, S21 · — · commit —
+- [ ] T8d — Próximas celebraciones (P1, D1). S20, S21 · — · commit —
+- [ ] T8e — Fila de Novedades y «Ver todo el historial en Avisos» en la ventana de T2a. S9, S20, S21 · — · commit —
+- [ ] T8f — Reserva retirada (migración, avisos anónimos). Pendiente por S20, fuera de T8. · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
 - [ ] T11 — Tour nuevo de 9 paradas (14). S4, S7 · — · commit —
@@ -1124,3 +1132,15 @@ detector C2 de 360 px con «Compartir…» simulado. Revisión nativa `review-6a
 T7g3, T7g4, la corrección de T7g6 y las docs; lentes readability y reliability; debida por tocar `e2e.yml`): **aprobada**,
 acuse quemado. Aviso R2-001 (la sección de T7e seguía diciendo tres desenlaces de `shareGroup`) corregido en el commit de
 este cierre. **T7g cerrado.** Nada desplegado (L70); las migraciones de T7c, T7d, T7g5 y T7g6 sólo están en la base local.
+
+L74 — 2026-12-11, propietario: «Merge hecho, arranca T8». PR #113 (`feat/rediseno-07-pendientes` → `feat/rediseno`) squash
+`5e47ceb`, mismo árbol que la punta de la rama; CI verde y el paso de pruebas RLS corrió por primera vez en GitHub (4 ficheros
+en verde). Rama local `feat/rediseno-07-grupo` borrada con el OK del propietario. T8 arranca en `feat/rediseno-08-avisos`
+desde `5e47ceb`: primero el mapa del explorador y las decisiones de producto.
+
+L75 — 2026-12-11, T8. Mapa del explorador: hoy los avisos son la campana de la cabecera (`components/NotificationMenu.tsx`,
+`NotificationItem.tsx`) con una superposición y una lista plana de las últimas 20 filas; el contador cuenta las no leídas de
+esas 20; no hay pestaña, ni días, ni «Sin leer» en palabras, ni celebraciones, ni índice de avisos por grupo, ni push; no hay
+disparador para una reserva retirada y `notifications.actor_id` es obligatorio y legible por todos los destinatarios, así que
+avisarla sin romper la sorpresa pide una migración. Decisiones del propietario (ask_user_question) en S20; límites técnicos
+en S21. Reparto: T8a y T8b en paralelo (superficies separadas), luego T8c (monta la pantalla y quita la campana), T8d y T8e.
