@@ -2,6 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGroupInvite } from '@/components/groups/invite/useGroupInvite';
+import { InviteSheet } from '@/components/groups/invite/InviteSheet';
 
 // El compartir es **el de verdad**: la hoja no inventa mensajes, reusa `shareGroup`
 // (`lib/group-utils.ts`). Así lo que se mide es el texto y el enlace que salen de la app.
@@ -208,8 +209,9 @@ describe('«Compartir…» con el sistema (L64)', () => {
         expect(screen.getByTestId('group-invite-sheet')).toBeInTheDocument();
     });
 
-    it('si el compartir falla de verdad, lo dice con palabras', async () => {
+    it('si el compartir falla de verdad, lo cuenta como fallo y no como copia (R2-001)', async () => {
         const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const escribir = vi.mocked(navigator.clipboard.writeText);
         vi.mocked(navigator.share).mockRejectedValue(new Error('sin permiso'));
         abrirLaHoja();
 
@@ -218,8 +220,79 @@ describe('«Compartir…» con el sistema (L64)', () => {
         expect(
             await screen.findByText('No se ha podido compartir. Copia el enlace o el código.'),
         ).toBeInTheDocument();
+        // Un fallo al compartir no es una copia: no se confirma nada en el portapapeles (R2-001).
+        expect(screen.queryByText('Enlace copiado al portapapeles')).toBeNull();
+        expect(escribir).not.toHaveBeenCalled();
         expect(screen.getByTestId('group-invite-sheet')).toBeInTheDocument();
 
         error.mockRestore();
+    });
+
+    it('si cae al portapapeles, lo dice con «Enlace copiado» y no con el fallo (R2-002)', async () => {
+        const escribir = vi.mocked(navigator.clipboard.writeText);
+        escribir.mockResolvedValue(undefined);
+        abrirLaHoja();
+        // La ventana en la que el botón ya está pintado y el dispositivo deja de saber compartir
+        // (el botón sólo se pinta donde `navigator.share` es una función, `canShareNatively`):
+        // `shareGroup` vuelve a preguntarlo al pulsar y cae al portapapeles, y eso es una copia.
+        sinCompartirDelSistema();
+
+        fireEvent.click(screen.getByLabelText('Compartir…'));
+
+        expect(await screen.findByText('Enlace copiado al portapapeles')).toBeInTheDocument();
+        expect(escribir).toHaveBeenCalledWith(expect.stringContaining('/groups/join?code=K7P2QX'));
+        expect(screen.queryByText(/No se ha podido compartir/)).toBeNull();
+        expect(screen.getByTestId('group-invite-sheet')).toBeInTheDocument();
+    });
+});
+
+describe('una copia y un fallo no van por el mismo canal (R2-001)', () => {
+    /**
+     * La hoja montada a mano, con los dos avisos espiados: es la forma de ver **por dónde** sale
+     * cada mensaje, que es justo lo que R2-001 separa. A los ojos de la persona los dos siguen
+     * siendo brindis (`useGroupInvite` pasa el mismo `showToast` a los dos), pero un fallo al
+     * compartir no puede llegar por el canal de la copia.
+     */
+    function hojaConDosAvisos() {
+        const copiada = vi.fn();
+        const fallo = vi.fn();
+        render(
+            <InviteSheet
+                visible
+                target={GRUPO}
+                onClose={vi.fn()}
+                onCopied={copiada}
+                onShareFailed={fallo}
+            />,
+        );
+
+        return { copiada, fallo };
+    }
+
+    it('un fallo al compartir avisa por el canal del fallo y no por el de la copia', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(navigator.share).mockRejectedValue(new Error('sin permiso'));
+        const { copiada, fallo } = hojaConDosAvisos();
+
+        fireEvent.click(screen.getByLabelText('Compartir…'));
+
+        await waitFor(() => {
+            expect(fallo).toHaveBeenCalledWith('No se ha podido compartir. Copia el enlace o el código.');
+        });
+        expect(copiada).not.toHaveBeenCalled();
+
+        error.mockRestore();
+    });
+
+    it('copiar el enlace avisa por el canal de la copia y no por el del fallo', async () => {
+        vi.mocked(navigator.clipboard.writeText).mockResolvedValue(undefined);
+        const { copiada, fallo } = hojaConDosAvisos();
+
+        fireEvent.click(screen.getByLabelText('Copiar enlace'));
+
+        await waitFor(() => {
+            expect(copiada).toHaveBeenCalledWith('Enlace copiado al portapapeles');
+        });
+        expect(fallo).not.toHaveBeenCalled();
     });
 });

@@ -173,8 +173,8 @@ export function generateShareMessage(groupName: string, groupCode: string): stri
     return `¡Únete a mi grupo de regalos "${groupName}" en Muro de Deseos! 🎁\n\nUsa el código: ${groupCode}\no entra aquí: ${deepLink}`
 }
 
-/** Lo que puede pasar al compartir una invitación (T7e · L64). */
-export type ShareOutcome = 'shared' | 'cancelled' | 'failed'
+/** Lo que puede pasar al compartir una invitación (T7e · L64, R2-002). */
+export type ShareOutcome = 'shared' | 'cancelled' | 'copied' | 'failed'
 
 /**
  * ¿El error es la persona cerrando la hoja del sistema? No es un fallo y no se cuenta.
@@ -195,7 +195,9 @@ function esCancelacionDelSistema(error: unknown): boolean {
  * lo dice con un brindis). Ahora lo dice, y quien comparte decide qué hacer con cada caso.
  *
  * Sin Web Share API (`canShareNatively`, el mismo criterio que esconde el botón) cae al
- * portapapeles con el mensaje de siempre, que es como funcionaba esta función desde el principio.
+ * portapapeles con el mensaje de siempre, que es como funcionaba esta función desde el principio, y
+ * eso **no es un compartido**: devuelve `'copied'` (R2-002), para que quien llama pueda confirmar
+ * la copia con sus palabras en vez de quedarse callado como ante la hoja del sistema.
  */
 export async function shareGroup(groupName: string, groupCode: string): Promise<ShareOutcome> {
     const message = generateShareMessage(groupName, groupCode)
@@ -214,10 +216,12 @@ export async function shareGroup(groupName: string, groupCode: string): Promise<
             return 'failed'
         }
     } else {
-        // Fallback: copiar al portapapeles
+        // Fallback: copiar al portapapeles. Se dice `copied` y no `shared`: nadie ha compartido
+        // nada todavía, el mensaje está en el portapapeles y quien llama lo confirma con sus
+        // palabras (R2-002).
         try {
             await navigator.clipboard.writeText(message)
-            return 'shared'
+            return 'copied'
         } catch (error) {
             console.error('Failed to copy to clipboard:', error)
             return 'failed'

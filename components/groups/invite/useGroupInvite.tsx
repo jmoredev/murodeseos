@@ -52,7 +52,18 @@ export function useGroupInvite(): UseGroupInviteResult {
 
     const sheets = (
         <>
-            {target ? <InviteSheet visible target={target} onClose={close} onCopied={showToast} /> : null}
+            {target ? (
+                <InviteSheet
+                    visible
+                    target={target}
+                    onClose={close}
+                    // Las dos confirmaciones —la copia y el fallo al compartir— son brindis (R2-001):
+                    // el gancho es el único que tiene `ToastComponent`, así que las dos acaban aquí,
+                    // pero llegan por canales distintos y la hoja no las puede confundir.
+                    onCopied={showToast}
+                    onShareFailed={showToast}
+                />
+            ) : null}
             {ToastComponent}
         </>
     );

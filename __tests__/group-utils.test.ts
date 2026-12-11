@@ -726,7 +726,7 @@ describe('shareGroup', () => {
         expect(result).toBe('shared')
     })
 
-    it('fallback a clipboard si share no disponible', async () => {
+    it('sin compartir del sistema cae al portapapeles y dice «copiado», no «compartido» (R2-002)', async () => {
         // Configurar navigator sin share usando Object.assign
         const mockWriteText = vi.fn().mockResolvedValue(undefined)
         const originalNavigator = global.navigator
@@ -744,8 +744,11 @@ describe('shareGroup', () => {
 
         const result = await shareGroup('Grupo Test', 'ABC123')
 
+        // Un copiado no es un compartido: quien llama tiene que poder decirlo con palabras
+        // propias («Enlace copiado»), no quedarse callado como ante la hoja del sistema.
         expect(mockWriteText).toHaveBeenCalledWith(expect.stringContaining('ABC123'))
-        expect(result).toBe('shared')
+        expect(result).toBe('copied')
+        expect(result).not.toBe('shared')
 
         // Restaurar navigator
         Object.defineProperty(global, 'navigator', {

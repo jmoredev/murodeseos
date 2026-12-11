@@ -67,18 +67,35 @@ export async function copyInvite({ text, done }: InviteCopy): Promise<string> {
 }
 
 /**
+ * Lo que hay que decir tras «Compartir…» y de qué clase es (R2-001): la confirmación de una copia
+ * (el portapapeles hizo el trabajo, porque el dispositivo no sabía compartir) o el fallo de verdad.
+ *
+ * La clase importa: son dos brindis distintos y no se pueden confundir. Un fallo al compartir no
+ * es una copia, y una copia no es un fallo.
+ */
+export interface ShareInviteNotice {
+    kind: 'copied' | 'failed';
+    message: string;
+}
+
+/**
  * Comparte la invitación con el sistema (`shareGroup`, `lib/group-utils.ts`) y devuelve lo que hay
- * que decir, o `null` si no hay nada que decir (T7e · L64).
+ * que decir, o `null` si no hay nada que decir (T7e · L64, R2-002).
  *
- * Tres casos, y sólo uno habla:
+ * Cuatro salidas, y sólo dos hablan:
  *
- * - **Se compartió**: la hoja del sistema ya lo confirma; un brindis encima sobra.
+ * - **Se compartió** (`shared`): la hoja del sistema ya lo confirma; un brindis encima sobra.
  * - **La persona cerró la hoja del sistema** (`cancelled`): no es un error y no se dice nada.
- * - **Falló de verdad** (`failed`, o sin Web Share API y el portapapeles tampoco deja): se cuenta
+ * - **Cayó al portapapeles** (`copied`): no hubo compartir, así que se confirma la copia con las
+ *   mismas palabras del botón «Copiar enlace» (`copied`, R2-002).
+ * - **Falló de verdad** (`failed`, sin Web Share API y el portapapeles tampoco deja): se cuenta
  *   con las palabras de T6a y se ofrecen las dos copias que sí están en la hoja.
  */
-export async function shareInvite(target: { name: string; code: string }): Promise<string | null> {
+export async function shareInvite(target: { name: string; code: string }): Promise<ShareInviteNotice | null> {
     const salida = await shareGroup(target.name, target.code);
 
-    return salida === 'failed' ? GROUP_PAGE_COPY.shareFailed : null;
+    if (salida === 'copied') return { kind: 'copied', message: GROUP_PAGE_COPY.linkCopied };
+    if (salida === 'failed') return { kind: 'failed', message: GROUP_PAGE_COPY.shareFailed };
+
+    return null;
 }

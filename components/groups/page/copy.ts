@@ -27,13 +27,12 @@ export const GROUP_PAGE_COPY = {
     participants: 'Participantes',
     /** El subtítulo del bloque en escritorio (04 · D). */
     participantsDesktopNote: 'Cada tarjeta abre su lista',
-    /** La tarjeta de invitación de escritorio (04 · D). */
-    inviteCardTitle: 'Invita a alguien',
     /**
-     * El título de la hoja común (T7e): las mismas palabras que la tarjeta, porque es la misma
-     * invitación en la forma del móvil y de la pestaña (S18).
+     * El título de la invitación: el de la tarjeta de escritorio (04 · D) y el de la hoja común
+     * (T7e), que es la misma invitación en la forma del móvil y de la pestaña (S18, R2-003): un solo
+     * título, no dos constantes con el mismo literal que se puedan separar.
      */
-    inviteSheetTitle: 'Invita a alguien',
+    inviteCardTitle: 'Invita a alguien',
     inviteCardBody: 'Comparte el enlace o el código. Quien no tenga cuenta entra igual.',
     copyLink: 'Copiar enlace',
     copyCode: 'Copiar código',
