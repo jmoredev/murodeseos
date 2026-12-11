@@ -330,7 +330,7 @@ usuario a ese mismo punto borrando sus datos anteriores. Detalle en
 
 ### Limitaciones conocidas
 
-- **`GroupCard`:** la tarjeta entera es un `Pressable` que contiene otros controles (compartir, menú, filas de miembros). Es un patrón de “interactivo anidado” imperfecto para algunos lectores de pantalla; los controles internos siguen siendo alcanzables por teclado en web.
+- **`GroupCard`:** la tarjeta entera es un `Pressable` que contiene otro control por miembro (la fila que abre su lista). Es un patrón de “interactivo anidado” imperfecto para algunos lectores de pantalla; las filas siguen siendo alcanzables por teclado en web. Desde T7g3 (S19) la tarjeta no lleva ni el menú viejo (⋮ con «Cambiar nombre» / «Eliminar grupo») ni el ↗ de compartir: eran código muerto del grupo del tour —se montaba con `isAdmin={false}` y un compartir vacío— y se retiraron con sus props, su estado y sus manejadores. Renombrar y eliminar viven en la hoja «Opciones» (T7d).
 - **Focus trap completo** (ciclo de tab solo dentro del modal) no está implementado en todos los diálogos; sí hay Escape y retorno de foco básico.
 
 ### Mocks Globales
