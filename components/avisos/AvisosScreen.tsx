@@ -1,0 +1,405 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { AppIcon } from '@/components/ui/AppIcon';
+import { useToast } from '@/components/Toast';
+import {
+    getNotificationCounts,
+    getNotifications,
+    markAllAsRead,
+    markAsRead,
+    type Notification,
+    type NotificationCounts,
+} from '@/lib/notification-utils';
+import { ensureBirthdayReminders } from '@/lib/reminder-utils';
+import { supabase } from '@/lib/supabase';
+import { useIsDesktop } from '@/lib/use-is-desktop';
+import { AVISOS_COPY, summaryLine } from '@/lib/avisos/copy';
+import {
+    DAY_SECTION_LABELS,
+    DAY_SECTION_ORDER,
+    daySectionFor,
+    groupAvisosByDay,
+    type AvisoDaySection,
+    type DaySectionKey,
+} from '@/lib/avisos/grouping';
+import { AVISOS_LIST_LIMIT, buildAvisoRows, type AvisoRow } from '@/lib/avisos/rows';
+import { AvisoRowView } from './AvisoRowView';
+import { AvisosSkeleton } from './AvisosSkeleton';
+import { AvisosEmptyState, AvisosLoadError } from './AvisosStates';
+import { AvisosSettingsCard, AvisosSettingsEntry } from './AvisosSettings';
+
+/**
+ * La pantalla «Avisos» (09 · T8a · S4, S7, S20, S21).
+ *
+ * Es una pieza **suelta**: T8c la monta como cuarta pestaña con el número de sin leer
+ * (`useUnreadAvisos`, `lib/avisos/use-unread-aviso(s)`), y la campana de la cabecera se retira en
+ * ese tramo. Aquí no hay barra de pestañas, ni `?tab=`, ni objetivo del tour: nada de eso.
+ *
+ * Lo que la pantalla decide y por qué:
+ *
+ * - **Dos cuentas exactas** (`getNotificationCounts`, S21): el hilo carga las últimas 20 filas, pero
+ *   la cabecera dice cuántas hay en total. Contar las 20 sería mentir en cuanto hubiera más.
+ * - **Las palabras salen del modelo** (`lib/avisos/`), no de aquí: las frases por tipo, los días,
+ *   la hora relativa y el destino de cada fila se prueban sin render.
+ * - **Marcar al abrir**: una fila con destino se marca leída **antes** de navegar, como la campana
+ *   de hoy; si la escritura falla se navega igual y el error sólo se registra, porque el toque del
+ *   usuario no puede quedarse sin respuesta. Las filas sin destino no se marcan al tocarlas (no son
+ *   un control): para eso está «Marcar todo como leído».
+ * - **«Marcar todo como leído» desaparece cuando no hay nada sin leer** (09 · P3, nota 1): no se
+ *   enseña un botón que no hace nada. Si la escritura falla, se dice con el brindis de error y no
+ *   se anuncia un guardado que no ocurrió.
+ * - **Los estados son los de T6a**: el esqueleto de T2a con la forma de la pantalla, el fallo con
+ *   `AuthAlert` + «Reintentar», y el vacío de P3 con sus dos salidas.
+ * - **Escritorio como D1**: el hilo en la tarjeta ancha y, a la derecha, las celebraciones y los
+ *   ajustes por grupo. El interruptor del dispositivo **no entra** (S20: no hay push).
+ *
+ * Huecos de los tramos siguientes, para que no haya que reescribir esta pantalla:
+ *
+ * - `celebrations` — «Próximas celebraciones» (T8d). En el móvil va entre la entrada a los ajustes y
+ *   el hilo; en escritorio, arriba de la columna derecha. La pieza trae su propio dibujo, su título
+ *   y su tarjeta: aquí no se le pone marco.
+ * - `updatesRow` — la fila sintética de Novedades (T8e), **con su fecha**: se coloca dentro del
+ *   tramo del día que le toca (al final de ese tramo, después de los avisos reales) y no hace falta
+ *   tocar el agrupado. Sin avisos reales, la pantalla no dice que no hay avisos: pinta el tramo de
+ *   la novedad.
+ */
+
+/**
+ * Tema único por suscripción y por montaje, con la misma lección que `NotificationMenu`: un canal
+ * suscrito rechaza callbacks nuevos y el tema repetido hacía que volver a la pestaña no escuchara.
+ */
+let avisosScreenChannelSequence = 0;
+
+/** Un tramo del hilo ya resuelto para pintar, con el hueco de T8e si cae aquí. */
+interface SeccionDelHilo {
+    key: DaySectionKey;
+    label: string;
+    countLabel: string;
+    rows: AvisoRow[];
+}
+
+export interface AvisosUpdatesRow {
+    /** La fecha de la novedad: decide en qué tramo del hilo se pinta. */
+    createdAt: string;
+    /** La fila completa, ya construida por T8e (incluida su ventana de T2a). */
+    node: React.ReactNode;
+}
+
+export interface AvisosScreenProps {
+    userId: string;
+    /** Hueco de T8d: «Próximas celebraciones», con su propio dibujo. */
+    celebrations?: React.ReactNode;
+    /** Hueco de T8e: la fila de Novedades y la fecha que la coloca. */
+    updatesRow?: AvisosUpdatesRow;
+}
+
+function MarkAllButton({ onPress }: { onPress: () => void }) {
+    return (
+        <Pressable
+            onPress={onPress}
+            accessibilityRole="button"
+            accessibilityLabel={AVISOS_COPY.markAll}
+            testID="avisos-mark-all"
+            className="min-h-[48px] flex-row items-center justify-center gap-[7px] rounded-full border-2 border-border-strong bg-surface-container-lowest px-3.5 py-2 active:bg-primary-soft"
+        >
+            <AppIcon
+                name="check"
+                size={19}
+                className="text-primary-dark"
+                accessibilityElementsHidden
+                importantForAccessibility="no"
+            />
+            <Text className="text-[17px] font-display-extrabold text-primary-dark">
+                {AVISOS_COPY.markAll}
+            </Text>
+        </Pressable>
+    );
+}
+
+function DayHeading({ label, countLabel }: { label: string; countLabel: string }) {
+    return (
+        <View className="mt-4 flex-row items-center gap-2.5">
+            <Text
+                accessibilityRole="header"
+                className="text-[19px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink"
+            >
+                {label}
+            </Text>
+            {countLabel ? (
+                <Text className="text-[16px] font-sans-bold leading-[1.2] text-ink-2">
+                    {countLabel}
+                </Text>
+            ) : null}
+            <View
+                className="h-0.5 flex-1 rounded-full bg-border"
+                aria-hidden
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+            />
+        </View>
+    );
+}
+
+export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenProps) {
+    const router = useRouter();
+    const isDesktop = useIsDesktop();
+    const { showToast, ToastComponent } = useToast();
+
+    const [notifications, setNotifications] = useState<Notification[]>([]);
+    const [counts, setCounts] = useState<NotificationCounts>({ unread: 0, total: 0 });
+    const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+    // Cambiar la clave reejecuta la carga: lo usa «Reintentar».
+    const [retryNonce, setRetryNonce] = useState(0);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const load = async (silent: boolean) => {
+            if (!silent) setStatus('loading');
+
+            try {
+                // Las dos lecturas van juntas: sin filas no hay hilo y sin cuentas la cabecera
+                // mentiría. Sólo una de las dos puede fallar sin que la pantalla lo note.
+                const [list, nextCounts] = await Promise.all([
+                    getNotifications(userId, AVISOS_LIST_LIMIT),
+                    getNotificationCounts(userId),
+                ]);
+                if (cancelled) return;
+
+                setNotifications(list);
+                setCounts(nextCounts);
+                setStatus('ready');
+            } catch (error) {
+                if (cancelled) return;
+                console.error('Error cargando los avisos:', error);
+                // Una recarga por tiempo real que falla no borra lo que ya se está leyendo.
+                if (!silent) setStatus('error');
+            }
+        };
+
+        // Los avisos de cumpleaños y onomástica los genera un RPC, una vez por montaje (no en cada
+        // recarga: sería una llamada por fila). La suscripción recoge lo que inserte.
+        void ensureBirthdayReminders();
+        void load(false);
+
+        avisosScreenChannelSequence += 1;
+
+        const channel = supabase
+            .channel(`avisos_${userId}_${avisosScreenChannelSequence}`)
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'notifications',
+                    filter: `user_id=eq.${userId}`,
+                },
+                () => {
+                    void load(true);
+                },
+            )
+            .subscribe();
+
+        return () => {
+            cancelled = true;
+            supabase.removeChannel(channel);
+        };
+    }, [userId, retryNonce]);
+
+    const abrirAviso = async (row: AvisoRow) => {
+        if (row.unread) {
+            try {
+                await markAsRead(row.id);
+                setNotifications((prev) =>
+                    prev.map((n) => (n.id === row.id ? { ...n, is_read: true } : n)),
+                );
+                setCounts((prev) => ({ ...prev, unread: Math.max(0, prev.unread - 1) }));
+            } catch (error) {
+                // El toque no puede quedarse sin respuesta: se navega igual y el aviso sigue sin
+                // leer, que es lo que la base tiene.
+                console.error('Error marcando el aviso como leído:', error);
+            }
+        }
+
+        if (row.href) router.push({ ...row.href } as Parameters<typeof router.push>[0]);
+    };
+
+    const marcarTodoLeido = async () => {
+        try {
+            await markAllAsRead(userId);
+            setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+            setCounts((prev) => ({ ...prev, unread: 0 }));
+        } catch (error) {
+            console.error('Error marcando todos los avisos como leídos:', error);
+            showToast(AVISOS_COPY.markAllFailed, 'error');
+        }
+    };
+
+    if (status === 'loading') return <AvisosSkeleton isDesktop={isDesktop} />;
+    if (status === 'error') {
+        return <AvisosLoadError onRetry={() => setRetryNonce((nonce) => nonce + 1)} />;
+    }
+
+    // Un solo «ahora» para todo el pintado: si cada fila mirara el reloj, un aviso podría caer en
+    // «Hoy» por su sección y en «ayer» por su hora en la misma pantalla.
+    const now = new Date();
+    const rows = buildAvisoRows(notifications, now);
+    const sections = groupAvisosByDay(rows, now);
+    const tramoDeNovedades = updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
+
+    // El tramo donde cae la novedad de T8e, aunque todavía no tenga avisos reales.
+    const porTramo = new Map<DaySectionKey, AvisoDaySection<AvisoRow>>(
+        sections.map((section) => [section.key, section]),
+    );
+    if (tramoDeNovedades && !porTramo.has(tramoDeNovedades)) {
+        porTramo.set(tramoDeNovedades, {
+            key: tramoDeNovedades,
+            label: DAY_SECTION_LABELS[tramoDeNovedades],
+            count: 0,
+            countLabel: '',
+            items: [],
+        });
+    }
+
+    const secciones: SeccionDelHilo[] = DAY_SECTION_ORDER.filter((key) => porTramo.has(key)).map(
+        (key) => {
+            const section = porTramo.get(key) as AvisoDaySection<AvisoRow>;
+
+            return {
+                key,
+                label: section.label,
+                countLabel: section.countLabel,
+                rows: section.items,
+            };
+        },
+    );
+
+    const hayAvisos = rows.length > 0;
+    // La frase se compone una sola vez (`summaryLine`) y aquí sólo se parte para poner en negrita
+    // su primer trozo, como el artboard: la copia no vive en dos sitios.
+    const summary = summaryLine(counts.unread, counts.total);
+    const parteSinLeer = `${counts.unread} sin leer`;
+
+    const cabecera = (
+        <View className="min-w-0">
+            <Text
+                accessibilityRole="header"
+                className="text-[29px] font-display-extrabold leading-[1.14] tracking-[-0.02em] text-ink"
+            >
+                {AVISOS_COPY.title}
+            </Text>
+            <Text testID="avisos-summary" className="mt-1 text-[17px] leading-[1.3] text-ink-2">
+                {counts.unread > 0 ? (
+                    <>
+                        <Text className="font-display-extrabold text-primary-dark">
+                            {parteSinLeer}
+                        </Text>
+                        {summary.slice(parteSinLeer.length)}
+                    </>
+                ) : (
+                    summary
+                )}
+            </Text>
+        </View>
+    );
+
+    const hilo = hayAvisos || updatesRow ? (
+        <View>
+            {secciones.map((seccion) => (
+                <View key={seccion.key} testID={`aviso-dia-${seccion.key}`}>
+                    <DayHeading label={seccion.label} countLabel={seccion.countLabel} />
+                    <View className="mt-2 gap-1.5">
+                        {seccion.rows.map((row) => (
+                            <AvisoRowView
+                                key={row.id}
+                                row={row}
+                                onPress={abrirAviso}
+                                isDesktop={isDesktop}
+                            />
+                        ))}
+                        {tramoDeNovedades === seccion.key ? updatesRow?.node : null}
+                    </View>
+                </View>
+            ))}
+
+            {hayAvisos ? (
+                <Text className="mt-3 text-center text-[16px] leading-[1.35] text-ink-2">
+                    {AVISOS_COPY.footer}
+                </Text>
+            ) : null}
+        </View>
+    ) : (
+        <AvisosEmptyState
+            onGroups={() =>
+                router.push(AVISOS_COPY.groupsTabHref as Parameters<typeof router.push>[0])
+            }
+            onSettings={() =>
+                router.push(AVISOS_COPY.groupSettingsHref as Parameters<typeof router.push>[0])
+            }
+        />
+    );
+
+    const irAAjustes = () =>
+        router.push(AVISOS_COPY.groupSettingsHref as Parameters<typeof router.push>[0]);
+
+    if (isDesktop) {
+        return (
+            <View testID="avisos" className="flex-1 bg-surface">
+                <ScrollView
+                    className="flex-1"
+                    contentContainerStyle={{ paddingVertical: 16, paddingHorizontal: 24, paddingBottom: 40 }}
+                >
+                    <View className="w-full max-w-[1180px] self-center grid grid-cols-[1fr_340px] items-start gap-6">
+                        <View className="min-w-0 rounded-[20px] border border-border bg-surface-container-lowest p-4 shadow-sh-1">
+                            <View className="flex-row items-start justify-between gap-5">
+                                {cabecera}
+                                {counts.unread > 0 ? (
+                                    <View className="shrink-0 pt-0.5">
+                                        <MarkAllButton onPress={marcarTodoLeido} />
+                                    </View>
+                                ) : null}
+                            </View>
+
+                            {hilo}
+                        </View>
+
+                        <View className="min-w-0 gap-3">
+                            {celebrations}
+                            <AvisosSettingsCard onPress={irAAjustes} />
+                        </View>
+                    </View>
+                </ScrollView>
+
+                {ToastComponent}
+            </View>
+        );
+    }
+
+    return (
+        <View testID="avisos" className="flex-1 bg-surface">
+            <ScrollView
+                className="flex-1"
+                contentContainerStyle={{ padding: 16, paddingBottom: 32 }}
+            >
+                {cabecera}
+
+                {counts.unread > 0 ? (
+                    <View className="mt-1.5 flex-row">
+                        <MarkAllButton onPress={marcarTodoLeido} />
+                    </View>
+                ) : null}
+
+                <AvisosSettingsEntry onPress={irAAjustes} />
+
+                {celebrations ? <View className="mt-3.5">{celebrations}</View> : null}
+
+                {hilo}
+            </ScrollView>
+
+            {ToastComponent}
+        </View>
+    );
+}

@@ -125,6 +125,46 @@ export async function markAsRead(notificationId: string) {
 }
 
 /**
+ * Las dos cuentas de la pantalla de Avisos (09 · P1, S21).
+ */
+export interface NotificationCounts {
+    /** Todas las filas del usuario, no sólo las 20 que se listan. */
+    total: number;
+    /** Las que todavía no se han leído. */
+    unread: number;
+}
+
+/**
+ * Cuenta las filas de `notifications` del usuario con `count: 'exact', head: true`: dos consultas
+ * que no traen ninguna fila, para que la cabecera de Avisos pueda decir «2 sin leer · de 7 en
+ * total» sin mentir cuando el hilo sólo carga las últimas 20 (S21).
+ *
+ * Un error se propaga: una pantalla que dice «Nada sin leer» porque la consulta falló estaría
+ * mintiendo, y el que llama ya sabe pintar el fallo con su «Reintentar».
+ */
+export async function getNotificationCounts(userId: string): Promise<NotificationCounts> {
+    const totalResult = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId);
+
+    if (totalResult.error) throw totalResult.error;
+
+    const unreadResult = await supabase
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', userId)
+        .eq('is_read', false);
+
+    if (unreadResult.error) throw unreadResult.error;
+
+    return {
+        total: totalResult.count ?? 0,
+        unread: unreadResult.count ?? 0,
+    };
+}
+
+/**
  * Marca todas las notificaciones del usuario como leídas
  */
 export async function markAllAsRead(userId: string) {
