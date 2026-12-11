@@ -1164,3 +1164,7 @@ reliability; escalada por ítem 3): **aprobada**, acuse quemado. Sus avisos, arr
 (docs). Suite 158 / 1848 + 1 todo; tsc y eslint 0. Capturas con Playwright a 360×640 y 1280×800 contra :8082: vacío de P3,
 pestaña activa, tarjeta «Avisos por grupo», sin desbordamiento horizontal. `browse` (navegador real, Brave) no respondió a CDP
 (`Page.enable` sin respuesta en 10 s, también tras `browse restart`).
+
+L77 — 2026-12-11, decisiones del propietario (ask_user_question): pestañas — «Sí, «Mi lista» y «Perfil» en las dos
+(Recomendado)» (en móvil y escritorio: «Mi lista · Personas · Avisos · Perfil», como S20); entrega — «Push + PR contra
+feat/rediseno (Recomendado)» (después del renombrado); después — «T8g: arreglar los avisos de cumpleaños duplicados».
