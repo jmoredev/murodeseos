@@ -467,8 +467,10 @@ async function gotoGroupDetail(page: Page): Promise<string> {
  * cuando lo hay y es «Avisos» cuando no (09 · nota 4), así que se busca por el prefijo y nunca por
  * el número: el fixture puede tener avisos pendientes o no, y la prueba no depende de ello.
  *
- * En el móvil la pestaña es un `button` del dock; en escritorio, un `tab` de la tablist. El armazón
- * de una sub-ruta no cambia de pestaña: navega a `/?tab=avisos` (el `?tab=` de siempre, S7).
+ * En el móvil la pestaña es un `button` del dock; en escritorio, un `tab` de la tablist. La pestaña
+ * es **estado**, como las otras tres: tocarla pinta su pantalla y no cambia el pathname (el `?tab=`
+ * sólo se lee al cargar la portada, ver `app/index.tsx`), así que lo que se espera es la pantalla.
+ * El `?tab=avisos` de S21 se comprueba en la prueba de la pestaña, abriendo la dirección.
  */
 async function abrirPestanaAvisos(page: Page): Promise<void> {
     const pestana = page
@@ -478,8 +480,7 @@ async function abrirPestanaAvisos(page: Page): Promise<void> {
         .first();
 
     await pestana.click();
-    await expect(page).toHaveURL(/\?tab=avisos/, { timeout: 15000 });
-    await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Avisos', exact: true })).toBeVisible({ timeout: 15000 });
 }
 
 test.describe('Diseño móvil a 360px', () => {
@@ -883,5 +884,14 @@ test.describe('Pestaña Avisos a 360px (T8c)', () => {
         // La pantalla de 09, con su entrada a los avisos por grupo (la ruta nueva de T8b).
         await expect(page.getByText('Avisos por grupo').first()).toBeVisible({ timeout: 15000 });
         await expectNoHorizontalOverflow(page, '/?tab=avisos');
+
+        // S21: `?tab=avisos` abre la pestaña desde una dirección (el `?tab=` de siempre, S7). Aquí se
+        // abre la dirección de verdad: la pestaña es estado y tocarla no cambia el pathname.
+        await page.goto('/?tab=avisos');
+        await expect(
+            page.getByRole('heading', { name: 'Avisos', exact: true }),
+            '/?tab=avisos no pinta la pantalla de Avisos.',
+        ).toBeVisible({ timeout: 15000 });
+        await expectNoHorizontalOverflow(page, '/?tab=avisos (dirección)');
     });
 });

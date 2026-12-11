@@ -395,7 +395,13 @@ describe('los huecos de T8d y T8e', () => {
         );
     });
 
-    it('sin avisos pero con Novedades, no dice que no hay avisos', async () => {
+    it('sin avisos manda el vacío de P3: ni hilo ni fila de Novedades', async () => {
+        // S20 («… y el vacío») y 09 · P3: el vacío explica qué llegará y ofrece sus dos salidas, y P3
+        // **no dibuja la fila de Novedades**. Antes esta prueba fijaba lo contrario —un tramo del día
+        // con la novedad y sin vacío—: `AvisosTab` siempre pasa `updatesRow` (hay entradas en
+        // `lib/updates.ts`), así que esa regla dejaba a una cuenta sin avisos sin su pantalla de P3 y
+        // con un hilo de una sola fila sintética. La novedad sigue pintándose cuando hay avisos
+        // reales (la prueba de arriba, «coloca la fila de Novedades en el tramo que le toca»).
         vi.mocked(getNotifications).mockResolvedValue([]);
         vi.mocked(getNotificationCounts).mockResolvedValue({ unread: 0, total: 0 });
 
@@ -406,8 +412,9 @@ describe('los huecos de T8d y T8e', () => {
             },
         });
 
-        expect(await screen.findByText('Novedades de la app (T8e)')).toBeInTheDocument();
-        expect(screen.queryByText('Todavía no hay avisos')).not.toBeInTheDocument();
+        expect(await screen.findByTestId('avisos-empty')).toBeInTheDocument();
+        expect(screen.queryByText('Novedades de la app (T8e)')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('aviso-dia-yesterday')).not.toBeInTheDocument();
     });
 });
 

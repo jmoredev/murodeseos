@@ -91,4 +91,23 @@ describe('la pestaña Avisos (T8d, T8e)', () => {
         expect(await screen.findByText('Próximas celebraciones')).toBeInTheDocument();
         expect(screen.getAllByText(/Novedades de la app/).length).toBeGreaterThan(0);
     });
+
+    /**
+     * S20 («… y el vacío») y 09 · P3: una cuenta sin avisos ve el vacío que explica qué llegará y sus
+     * dos salidas, **no** un tramo del día con la fila de Novedades y nada más. `AvisosTab` siempre
+     * pasa `updatesRow` (hay entradas en `lib/updates.ts`), así que el vacío no puede depender de que
+     * ese hueco venga vacío: la fila de Novedades se cuelga del hilo cuando hay avisos reales, y P3 no
+     * la dibuja.
+     */
+    it('sin avisos reales pinta el vacío de P3 y ninguna fila de Novedades', async () => {
+        vi.mocked(getNotifications).mockResolvedValue([]);
+        vi.mocked(getNotificationCounts).mockResolvedValue({ unread: 0, total: 0 });
+
+        render(<AvisosTab userId="yo" />);
+
+        expect(await screen.findByTestId('avisos-empty')).toBeInTheDocument();
+        // Ni la fila de Novedades ni el tramo del día que existía sólo para colgarla.
+        expect(screen.queryByTestId('novedades-row')).toBeNull();
+        expect(screen.queryByTestId('aviso-dia-today')).toBeNull();
+    });
 });

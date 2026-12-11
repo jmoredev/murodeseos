@@ -103,8 +103,14 @@ test.describe('Avisos por grupo', () => {
         await expect(page).toHaveURL(new RegExp(`/groups/${groupId}/avisos`));
         await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 20000 });
 
-        // …y la vuelta de T7f regresa al índice.
-        await page.getByLabel(groupName).click();
+        // …y la vuelta de T7f regresa al índice. La vuelta es el enlace de T7f, que lleva el
+        // **nombre del grupo** por etiqueta (`AuthBackLink` en
+        // `GroupNotificationSettingsScreen`): se busca por su `testID` y se comprueba la etiqueta
+        // aparte, porque la pantalla del índice sigue montada debajo en la pila del router y su
+        // fila se llama igual —`getByLabel(groupName)` casa con las dos y rompe en modo estricto.
+        const volver = page.getByTestId('avisos-back');
+        await expect(volver).toHaveAccessibleName(groupName);
+        await volver.click();
         await expect(page).toHaveURL(/\/avisos\/grupos/);
     });
 });

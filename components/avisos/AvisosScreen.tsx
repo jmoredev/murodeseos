@@ -70,8 +70,10 @@ import { AvisosSettingsCard, AvisosSettingsEntry } from './AvisosSettings';
  *   y su tarjeta: aquí no se le pone marco.
  * - `updatesRow` — la fila sintética de Novedades (T8e), **con su fecha**: se coloca dentro del
  *   tramo del día que le toca (al final de ese tramo, después de los avisos reales) y no hace falta
- *   tocar el agrupado. Sin avisos reales, la pantalla no dice que no hay avisos: pinta el tramo de
- *   la novedad.
+ *   tocar el agrupado. La fila **viaja con el hilo**: sin avisos reales manda el vacío de P3 (S20,
+ *   «… y el vacío»), que es la pantalla que explica qué llegará y ofrece sus dos salidas, y P3 no
+ *   dibuja ninguna fila de Novedades —enseñar un tramo del día con una sola fila sintética no es ni
+ *   el hilo ni el vacío—.
  */
 
 /**
@@ -264,9 +266,15 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
     const rows = buildAvisoRows(splitCelebrationNotifications(notifications).others, now);
     const celebraciones = celebrations?.({ notifications, now }) ?? null;
     const sections = groupAvisosByDay(rows, now);
-    const tramoDeNovedades = updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
+    // El hilo son los avisos reales. Sin ninguno manda el vacío de P3 (S20, «… y el vacío»), también
+    // cuando hay una novedad que pintar o celebraciones arriba: la fila de Novedades es **una fila
+    // del hilo** (T8e) y no hay hilo que la sostenga, así que no se pinta (P3 tampoco la dibuja).
+    const hayAvisos = rows.length > 0;
+    const tramoDeNovedades =
+        hayAvisos && updatesRow ? daySectionFor(updatesRow.createdAt, now) : null;
 
-    // El tramo donde cae la novedad de T8e, aunque todavía no tenga avisos reales.
+    // El tramo donde cae la novedad de T8e, cuando el día aún no tiene avisos reales (p. ej. la
+    // novedad es de ayer y los avisos son de hoy): el tramo se crea vacío para colgarla.
     const porTramo = new Map<DaySectionKey, AvisoDaySection<AvisoRow>>(
         sections.map((section) => [section.key, section]),
     );
@@ -293,7 +301,6 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
         },
     );
 
-    const hayAvisos = rows.length > 0;
     // La frase se compone una sola vez (`summaryLine`) y aquí sólo se parte para poner en negrita
     // su primer trozo, como el artboard: la copia no vive en dos sitios.
     const summary = summaryLine(counts.unread, counts.total);
@@ -322,7 +329,7 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
         </View>
     );
 
-    const hilo = hayAvisos || updatesRow ? (
+    const hilo = hayAvisos ? (
         <View>
             {secciones.map((seccion) => (
                 <View key={seccion.key} testID={`aviso-dia-${seccion.key}`}>
