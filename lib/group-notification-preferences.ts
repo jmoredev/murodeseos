@@ -72,22 +72,23 @@ function isKnownType(value: string): value is GroupNotificationType {
     return GROUP_NOTIFICATION_OPTIONS.some((option) => option.type === value);
 }
 
-/** Carga las preferencias del usuario en un grupo, aplicándolas sobre los valores por defecto. */
-export async function getGroupNotificationPreferences(
-    userId: string,
-    groupId: string
-): Promise<GroupNotificationPreferences> {
-    const preferences = defaultGroupNotificationPreferences();
+interface PreferenceRow {
+    notification_type: string;
+    enabled: boolean;
+}
 
-    const { data, error } = await supabase
-        .from('group_notification_preferences')
-        .select('notification_type, enabled')
-        .eq('user_id', userId)
-        .eq('group_id', groupId);
-
-    if (error) throw error;
-
-    for (const row of data ?? []) {
+/**
+ * Aplica las filas guardadas sobre los valores por defecto.
+ *
+ * Es el invariante único de este módulo —"sin fila = activado", los tipos desconocidos se ignoran—
+ * y lo comparten la lectura de un grupo y la de varios: así el índice «Avisos por grupo» no puede
+ * resolver las preferencias de otra manera que la pantalla del grupo (T8b).
+ */
+function applyPreferenceRows(
+    preferences: GroupNotificationPreferences,
+    rows: readonly PreferenceRow[]
+): GroupNotificationPreferences {
+    for (const row of rows) {
         if (isKnownType(row.notification_type)) {
             preferences[row.notification_type] = row.enabled;
         }
@@ -96,6 +97,61 @@ export async function getGroupNotificationPreferences(
     }
 
     return preferences;
+}
+
+/** Carga las preferencias del usuario en un grupo, aplicándolas sobre los valores por defecto. */
+export async function getGroupNotificationPreferences(
+    userId: string,
+    groupId: string
+): Promise<GroupNotificationPreferences> {
+    const { data, error } = await supabase
+        .from('group_notification_preferences')
+        .select('notification_type, enabled')
+        .eq('user_id', userId)
+        .eq('group_id', groupId);
+
+    if (error) throw error;
+
+    return applyPreferenceRows(defaultGroupNotificationPreferences(), (data ?? []) as PreferenceRow[]);
+}
+
+/**
+ * Las preferencias del usuario en **varios** grupos, en **una** lectura (T8b: «Avisos por grupo»).
+ *
+ * Por qué existe: el índice pinta una fila por grupo tuyo, y una lectura por grupo sería N+1 sobre
+ * una lista que crece con la persona. La consulta es una sola (`group_id in (...)`), y cada grupo
+ * sale **siempre** con sus preferencias completas: si no tiene ninguna fila guardada, todas
+ * activadas, que es lo que dice la base. Un tipo desconocido se ignora, igual que en la lectura de
+ * un grupo.
+ *
+ * No cambia el comportamiento de `getGroupNotificationPreferences`: es la misma regla aplicada a
+ * más filas.
+ */
+export async function getGroupNotificationPreferencesForGroups(
+    userId: string,
+    groupIds: readonly string[]
+): Promise<Record<string, GroupNotificationPreferences>> {
+    const ids = [...new Set(groupIds)];
+    if (ids.length === 0) return {};
+
+    const { data, error } = await supabase
+        .from('group_notification_preferences')
+        .select('group_id, notification_type, enabled')
+        .eq('user_id', userId)
+        .in('group_id', ids);
+
+    if (error) throw error;
+
+    const porGrupo: Record<string, GroupNotificationPreferences> = {};
+    for (const id of ids) porGrupo[id] = defaultGroupNotificationPreferences();
+
+    for (const row of (data ?? []) as (PreferenceRow & { group_id: string })[]) {
+        const preferences = porGrupo[row.group_id];
+        // Una fila de un grupo que no se pidió no se inventa: se ignora.
+        if (preferences) applyPreferenceRows(preferences, [row]);
+    }
+
+    return porGrupo;
 }
 
 /**
