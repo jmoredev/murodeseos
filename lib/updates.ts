@@ -147,3 +147,45 @@ export function getLatestUpdate(): AppUpdate | null {
 export function shouldAnnounceUpdate(latest: AppUpdate | null, lastSeenId: string | null): boolean {
     return latest !== null && latest.id !== lastSeenId;
 }
+
+/**
+ * La entrada que este dispositivo ya vio, o `null`.
+ *
+ * Se lee en un solo sitio para que el modal y la fila sintética de Avisos (T8e) no puedan discrepar
+ * sobre qué significa «visto». En el servidor no hay `localStorage` y la respuesta honesta es
+ * «nada visto»: el cliente decide al hidratar, igual que hacía el modal leyéndolo a mano.
+ */
+export function readLastSeenUpdateId(): string | null {
+    if (typeof localStorage === 'undefined') return null;
+    return localStorage.getItem(LAST_SEEN_UPDATE_ID_KEY);
+}
+
+/**
+ * Quién quiere enterarse de que una entrada acaba de marcarse vista.
+ *
+ * Existe por T8e: la fila «Novedades» de la pestaña de Avisos enseña la píldora «Nuevo» mientras la
+ * entrada no se haya visto, y la ventana que la marca se cierra encima de la fila, sin desmontarla.
+ * Sin este aviso la píldora seguiría ahí hasta cambiar de pestaña, que es mentir sobre el estado.
+ */
+const seenListeners = new Set<() => void>();
+
+export function subscribeUpdateSeen(listener: () => void): () => void {
+    seenListeners.add(listener);
+
+    return () => {
+        seenListeners.delete(listener);
+    };
+}
+
+/**
+ * Guarda la entrada como vista **y avisa a quien esté mirando** (`subscribeUpdateSeen`).
+ *
+ * Es exactamente lo que el modal hacía a mano (`setItem` con la misma clave y el mismo `id`); el
+ * `id` es la identidad, nunca la versión (ver la cabecera de este archivo).
+ */
+export function markUpdateSeen(update: AppUpdate | null): void {
+    if (!update || typeof localStorage === 'undefined') return;
+
+    localStorage.setItem(LAST_SEEN_UPDATE_ID_KEY, update.id);
+    for (const listener of [...seenListeners]) listener();
+}

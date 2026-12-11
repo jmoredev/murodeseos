@@ -1,7 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate, shouldAnnounceUpdate } from '@/lib/updates';
+import { Pressable, Text } from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+    getLatestUpdate,
+    markUpdateSeen,
+    readLastSeenUpdateId,
+    shouldAnnounceUpdate,
+} from '@/lib/updates';
+import { UPDATES_COPY } from '@/lib/avisos/updates';
 
 /**
  * Novedades de la versión (12 · P12). La lógica no cambia: se anuncia una vez por **entrada**
@@ -9,8 +17,9 @@ import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate, shouldAnnounceUpdate } from '
  * artboard: cabecera sobre `--primary-soft` con el destello en un tile blanco y la etiqueta
  * `v<release>` en píldora, subtítulo nuevo y la etiqueta «En esta versión» sobre la lista.
  *
- * S9: **no** se añade el enlace «Ver todo el historial en Avisos»; eso llega en T8, cuando Avisos
- * exista como pestaña y con historial.
+ * S9 esperaba a T8 para el enlace «Ver todo el historial en Avisos»: entra en T8e, en el pie, con
+ * el dibujo de `12-estados-globales.html` (P12). Cierra la ventana y lleva a la pestaña Avisos
+ * (`?tab=avisos`, T8c); el orden de los `?tab=` viejos no cambia (S7).
  *
  * La cabecera y el pie quedan fijos y **solo** la lista hace scroll: con ocho novedades la tarjeta
  * es más alta que una pantalla de 720 px y sin esto el botón para cerrar caía fuera del viewport
@@ -65,6 +74,7 @@ export function closeWhatsNew(): void {
 
 export default function WhatsNewModal() {
     const latestUpdate = getLatestUpdate();
+    const router = useRouter();
     const titleRef = useRef<HTMLHeadingElement>(null);
     const previouslyFocused = useRef<HTMLElement | null>(null);
     const [dismissed, setDismissed] = useState(false);
@@ -74,7 +84,7 @@ export default function WhatsNewModal() {
     // `lib/updates.ts` y se prueba sola: acá sólo se le pasa lo que el dispositivo recuerda.
     const shouldAnnounce = useSyncExternalStore(
         () => () => {},
-        () => shouldAnnounceUpdate(latestUpdate, localStorage.getItem(LAST_SEEN_UPDATE_ID_KEY)),
+        () => shouldAnnounceUpdate(latestUpdate, readLastSeenUpdateId()),
         () => false,
     );
 
@@ -91,9 +101,18 @@ export default function WhatsNewModal() {
         setDismissed(true);
         closeWhatsNew();
         // Se guarda el `id` de la entrada, no una versión: es lo que hace que la próxima
-        // publicación vuelva a anunciarse aunque el número de la app no cambie.
-        if (latestUpdate) localStorage.setItem(LAST_SEEN_UPDATE_ID_KEY, latestUpdate.id);
+        // publicación vuelva a anunciarse aunque el número de la app no cambie. `markUpdateSeen`
+        // escribe la misma clave de siempre y avisa a la fila de Novedades de Avisos (T8e), que
+        // deja de decir «Nuevo» sin volver a montarse.
+        markUpdateSeen(latestUpdate);
     }, [latestUpdate]);
+
+    // El enlace del pie (T8e): cierra la ventana —y con ella marca la entrada como vista— y lleva
+    // a la pestaña Avisos. Sin pestaña montada el `?tab=avisos` sigue siendo la dirección cierta.
+    const handleHistory = useCallback(() => {
+        handleClose();
+        router.push(UPDATES_COPY.avisosTabHref as Parameters<typeof router.push>[0]);
+    }, [handleClose, router]);
 
     useEffect(() => {
         if (!isOpen) return;
@@ -184,6 +203,17 @@ export default function WhatsNewModal() {
                     >
                         ¡Entendido!
                     </button>
+                    {/* El enlace del pie de P12: mismo sitio y misma forma que el artboard. */}
+                    <Pressable
+                        onPress={handleHistory}
+                        accessibilityRole="button"
+                        accessibilityLabel={UPDATES_COPY.historyLink}
+                        className="mt-1 min-h-[48px] w-full items-center justify-center rounded-[14px] px-3 py-2 active:bg-primary-soft"
+                    >
+                        <Text className="text-center text-[16px] font-sans-bold text-primary-dark underline">
+                            {UPDATES_COPY.historyLink}
+                        </Text>
+                    </Pressable>
                 </div>
             </div>
         </div>
