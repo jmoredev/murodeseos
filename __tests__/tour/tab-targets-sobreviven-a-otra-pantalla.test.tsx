@@ -14,14 +14,17 @@ import type { TargetRegistry } from '@/lib/tour/targets';
  * layout (S7, D5).
  *
  * El registro de objetivos guarda **una** medida por id y dar de baja un id lo borra: no hay forma de
- * que dos pantallas registren el mismo `tab-*` y sobreviva el alta de la que se queda. Por eso los tres
- * ids son de la portada y de nadie más. El detalle de un grupo y la lista de una persona pintan la
- * misma barra —el dock del móvil, la tablist del escritorio— pero no son la portada, y al desmontarse
- * (el tour vuelve con un `back`, D5) se llevaban por delante la medida que la portada necesitaba para
- * su hueco. La parada `perfil` se quedaba sin tarjeta: sin medida, el velo no pinta nada.
+ * que dos pantallas registren el mismo `tab-*` y sobreviva el alta de la que se queda. Por eso los ids
+ * son de la portada y de nadie más. El detalle de un grupo y la lista de una persona pintan la misma
+ * barra —el dock del móvil, la tablist del escritorio— pero no son la portada, y al desmontarse (el
+ * tour vuelve con un `back`, D5) se llevaban por delante la medida que la portada necesitaba para su
+ * hueco. La parada `perfil` se quedaba sin tarjeta: sin medida, el velo no pinta nada.
+ *
+ * Desde T8c los ids son cuatro: los tres `tab-*` y `notificaciones`, que vive en la pestaña «Avisos»
+ * (S21) y que la parada del guion mide después de pasar por las sub-rutas del tour.
  *
  * La prueba no mira el registro por dentro: monta la portada como la monta `app/index.tsx`, monta
- * encima una sub-ruta como las monta el tour y comprueba lo único que importa —que al volver, los tres
+ * encima una sub-ruta como las monta el tour y comprueba lo único que importa —que al volver, los
  * objetivos siguen medibles—. Y la comprueba en las dos formas de pestaña, porque el guion no sabe en
  * cuál está.
  */
@@ -29,11 +32,11 @@ import type { TargetRegistry } from '@/lib/tour/targets';
 const RAIZ_PORTADA = 'la portada';
 const RAIZ_DETALLE = 'el detalle del grupo';
 
-const IDS = ['tab-deseos', 'tab-grupos', 'tab-perfil'] as const;
+const IDS = ['tab-deseos', 'tab-grupos', 'notificaciones', 'tab-perfil'] as const;
 
-// `ResponsiveLayout` monta el menú de notificaciones, que pide las notificaciones y abre un canal de
-// realtime al montar. Aquí no se prueba nada de eso —ya tiene sus propios tests—, así que se sustituye
-// por dobles locales para que la pantalla se pinte sin red, igual que en `tab-targets.test.tsx`.
+// `ResponsiveLayout` pregunta las dos cuentas de avisos y abre un canal de realtime al montar. Aquí no
+// se prueba nada de eso —ya tiene su propia prueba—, así que se sustituye por dobles locales para que
+// la pantalla se pinte sin red, igual que en `tab-targets.test.tsx`.
 vi.mock('@/lib/supabase', () => ({
     supabase: {
         channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() })),
@@ -43,6 +46,7 @@ vi.mock('@/lib/supabase', () => ({
 
 vi.mock('@/lib/notification-utils', () => ({
     getNotifications: vi.fn(async () => []),
+    getNotificationCounts: vi.fn(async () => ({ unread: 0, total: 0 })),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
 }));
@@ -87,6 +91,7 @@ function Sonda({ registroRef }: { registroRef: { current: TargetRegistry | null 
 function Portada() {
     const deseos = useTourTarget('tab-deseos');
     const grupos = useTourTarget('tab-grupos');
+    const avisos = useTourTarget('notificaciones');
     const perfil = useTourTarget('tab-perfil');
 
     return (
@@ -95,7 +100,7 @@ function Portada() {
             activeTab="wishlist"
             setActiveTab={vi.fn()}
             onSignOut={vi.fn()}
-            objetivosPestanas={{ deseos, grupos, perfil }}
+            objetivosPestanas={{ deseos, grupos, avisos, perfil }}
         >
             <div>{RAIZ_PORTADA}</div>
         </ResponsiveLayout>

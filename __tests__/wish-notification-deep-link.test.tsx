@@ -5,8 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import UserWishlistPage from '@/app/wishlist/[id]/index';
 import { supabase } from '@/lib/supabase';
 
-// El parámetro `wish` lo inyecta `NotificationMenu` al abrir una notificación de
-// deseo añadido: cada test elige sus params.
+// El parámetro `wish` lo inyecta la fila del aviso de deseo añadido
+// (`components/avisos/AvisosScreen.tsx`, que relevó a la campana en T8c): cada test elige sus params.
 let mockParams: Record<string, string> = {};
 
 vi.mock('expo-router', () => ({

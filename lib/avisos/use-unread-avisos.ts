@@ -20,7 +20,7 @@ import { supabase } from '@/lib/supabase';
  *    nada. Una pestaña con un «2» falso es peor que una pestaña sin número.
  *
  * El tema del canal lleva un sufijo único por suscripción y por montaje, igual que en
- * `NotificationMenu`: `supabase.channel()` devuelve el canal ya existente cuando el tema coincide, y
+ * `NotificationMenu` (la campana, retirada en T8c): `supabase.channel()` devuelve el canal ya existente cuando el tema coincide, y
  * un canal suscrito rechaza callbacks nuevos («cannot add postgres_changes callbacks ... after
  * subscribe()»), con lo que volver a la pestaña dejaba de escuchar sin avisar.
  */

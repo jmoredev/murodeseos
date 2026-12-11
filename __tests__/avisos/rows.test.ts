@@ -72,7 +72,7 @@ describe('deseo añadido (09 · P1)', () => {
             HOY,
         );
 
-        // Exactamente el mismo contrato que `NotificationMenu.handleNotificationClick`.
+        // Exactamente el mismo contrato que tenía `NotificationMenu.handleNotificationClick` (retirada en T8c).
         expect(fila.href).toEqual({
             pathname: '/wishlist/[id]',
             params: { id: 'actor-1', name: 'Javier', wish: 'wish-9' },

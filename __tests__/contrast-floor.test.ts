@@ -345,10 +345,12 @@ describe('suelo de contraste AA en text-on-surface/NN (escaneo del repositorio)'
     // tokens sin opacidad) y el recuento quedó en 68.
     // Y de 60 a 50 en T7d: la hoja «Opciones» sustituyó los diálogos viejos de renombrar y eliminar de
     // `GroupsTab` y el recuento quedó en 60.
+    // Y de 50 a 40 en T8c: los Avisos pasaron a pestaña y se borraron la campana (`NotificationMenu`)
+    // y su fila (`NotificationItem`); el recuento quedó en 46.
     expect(
       usagesSeen,
       `el escáner cree haber visto ${usagesSeen} usos de text-on-surface/NN en app/ + components/ (el defecto original eran ${'89'}); si hay menos, el escaneo está roto, no el código`,
-    ).toBeGreaterThan(50);
+    ).toBeGreaterThan(40);
 
     expect(
       offenders,

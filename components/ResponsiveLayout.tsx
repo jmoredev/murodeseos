@@ -1,44 +1,96 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { View, Text, Pressable, ScrollView, Platform } from 'react-native';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { NotificationMenu } from './NotificationMenu';
 import { GlassBar } from './ui/GlassBar';
 import { AppIcon } from '@/components/ui/AppIcon';
 import type { TourTargetProps } from '@/components/tour/TourTargetProvider';
+import type { Tab } from '@/lib/tabs';
+import { useUnreadAvisos } from '@/lib/avisos/use-unread-avisos';
+import { ensureBirthdayReminders } from '@/lib/reminder-utils';
 
 /**
  * Las dos formas de pestaña son objetivo del tour (S7): en escritorio la tablist y en móvil el dock.
  * El hueco sigue a la forma que de verdad está en pantalla y no hay coordenadas escritas a mano; los
- * tres ids son los mismos en las dos formas a propósito, porque una parada del guion no cambia según
- * el ancho.
+ * cuatro ids son los mismos en las dos formas a propósito, porque una parada del guion no cambia
+ * según el ancho (desde T8c el cuarto es `notificaciones`, que vive en la pestaña «Avisos»).
  *
  * Los objetivos **los pone la portada** (`app/index.tsx`) y este componente sólo los esparce: los ids
- * `tab-deseos`, `tab-grupos` y `tab-perfil` son de la portada y de nadie más. El detalle de un grupo y
- * la lista de una persona pintan esta misma barra, pero no son la portada: el guion señala la barra
- * de la portada, y mientras el registro vivió aquí dentro cada sub-ruta reclamaba los mismos ids y, al
- * desmontarse (el tour vuelve con un `back`, D5), su baja se llevaba por delante el alta que la
- * portada necesitaba para el hueco de la parada `perfil`.
+ * `tab-deseos`, `tab-grupos`, `tab-perfil` y `notificaciones` son de la portada y de nadie más. El
+ * detalle de un grupo y la lista de una persona pintan esta misma barra, pero no son la portada: el
+ * guion señala la barra de la portada, y mientras el registro vivió aquí dentro cada sub-ruta
+ * reclamaba los mismos ids y, al desmontarse (el tour vuelve con un `back`, D5), su baja se llevaba
+ * por delante el alta que la portada necesitaba para el hueco de la parada `perfil`.
  *
  * Sin `objetivosPestanas` las pestañas se pintan igual —misma semántica, mismo toque, mismo estilo— y
  * simplemente no son objetivo de nadie: es lo que hace una sub-ruta.
+ *
+ * El armazón es también quien dice **cuántos avisos hay sin leer** (09 · P1/P3/D1 · S20, S21): la
+ * campana de la cabecera se retiró en T8c y su número pasó a la pestaña. De ahí salen dos piezas más:
+ * la generación best-effort de los avisos de cumpleaños/onomástico —que era de la campana y ahora es
+ * del armazón, porque el armazón es lo que monta toda pantalla con sesión, la ficha de grupo
+ * incluida— y el `refresh` del número, que se comparte hacia abajo para que «Marcar todo como leído»
+ * no dependa del eco de tiempo real.
  */
 
 /** Un objetivo por pestaña, listo para esparcir en su `Pressable`. */
 export type ObjetivosDePestanas = {
     deseos: TourTargetProps;
     grupos: TourTargetProps;
+    /** La pestaña «Avisos»: conserva el id del tour `notificaciones` (S7, S21). */
+    avisos: TourTargetProps;
     perfil: TourTargetProps;
 };
 
 interface ResponsiveLayoutProps {
     userId: string;
-    activeTab: 'wishlist' | 'groups' | 'profile';
-    setActiveTab: (tab: 'wishlist' | 'groups' | 'profile') => void;
+    activeTab: Tab;
+    setActiveTab: (tab: Tab) => void;
     children: React.ReactNode;
     onSignOut: () => void;
-    /** Los tres objetivos del tour, si esta pantalla es la portada. Sin ellos, las pestañas no se miden. */
+    /** Los cuatro objetivos del tour, si esta pantalla es la portada. Sin ellos, las pestañas no se miden. */
     objetivosPestanas?: ObjetivosDePestanas;
+}
+
+/**
+ * El `refresh` del número de avisos sin leer, para la pantalla que los cambia.
+ *
+ * El armazón es el dueño del número (es el único que pinta la pestaña) y la pantalla de Avisos es
+ * quien marca leído, así que la pantalla se lo pide al armazón por aquí en vez de esperar a que
+ * llegue el eco de la suscripción de tiempo real. Sin armazón por encima —una prueba de la pantalla
+ * suelta— el valor por defecto no hace nada y la pantalla se pinta igual.
+ */
+export const AvisosUnreadRefreshContext = React.createContext<() => void>(() => {});
+
+export function useAvisosUnreadRefresh(): () => void {
+    return React.useContext(AvisosUnreadRefreshContext);
+}
+
+/**
+ * El nombre accesible de la pestaña dice el número **en palabras** (09 · nota 4): una píldora con un
+ * `2` dentro no es la única señal, y quien no la ve sigue oyendo «Avisos, 2 sin leer». Sin nada
+ * pendiente no hay número que decir y la pestaña se llama, sencillamente, «Avisos» (09 · P3).
+ */
+export function avisosTabLabel(unread: number): string {
+    return unread > 0 ? `Avisos, ${unread} sin leer` : 'Avisos';
+}
+
+/** La píldora del número: existe sólo por encima de cero (09 · P1/P3, D1). */
+function AvisosBadge({ unread, className = '' }: { unread: number; className?: string }) {
+    if (unread <= 0) return null;
+
+    return (
+        <View
+            testID="avisos-badge"
+            className={`min-w-[20px] items-center justify-center rounded-full bg-primary px-1.5 ${className}`}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+        >
+            <Text className="text-center text-[13px] font-sans-bold leading-[20px] text-on-primary">
+                {unread > 99 ? '99+' : unread}
+            </Text>
+        </View>
+    );
 }
 
 function TabLabel({
@@ -68,6 +120,18 @@ export function ResponsiveLayout({
     objetivosPestanas,
 }: ResponsiveLayoutProps) {
     const isDesktop = useIsDesktop();
+    // Las dos cuentas exactas del número de la pestaña (S21) y el `refresh` que la pantalla de Avisos
+    // pide cuando marca leído. El canal de tiempo real va dentro del enganche: era lo que la campana
+    // hacía para refrescar su píldora y se conserva tal cual.
+    const { unread: avisosUnread, refresh: refrescarAvisos } = useUnreadAvisos(userId);
+
+    // La generación de avisos de cumpleaños y onomástico vivía en la campana y se va con ella, no se
+    // pierde: era **una llamada best-effort por montaje** y sigue siendo una por montaje, pero del
+    // armazón, que es lo que monta toda pantalla con sesión (la portada, la ficha de un grupo, la
+    // lista de otra persona). Así el RPC se dispara igual al cargar cualquiera de ellas.
+    useEffect(() => {
+        void ensureBirthdayReminders();
+    }, []);
 
     const scrollToMain = () => {
         if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -134,6 +198,23 @@ export function ResponsiveLayout({
                                     <TabLabel active={activeTab === 'groups'}>Personas</TabLabel>
                                 </Pressable>
                                 <Pressable
+                                    onPress={() => setActiveTab('avisos')}
+                                    {...objetivosPestanas?.avisos}
+                                    {...(Platform.OS === 'web'
+                                        ? ({ role: 'tab' as const, 'aria-selected': activeTab === 'avisos' } as const)
+                                        : {
+                                              accessibilityRole: 'button',
+                                              accessibilityState: { selected: activeTab === 'avisos' },
+                                          })}
+                                    accessibilityLabel={avisosTabLabel(avisosUnread)}
+                                    className={`px-4 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'avisos' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
+                                >
+                                    <View className="flex-row items-center justify-center">
+                                        <TabLabel active={activeTab === 'avisos'}>Avisos</TabLabel>
+                                        <AvisosBadge unread={avisosUnread} className="ml-1.5" />
+                                    </View>
+                                </Pressable>
+                                <Pressable
                                     onPress={() => setActiveTab('profile')}
                                     {...objetivosPestanas?.perfil}
                                     className={`px-4 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'profile' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
@@ -151,7 +232,8 @@ export function ResponsiveLayout({
                         ) : null}
 
                         <View className="flex-row items-center">
-                            <NotificationMenu userId={userId} />
+                            {/* La campana ya no está: su número vive en la pestaña «Avisos» (S20) y su
+                                generación de avisos, en este armazón. */}
                             {isDesktop ? (
                                 <Pressable
                                     onPress={onSignOut}
@@ -202,7 +284,11 @@ export function ResponsiveLayout({
                         testID="app-content"
                         className={`w-full self-center ${isDesktop ? 'max-w-[1280px] px-10 pt-10' : 'max-w-full'}`}
                     >
-                        {children}
+                        {/* El número de la pestaña lo pinta este armazón: las pantallas de dentro
+                            (la de Avisos) piden por aquí que se vuelva a contar al marcar leído. */}
+                        <AvisosUnreadRefreshContext.Provider value={refrescarAvisos}>
+                            {children}
+                        </AvisosUnreadRefreshContext.Provider>
                     </View>
                 </ScrollView>
             </SafeAreaView>
@@ -264,6 +350,34 @@ export function ResponsiveLayout({
                                     className={`text-xs mt-0.5 font-sans-bold ${activeTab === 'groups' ? 'text-primary' : 'text-on-surface/70'}`}
                                 >
                                     Personas
+                                </Text>
+                            </View>
+                        </Pressable>
+
+                        <Pressable
+                            onPress={() => setActiveTab('avisos')}
+                            {...objetivosPestanas?.avisos}
+                            accessibilityRole="button"
+                            accessibilityLabel={avisosTabLabel(avisosUnread)}
+                            accessibilityState={{ selected: activeTab === 'avisos' }}
+                            className={`flex-1 min-w-0 items-center justify-center px-3 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'avisos' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
+                        >
+                            <View className="items-center justify-center" importantForAccessibility="no-hide-descendants">
+                                {/* La píldora del número va sobre el icono, como el artboard (09 · P1):
+                                    sin nada sin leer no se pinta (P3) y el nombre accesible lo dice en
+                                    palabras, así que el color nunca es la única señal. */}
+                                <View className="relative mb-0.5">
+                                    <AppIcon
+                                        name="bell"
+                                        size={20}
+                                        className={activeTab === 'avisos' ? 'text-primary' : 'text-on-surface/70'}
+                                    />
+                                    <AvisosBadge unread={avisosUnread} className="absolute -right-3 -top-2" />
+                                </View>
+                                <Text
+                                    className={`text-xs mt-0.5 font-sans-bold ${activeTab === 'avisos' ? 'text-primary' : 'text-on-surface/70'}`}
+                                >
+                                    Avisos
                                 </Text>
                             </View>
                         </Pressable>

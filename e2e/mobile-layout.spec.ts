@@ -305,8 +305,9 @@ async function expectFormFontSizeAtLeast16(page: Page, route: string) {
 /**
  * One primary action by accessible name must be ≥ 44×44. The labels are the
  * real Spanish accessibilityLabels verified in the code: the mobile dock tabs
- * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Personas' / 'Mi perfil'), the wish
- * primary action and the wish form save (`WishListTab.tsx`: 'Añadir un deseo' / 'Guardar deseo').
+ * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Personas' / 'Avisos' / 'Mi perfil'),
+ * the wish primary action and the wish form save (`WishListTab.tsx`: 'Añadir
+ * un deseo' / 'Guardar deseo').
  */
 async function expectPrimaryActionAtLeast44(route: string, label: string, locator: Locator) {
     const count = await locator.count();
@@ -459,6 +460,28 @@ async function gotoGroupDetail(page: Page): Promise<string> {
     return `/groups/${E2E_CONFIG.group.id}`;
 }
 
+/**
+ * Abre la pestaña «Avisos» desde donde esté la app y espera a la pantalla (T8c · 09 · S20, S21).
+ *
+ * El nombre accesible de la pestaña lleva el número de sin leer en palabras («Avisos, 2 sin leer»)
+ * cuando lo hay y es «Avisos» cuando no (09 · nota 4), así que se busca por el prefijo y nunca por
+ * el número: el fixture puede tener avisos pendientes o no, y la prueba no depende de ello.
+ *
+ * En el móvil la pestaña es un `button` del dock; en escritorio, un `tab` de la tablist. El armazón
+ * de una sub-ruta no cambia de pestaña: navega a `/?tab=avisos` (el `?tab=` de siempre, S7).
+ */
+async function abrirPestanaAvisos(page: Page): Promise<void> {
+    const pestana = page
+        .getByRole('button', { name: /^Avisos(,|$)/ })
+        .or(page.getByRole('tab', { name: /^Avisos(,|$)/ }))
+        .filter({ visible: true })
+        .first();
+
+    await pestana.click();
+    await expect(page).toHaveURL(/\?tab=avisos/, { timeout: 15000 });
+    await expect(page.getByRole('heading', { name: 'Avisos' })).toBeVisible({ timeout: 15000 });
+}
+
 test.describe('Diseño móvil a 360px', () => {
     test('no horizontal overflow on the main in-app routes at 360px', async ({ page }) => {
         await waitAppShellLoaded(page, '/');
@@ -469,6 +492,11 @@ test.describe('Diseño móvil a 360px', () => {
 
         await waitAppShellLoaded(page, '/?tab=profile');
         await expectNoHorizontalOverflow(page, '/?tab=profile');
+
+        // T8c: la cuarta pestaña (09, S20) es una ruta más del armazón y también se mide a 360 px,
+        // con cuatro botones en el dock.
+        await abrirPestanaAvisos(page);
+        await expectNoHorizontalOverflow(page, '/?tab=avisos');
 
         await gotoGroupDetail(page);
         await expectNoHorizontalOverflow(page, `/groups/${E2E_CONFIG.group.id}`);
@@ -509,6 +537,9 @@ test.describe('Diseño móvil a 360px', () => {
         const dockTabs = [
             'Mis deseos',
             'Personas',
+            // T8c: la cuarta pestaña. El nombre accesible lleva el número de sin leer cuando lo hay
+            // («Avisos, 2 sin leer»), así que `getByRole` casa por subcadena.
+            'Avisos',
             'Mi perfil',
         ];
 
@@ -810,5 +841,47 @@ test.describe('Diseño móvil a 360px', () => {
             offenders,
             `Elementos interactivos invisibles en reposo (opacity 0 en el elemento o en la cadena de ancestros): en táctil el usuario no tiene hover, solo toques:\n - ${offenders.join('\n - ')}`,
         ).toEqual([]);
+    });
+});
+
+/**
+ * La cuarta pestaña, a 360 px (09 · T8c · S4, S7, S20, S21).
+ *
+ * La campana de la cabecera se retiró: los avisos son ahora la cuarta pestaña del dock («Mi lista ·
+ * Personas · Avisos · Perfil», S20) y su nombre accesible dice el número de sin leer **en palabras**
+ * («Avisos, 2 sin leer»), nunca sólo la píldora de color (09 · nota 4). Aquí se comprueba lo que la
+ * unidad no puede: que a 360 px caben las cuatro pestañas, que la de Avisos **abre la pantalla** y
+ * que la pantalla es la de 09 (su entrada a «Avisos por grupo», que es la ruta de T8b), sin
+ * desbordamiento horizontal.
+ */
+test.describe('Pestaña Avisos a 360px (T8c)', () => {
+    test('el dock tiene las cuatro pestañas y la de Avisos abre la pantalla', async ({ page }) => {
+        await page.goto('/');
+        await expect(page.getByLabel('Añadir un deseo')).toBeVisible({ timeout: 15000 });
+
+        // Las cuatro, a la vez, con su etiqueta: la etiqueta visible es corta y la accesible lleva el
+        // número cuando lo hay.
+        for (const nombre of [/^Mis deseos$/, /^Personas$/, /^Avisos(,|$)/, /^Mi perfil$/]) {
+            await expect(
+                page.getByRole('button', { name: nombre }).filter({ visible: true }).first(),
+                `falta la pestaña ${String(nombre)} en el dock`,
+            ).toBeVisible();
+        }
+
+        const etiqueta = (await page
+            .getByRole('button', { name: /^Avisos(,|$)/ })
+            .filter({ visible: true })
+            .first()
+            .getAttribute('aria-label')) ?? '';
+        expect(
+            etiqueta,
+            `el nombre accesible de la pestaña es «${etiqueta}»: debe ser «Avisos» o «Avisos, N sin leer» (el número en palabras, 09 · nota 4).`,
+        ).toMatch(/^Avisos(, \d+ sin leer)?$/);
+
+        await abrirPestanaAvisos(page);
+
+        // La pantalla de 09, con su entrada a los avisos por grupo (la ruta nueva de T8b).
+        await expect(page.getByText('Avisos por grupo').first()).toBeVisible({ timeout: 15000 });
+        await expectNoHorizontalOverflow(page, '/?tab=avisos');
     });
 });

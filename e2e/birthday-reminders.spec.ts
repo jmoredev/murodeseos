@@ -6,9 +6,10 @@ import { supabaseAdmin } from './supabase-admin';
  * Avisos de cumpleaños y onomástico (`feat/cumpleanos-onomastico`).
  *
  * Cubre las tres promesas del plan contra la API real:
- *   1. un aviso de cumpleaños se genera al cargar las notificaciones
- *      (`generate_birthday_reminders`, disparado por el mount de
- *      `NotificationMenu`), con `metadata.event_year` del evento próximo;
+ *   1. un aviso de cumpleaños se genera al cargar la app
+ *      (`generate_birthday_reminders`, disparado ahora por el montaje del armazón
+ *      `ResponsiveLayout` —era de la campana hasta T8c—), con `metadata.event_year`
+ *      del evento próximo;
  *   2. la antelación de los avisos se guarda por miembro y grupo a través de la
  *      UI (`group_reminder_settings.lead_days`) y GOBIERNA la generación: con
  *      `lead_days` menor que la distancia al evento el RPC no crea el aviso y
@@ -282,13 +283,27 @@ test.describe('Avisos de cumpleaños y onomástico', () => {
         // Leg por UI: el homenajeado no tiene avatar, así que el icono se
         // renderiza (lo deliberado: SI lo tuviera, la tarjeta mostraría la
         // imagen, no el emoji, y aquí no se debe asertar el carácter 🎂).
-        // El nombre accesible de la tarjeta es su `summary`. El fetch limita a
-        // 20 filas (`lib/notification-utils.ts`), pero la fila nueva es la más
-        // reciente y ningún otro spec tiene antelación de insertarse más de un
-        // puñado de avisos mientras corre: entra de sobra en la lista.
-        const birthdaySummary = `${honoreeName} cumple años pronto en ${groupNameWithReminder}`;
-        await page.getByLabel('Ver notificaciones').click();
-        await expect(page.getByLabel(birthdaySummary)).toBeVisible({ timeout: 15000 });
+        // El nombre accesible de la fila es su frase («X cumple años pronto.»),
+        // más «Sin leer» si toca; se busca por el principio, sin depender de si
+        // ya se marcó leída. El fetch limita a 20 filas
+        // (`lib/notification-utils.ts`), pero la fila nueva es la más reciente y
+        // ningún otro spec tiene antelación de insertarse más de un puñado de
+        // avisos mientras corre: entra de sobra en la lista.
+        //
+        // T8c: los avisos ya no son la campana de la cabecera sino la cuarta
+        // pestaña (`?tab=avisos`, S20); el armazón de la ficha de grupo navega a
+        // esa dirección. En el móvil la pestaña es un `button` del dock y en
+        // escritorio un `tab` de la tablist: el nombre accesible lleva el número de
+        // sin leer cuando lo hay, así que se casa por el prefijo.
+        const birthdayRow = `${honoreeName} cumple años pronto`;
+        await page
+            .getByRole('button', { name: /^Avisos(,|$)/ })
+            .or(page.getByRole('tab', { name: /^Avisos(,|$)/ }))
+            .filter({ visible: true })
+            .first()
+            .click();
+        await expect(page).toHaveURL(/\?tab=avisos/, { timeout: 15000 });
+        await expect(page.getByLabel(birthdayRow).first()).toBeVisible({ timeout: 15000 });
     });
 
     test('desactivar Cumpleaños en su grupo suprime el aviso, y solo en ese grupo', async ({ page }) => {

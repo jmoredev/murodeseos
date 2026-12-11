@@ -13,8 +13,8 @@ import {
     type Notification,
     type NotificationCounts,
 } from '@/lib/notification-utils';
-import { ensureBirthdayReminders } from '@/lib/reminder-utils';
 import { supabase } from '@/lib/supabase';
+import { useAvisosUnreadRefresh } from '@/components/ResponsiveLayout';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { AVISOS_COPY, summaryLine } from '@/lib/avisos/copy';
 import {
@@ -34,9 +34,15 @@ import { AvisosSettingsCard, AvisosSettingsEntry } from './AvisosSettings';
 /**
  * La pantalla «Avisos» (09 · T8a · S4, S7, S20, S21).
  *
- * Es una pieza **suelta**: T8c la monta como cuarta pestaña con el número de sin leer
- * (`useUnreadAvisos`, `lib/avisos/use-unread-aviso(s)`), y la campana de la cabecera se retira en
- * ese tramo. Aquí no hay barra de pestañas, ni `?tab=`, ni objetivo del tour: nada de eso.
+ * Es una pieza **suelta**: la monta la cuarta pestaña del armazón (`?tab=avisos`, T8c), que es quien
+ * pinta el número de sin leer en la pestaña con `useUnreadAvisos`. Desde T8c la campana de la cabecera
+ * ya no existe: esta pantalla es la única forma de leer los avisos.
+ *
+ * Y por eso pide el refresco del número al armazón (`useAvisosUnreadRefresh`): marcar leído aquí
+ * cambia la cuenta que se pinta arriba, y esperar el eco de la suscripción de tiempo real sería
+ * dejar el número mintiendo un instante sin necesidad. La generación de avisos de cumpleaños —que
+ * era de la campana— no está aquí: vive en el armazón, que es lo que monta toda pantalla con sesión
+ * (una llamada por montaje, la misma de antes).
  *
  * Lo que la pantalla decide y por qué:
  *
@@ -147,6 +153,8 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
     const router = useRouter();
     const isDesktop = useIsDesktop();
     const { showToast, ToastComponent } = useToast();
+    // El número de la pestaña lo pinta el armazón; aquí sólo se le pide que se vuelva a contar.
+    const refrescarNumeroDeLaPestana = useAvisosUnreadRefresh();
 
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [counts, setCounts] = useState<NotificationCounts>({ unread: 0, total: 0 });
@@ -180,9 +188,9 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
             }
         };
 
-        // Los avisos de cumpleaños y onomástica los genera un RPC, una vez por montaje (no en cada
-        // recarga: sería una llamada por fila). La suscripción recoge lo que inserte.
-        void ensureBirthdayReminders();
+        // Los avisos de cumpleaños y onomástica los genera un RPC **una vez por montaje del armazón**
+        // (`ResponsiveLayout`, donde vivía la campana), no en cada recarga: sería una llamada por
+        // fila. La suscripción recoge lo que inserte.
         void load(false);
 
         avisosScreenChannelSequence += 1;
@@ -217,6 +225,7 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
                     prev.map((n) => (n.id === row.id ? { ...n, is_read: true } : n)),
                 );
                 setCounts((prev) => ({ ...prev, unread: Math.max(0, prev.unread - 1) }));
+                refrescarNumeroDeLaPestana();
             } catch (error) {
                 // El toque no puede quedarse sin respuesta: se navega igual y el aviso sigue sin
                 // leer, que es lo que la base tiene.
@@ -232,6 +241,7 @@ export function AvisosScreen({ userId, celebrations, updatesRow }: AvisosScreenP
             await markAllAsRead(userId);
             setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
             setCounts((prev) => ({ ...prev, unread: 0 }));
+            refrescarNumeroDeLaPestana();
         } catch (error) {
             console.error('Error marcando todos los avisos como leídos:', error);
             showToast(AVISOS_COPY.markAllFailed, 'error');

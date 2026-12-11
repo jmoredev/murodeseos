@@ -153,7 +153,7 @@ export function Toast({ message, type = 'success', duration, onClose, action }: 
         // sus `Modal` con `position: fixed; zIndex: 9999`
         // (react-native-web/dist/exports/Modal/ModalAnimation.js, `styles.container`,
         // envuelto por ModalContent.js), y por encima cae la hoja completa
-        // `z-[200]` de NotificationMenu.tsx; el `z-[100]` anterior dejaba el
+        // `z-[200]` que usaba la campana de avisos (retirada en T8c); el `z-[100]` anterior dejaba el
         // brindis —p. ej. el aviso de un enlace roto en el modal de detalle de
         // un deseo— pintado detrás del propio modal, invisible: un silencio
         // fingido. Los diálogos propios usan `z-[100]`, así que el nuevo valor

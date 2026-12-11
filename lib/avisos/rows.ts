@@ -25,7 +25,7 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  *
  * **El único destino que se conserva es el de hoy (S16/S21).** Un deseo añadido abre la lista de
  * quien lo publicó con el `?wish=` que abre ese deseo exacto, con el mismo objeto de navegación que
- * `NotificationMenu.handleNotificationClick`; `wish_deleted_by_owner` es la única fila que no
+ * `NotificationMenu.handleNotificationClick` (la campana, retirada en T8c); `wish_deleted_by_owner` es la única fila que no
  * navega además, porque ya no hay nada que abrir. El resto se queda **sin enlace**, que es lo que
  * hace hoy la campana: sólo `wish_added` navegaba y el rediseño no añade un destino que nadie haya
  * pedido.

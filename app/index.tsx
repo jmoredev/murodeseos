@@ -8,6 +8,7 @@ import { parseTabParam, type Tab } from '@/lib/tabs';
 import { GroupsTab } from '@/components/GroupsTab';
 import { WishListTab } from '@/components/WishListTab';
 import { ProfileTab } from '@/components/ProfileTab';
+import { AvisosScreen } from '@/components/avisos/AvisosScreen';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import WhatsNewModal from '@/components/WhatsNewModal';
 import { useTourActive, useTourRequestedTab, useTourTabReporter } from '@/components/tour/TourState';
@@ -147,8 +148,8 @@ export default function LandingPage() {
     useTourTabReporter(activeTab);
 
     /**
-     * Los tres objetivos del tour de las pestañas (S7) son **de la portada**, y por eso se registran
-     * aquí y se le pasan al layout en vez de que el layout los registre por su cuenta.
+     * Los objetivos del tour de las pestañas (S7) son **de la portada**, y por eso se registran aquí
+     * y se le pasan al layout en vez de que el layout los registre por su cuenta.
      *
      * El registro de objetivos guarda una medida por id y dar de baja un id lo borra; mientras los
      * registraba `ResponsiveLayout`, cada pantalla que lo pinta —la portada y también el detalle de un
@@ -156,10 +157,14 @@ export default function LandingPage() {
      * sub-rutas con un `back`, su desmontaje borraba el alta de la portada, que no se vuelve a montar
      * para rehacerla: el recorrido se quedaba sin medida para la parada `perfil` y sin tarjeta.
      *
+     * El cuarto es `notificaciones`: conserva el id del guion (S21) y ahora vive en la pestaña
+     * «Avisos», que es donde el recorrido lo mide desde T8c.
+     *
      * Sin `TourTargetProvider` por encima estos enganches son inertes, como el resto del registro.
      */
     const objetivoDeseos = useTourTarget('tab-deseos');
     const objetivoGrupos = useTourTarget('tab-grupos');
+    const objetivoAvisos = useTourTarget('notificaciones');
     const objetivoPerfil = useTourTarget('tab-perfil');
 
     useEffect(() => {
@@ -199,6 +204,7 @@ export default function LandingPage() {
                     objetivosPestanas={{
                         deseos: objetivoDeseos,
                         grupos: objetivoGrupos,
+                        avisos: objetivoAvisos,
                         perfil: objetivoPerfil,
                     }}
                 >
@@ -215,6 +221,9 @@ export default function LandingPage() {
                         />
                     )}
                     {activeTab === 'profile' && <ProfileTab userId={user.id} />}
+                    {/* La cuarta pestaña (09 · S20, S21): la pantalla de avisos de T8a, sin los huecos
+                        de T8d/T8e en este tramo. `?tab=avisos` la abre desde una dirección. */}
+                    {activeTab === 'avisos' && <AvisosScreen userId={user.id} />}
                 </ResponsiveLayout>
                 {/* Log L4: el tour va primero; el modal de novedades espera a que termine o se
                     salte, en vez de estrenarse encima el mismo día. */}
