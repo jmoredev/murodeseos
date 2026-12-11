@@ -183,12 +183,13 @@ S21 — Límites técnicos de T8 (L75): `?tab=avisos` (los `?tab=` viejos siguen
 - [x] T7g4 — Hoja «Invita a alguien»: R2-001, R2-002, R2-003 y «Compartir…» en el e2e de 360 px. S19 · worker · commit f2a6b87
 - [x] T7g5 — Migración: el disparador del creador exime a los papeles de servicio (R1-002). S19 · worker · commit a8d23c0
 - [x] T7g6 — Migración: salir sin interbloqueo con el borrado del grupo (cerrojo propio). S19 · worker · commit cb87352 + de84df7 + b955d3d
-- [ ] T8a — Datos y pantalla de Avisos (`lib/avisos/`, `components/avisos/`): cuentas, días, filas por tipo con «Sin leer», marcar todo, vacío, esqueleto y error, enlaces. S4, S7, S20, S21 · worker · rama `feat/rediseno-08-avisos` · commit —
-- [ ] T8b — «Avisos por grupo» (`/avisos/grupos`, P6 y su tarjeta de escritorio). S4, S7, S20, S21 · worker · commit —
-- [ ] T8c — Pestaña Avisos (`?tab=avisos`, barra móvil y escritorio con el número), fuera la campana, objetivo del tour. S4, S7, S20, S21 · — · commit —
-- [ ] T8d — Próximas celebraciones (P1, D1). S20, S21 · — · commit —
-- [ ] T8e — Fila de Novedades y «Ver todo el historial en Avisos» en la ventana de T2a. S9, S20, S21 · — · commit —
+- [x] T8a — Datos y pantalla de Avisos (`lib/avisos/`, `components/avisos/`): cuentas, días, filas por tipo con «Sin leer», marcar todo, vacío, esqueleto y error, enlaces. S4, S7, S20, S21 · worker · rama `feat/rediseno-08-avisos` · commit b9a0b63
+- [x] T8b — «Avisos por grupo» (`/avisos/grupos`, P6 y su tarjeta de escritorio). S4, S7, S20, S21 · worker · commit 80ae89b
+- [x] T8c — Pestaña Avisos (`?tab=avisos`, barra móvil y escritorio con el número), fuera la campana, objetivo del tour. S4, S7, S20, S21 · worker · commit 8dd6790 + da06c7a + 58f525e + 278c836
+- [x] T8d — Próximas celebraciones (P1, D1). S20, S21 · worker · commit 5c73873
+- [x] T8e — Fila de Novedades y «Ver todo el historial en Avisos» en la ventana de T2a. S9, S20, S21 · worker · commit afa2f94
 - [ ] T8f — Reserva retirada (migración, avisos anónimos). Pendiente por S20, fuera de T8. · — · commit —
+- [ ] T8g — Avisos de cumpleaños duplicados cuando `generate_birthday_reminders` corre dos veces a la vez (migración: índice único parcial u `on conflict do nothing`, o cerrojo por usuario). Previo a T8, sólo se ve con e2e en paralelo. · — · commit —
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
 - [ ] T11 — Tour nuevo de 9 paradas (14). S4, S7 · — · commit —
@@ -1144,3 +1145,22 @@ esas 20; no hay pestaña, ni días, ni «Sin leer» en palabras, ni celebracione
 disparador para una reserva retirada y `notifications.actor_id` es obligatorio y legible por todos los destinatarios, así que
 avisarla sin romper la sorpresa pide una migración. Decisiones del propietario (ask_user_question) en S20; límites técnicos
 en S21. Reparto: T8a y T8b en paralelo (superficies separadas), luego T8c (monta la pantalla y quita la campana), T8d y T8e.
+
+L76 — 2026-12-11, T8 hecho en `feat/rediseno-08-avisos` (sin subir). Cinco workers (T8a y T8b en paralelo, luego T8c, T8d y
+T8e en paralelo) y el padre conecta los huecos (`AvisosTab`, `da06c7a`). Avisos es la cuarta pestaña («Mis deseos/Deseos ·
+Personas · Avisos · Mi perfil/Perfil»), con el número en palabras y sin campana; la generación de avisos de cumpleaños pasa de
+la campana al armazón, una vez por montaje. Verificación independiente (ítem 3): **PASS** S7, S9, S16, S21 y diferencial de
+código compartido (18/18 igual antes y después); **FAIL** B1: con cero avisos nunca salía el vacío de P3 (la fila de Novedades
+lo tapaba) → `58f525e`. Avisos A1: las etiquetas de las pestañas siguen siendo las de antes, no «Mi lista»/«Perfil» de S20;
+A2: los recordatorios ya no se regeneran si cambia el usuario sin desmontar el armazón (hoy cerrar sesión desmonta). e2e local
+(chromium + Mobile Chrome): primera corrida 166 verdes / 13 rojos; 10 eran pruebas desactualizadas (las pestañas son estado y no
+cambian la URL; el aviso de cumpleaños está en «Próximas celebraciones»; un choque de etiquetas en modo estricto; un `RUN_ID`
+repetido entre proyectos) y 3 inestables (3/3 verdes por separado) → `58f525e`; corrida final 179 verdes, 12 saltados por
+diseño, 1 rojo: `birthday-reminders` por avisos duplicados cuando dos pantallas generan recordatorios a la vez (carrera previa
+en `generate_birthday_reminders`, sin índice único; invisible con un solo worker como en CI) → T8g. Revisión nativa
+`review-8ae60a484079e136` (base `5c73873`, sólo commits: pestaña, campana, conexión y e2e; lentes resilience, readability y
+reliability; escalada por ítem 3): **aprobada**, acuse quemado. Sus avisos, arreglados en `278c836` con RED primero: R4-001
+(sólo celebraciones → no sale el vacío), R2-001 (sin el hueco, los cumpleaños siguen en el hilo), R2-002 (nombre), R2-003
+(docs). Suite 158 / 1848 + 1 todo; tsc y eslint 0. Capturas con Playwright a 360×640 y 1280×800 contra :8082: vacío de P3,
+pestaña activa, tarjeta «Avisos por grupo», sin desbordamiento horizontal. `browse` (navegador real, Brave) no respondió a CDP
+(`Page.enable` sin respuesta en 10 s, también tras `browse restart`).
