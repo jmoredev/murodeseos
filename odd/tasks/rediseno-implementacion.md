@@ -189,7 +189,7 @@ S21 — Límites técnicos de T8 (L75): `?tab=avisos` (los `?tab=` viejos siguen
 - [x] T8d — Próximas celebraciones (P1, D1). S20, S21 · worker · commit 5c73873
 - [x] T8e — Fila de Novedades y «Ver todo el historial en Avisos» en la ventana de T2a. S9, S20, S21 · worker · commit afa2f94
 - [ ] T8f — Reserva retirada (migración, avisos anónimos). Pendiente por S20, fuera de T8. · — · commit —
-- [ ] T8g — Avisos de cumpleaños duplicados cuando `generate_birthday_reminders` corre dos veces a la vez (migración: índice único parcial u `on conflict do nothing`, o cerrojo por usuario). Previo a T8, sólo se ve con e2e en paralelo. · — · commit —
+- [x] T8g — Avisos de cumpleaños duplicados cuando `generate_birthday_reminders` corre dos veces a la vez (migración: índice único parcial u `on conflict do nothing`, o cerrojo por usuario). Previo a T8, sólo se ve con e2e en paralelo. · inline · commit 0e4b09b
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
 - [ ] T11 — Tour nuevo de 9 paradas (14). S4, S7 · — · commit —
@@ -1168,3 +1168,13 @@ pestaña activa, tarjeta «Avisos por grupo», sin desbordamiento horizontal. `b
 L77 — 2026-12-11, decisiones del propietario (ask_user_question): pestañas — «Sí, «Mi lista» y «Perfil» en las dos
 (Recomendado)» (en móvil y escritorio: «Mi lista · Personas · Avisos · Perfil», como S20); entrega — «Push + PR contra
 feat/rediseno (Recomendado)» (después del renombrado); después — «T8g: arreglar los avisos de cumpleaños duplicados».
+
+L78 — 2026-12-12, cierre del renombrado de L77 y de T8g. T8g ya estaba en `0e4b09b` (cerrojo por usuario en
+`generate_birthday_reminders`, migración `20261211140000_birthday_reminders_serialize.sql`); se marca hecho. Renombrado
+`6ad1645`: las pestañas de fuera pasan a «Mi lista · Personas · Avisos · Perfil» en móvil y escritorio (cierra el aviso A1
+de L76), sin cambiar los ids (`wishlist`/`profile`, `?tab=`, `tab-deseos`, `tab-perfil`); tests, e2e, textos del tour y de
+`profile/setup` y docs alineados. Verificación: Vitest 158 / 1857 + 1 todo, tsc y eslint 0. e2e local en :8082 (los seis specs
+tocados, todos los proyectos): 139 verdes, 3 saltados, 4 rojos; webkit y Mobile Safari verdes al repetir (inestables por carga);
+los dos rojos de firefox (escáner de 16 px sin inputs en el formulario y el clic en la casilla de visibilidad) salen igual en
+`HEAD` sin el renombrado: previos y fuera de CI (CI sólo corre chromium, Mobile Chrome y Mobile Safari). Siguiente según L77:
+push + PR contra `feat/rediseno` (decisión del propietario).
