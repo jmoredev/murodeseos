@@ -21,7 +21,10 @@ import { ensureBirthdayReminders } from '@/lib/reminder-utils';
  *    píldora es un número pintado y no puede ser la única señal (09 · nota 4). Sin nada sin leer
  *    **no hay píldora**, pero la pestaña sigue estando y se llama «Avisos» (09 · P3).
  * 2. **El orden es Mi lista · Personas · Avisos · Perfil** (S20), en la tablist de escritorio y en
- *    el dock del móvil, con las etiquetas de siempre para las pestañas que ya existían.
+ *    el dock del móvil, con **las mismas palabras en las dos formas** (L77): «Mi lista» y «Perfil»
+ *    en lugar de «Mis deseos»/«Deseos» y «Mi perfil», y la etiqueta visible siempre igual que el
+ *    nombre accesible. Los ids internos (`wishlist`, `profile`), los `?tab=` y los objetivos del
+ *    tour no cambian (S7).
  * 3. **La campana ya no está**: su «Ver notificaciones» no existe en ninguna de las dos formas.
  * 4. **La generación de avisos de cumpleaños/onomástico no se fue con ella**: es la misma llamada
  *    best-effort, una por montaje del armazón, que hacía `NotificationMenu` — y el armazón es lo que
@@ -139,10 +142,10 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en escritorio (09 · D
         await screen.findByRole('tab', { name: 'Avisos' });
 
         expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
-            'Mis deseos',
+            'Mi lista',
             'Personas',
             'Avisos',
-            'Mi perfil',
+            'Perfil',
         ]);
     });
 
@@ -190,10 +193,10 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en el dock del móvil 
         await screen.findByRole('button', { name: 'Avisos' });
 
         expect(screen.getAllByRole('button').map((boton) => boton.getAttribute('aria-label'))).toEqual([
-            'Mis deseos',
+            'Mi lista',
             'Personas',
             'Avisos',
-            'Mi perfil',
+            'Perfil',
         ]);
     });
 
@@ -225,6 +228,45 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en el dock del móvil 
         await screen.findByRole('button', { name: 'Avisos' });
 
         expect(screen.queryByLabelText('Ver notificaciones')).toBeNull();
+    });
+});
+
+describe('ResponsiveLayout: las cuatro pestañas dicen lo mismo que se oye (S20, L77)', () => {
+    const ETIQUETAS = ['Mi lista', 'Personas', 'Avisos', 'Perfil'];
+
+    it.each(ETIQUETAS)('en la tablist de escritorio, «%s» se ve y se anuncia igual', async (etiqueta) => {
+        anchoDeVentana(1280);
+
+        render(<Arnes />);
+
+        expect(await screen.findByRole('tab', { name: etiqueta })).toHaveTextContent(etiqueta);
+    });
+
+    it.each(ETIQUETAS)('en el dock del móvil, «%s» se ve y se anuncia igual', async (etiqueta) => {
+        anchoDeVentana(375);
+
+        render(<Arnes />);
+
+        expect(await screen.findByRole('button', { name: etiqueta })).toHaveTextContent(etiqueta);
+    });
+
+    it('no queda ninguna pestaña con los nombres viejos en ninguna de las dos formas', async () => {
+        anchoDeVentana(1280);
+        const escritorio = render(<Arnes />);
+
+        await screen.findByRole('tab', { name: 'Avisos' });
+        for (const viejo of ['Mis deseos', 'Mi perfil']) {
+            expect(screen.queryByRole('tab', { name: viejo })).toBeNull();
+        }
+        escritorio.unmount();
+
+        anchoDeVentana(375);
+        render(<Arnes />);
+
+        await screen.findByRole('button', { name: 'Avisos' });
+        for (const viejo of ['Deseos', 'Mis deseos', 'Mi perfil']) {
+            expect(screen.queryByRole('button', { name: viejo })).toBeNull();
+        }
     });
 });
 

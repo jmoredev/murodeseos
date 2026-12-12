@@ -305,7 +305,7 @@ async function expectFormFontSizeAtLeast16(page: Page, route: string) {
 /**
  * One primary action by accessible name must be ≥ 44×44. The labels are the
  * real Spanish accessibilityLabels verified in the code: the mobile dock tabs
- * (`ResponsiveLayout.tsx`: 'Mis deseos' / 'Personas' / 'Avisos' / 'Mi perfil'),
+ * (`ResponsiveLayout.tsx`: 'Mi lista' / 'Personas' / 'Avisos' / 'Perfil'),
  * the wish primary action and the wish form save (`WishListTab.tsx`: 'Añadir
  * un deseo' / 'Guardar deseo').
  */
@@ -536,12 +536,12 @@ test.describe('Diseño móvil a 360px', () => {
 
     test('primary actions are at least 44px, including the wish form save', async ({ page }) => {
         const dockTabs = [
-            'Mis deseos',
+            'Mi lista',
             'Personas',
             // T8c: la cuarta pestaña. El nombre accesible lleva el número de sin leer cuando lo hay
             // («Avisos, 2 sin leer»), así que `getByRole` casa por subcadena.
             'Avisos',
-            'Mi perfil',
+            'Perfil',
         ];
 
         // Home: dock tabs + wish FAB + wish form save button.
@@ -862,7 +862,7 @@ test.describe('Pestaña Avisos a 360px (T8c)', () => {
 
         // Las cuatro, a la vez, con su etiqueta: la etiqueta visible es corta y la accesible lleva el
         // número cuando lo hay.
-        for (const nombre of [/^Mis deseos$/, /^Personas$/, /^Avisos(,|$)/, /^Mi perfil$/]) {
+        for (const nombre of [/^Mi lista$/, /^Personas$/, /^Avisos(,|$)/, /^Perfil$/]) {
             await expect(
                 page.getByRole('button', { name: nombre }).filter({ visible: true }).first(),
                 `falta la pestaña ${String(nombre)} en el dock`,

@@ -141,7 +141,7 @@ export const TOUR_STEPS: readonly TourStep[] = [
         targetId: 'tab-perfil',
         tab: 'profile',
         pages: [
-            'En Mi perfil eliges tu nombre público, tu avatar y tus tallas, para que tus grupos sepan qué regalarte.',
+            'En Perfil eliges tu nombre público, tu avatar y tus tallas, para que tus grupos sepan qué regalarte.',
         ],
     },
     {

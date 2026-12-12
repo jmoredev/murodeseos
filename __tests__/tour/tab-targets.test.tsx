@@ -123,13 +123,16 @@ describe('ResponsiveLayout: la tablist de escritorio sigue siendo la de siempre'
         const { container } = render(<Pintar registroRef={{ current: null }} />);
 
         expect(screen.getByRole('tablist', { name: 'Secciones principales' })).toBeInTheDocument();
-        expect(screen.getByRole('tab', { name: 'Mis deseos' })).toHaveAttribute('aria-selected', 'true');
+        // S20/L77: la primera pestaña se llama «Mi lista» en la tablist (antes «Mis deseos»); el
+        // valor de la URL sigue siendo `wishlist` y el id del tour, `tab-deseos` (S7).
+        expect(screen.getByRole('tab', { name: 'Mi lista' })).toHaveAttribute('aria-selected', 'true');
         // T6a: la pestaña de grupos pasa a llamarse «Personas» (07, S17); el valor de la URL sigue
         // siendo `groups` y el id del tour, `tab-grupos` (S7).
         expect(screen.getByRole('tab', { name: 'Personas' })).toHaveAttribute('aria-selected', 'false');
         // T8c: la cuarta pestaña es «Avisos» (S20), después de Personas y antes de Perfil.
         expect(screen.getByRole('tab', { name: 'Avisos' })).toHaveAttribute('aria-selected', 'false');
-        expect(screen.getByRole('tab', { name: 'Mi perfil' })).toHaveAttribute('aria-selected', 'false');
+        // S20/L77: y la última es «Perfil» (antes «Mi perfil»), con `?tab=profile` y `tab-perfil`.
+        expect(screen.getByRole('tab', { name: 'Perfil' })).toHaveAttribute('aria-selected', 'false');
 
         // El contenido sigue donde estaba.
         expect(container.textContent).toContain(RAIZ);
@@ -158,12 +161,12 @@ describe('ResponsiveLayout: el dock de móvil sigue siendo el de siempre', () =>
 
         expect(screen.queryByRole('tablist')).toBeNull();
 
-        // En móvil las pestañas son botones del dock, con su etiqueta de siempre. Las clases de
+        // En móvil las pestañas son botones del dock, con la etiqueta de S20 (L77). Las clases de
         // NativeWind no llegan al DOM en las pruebas (se compilan en el empaquetado), así que lo
         // que se ancla aquí es la semántica que sí se puede leer: el nombre y el toque.
-        expect(screen.getByRole('button', { name: 'Mis deseos' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Mi lista' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Mi perfil' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Perfil' })).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Personas' }));
 

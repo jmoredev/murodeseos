@@ -21,7 +21,7 @@ export type TourStep = {
      * Pestaña de la pantalla principal en la que vive la parada.
      *
      * Es distinto de `route`, y por eso son dos campos: las pestañas de la portada no son rutas del
-     * navegador, son estado (`setActiveTab`). Pedir `/` para ir de «Deseos» a «Grupos» recargaría la
+     * navegador, son estado (`setActiveTab`). Pedir `/` para ir de «Mi lista» a «Personas» recargaría la
      * pantalla y volvería a montar la lista que se está midiendo.
      */
     tab?: Tab;

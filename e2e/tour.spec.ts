@@ -157,7 +157,7 @@ async function cerrarNovedades(page: Page): Promise<void> {
  * recorrido vuelve de una sub-ruta, y sus elementos siguen contando para un localizador por
  * `aria-label`.
  */
-async function abrirPestana(page: Page, nombre: 'Mis deseos' | 'Personas'): Promise<void> {
+async function abrirPestana(page: Page, nombre: 'Mi lista' | 'Personas'): Promise<void> {
     await page.getByLabel(nombre, { exact: true }).filter({ visible: true }).click();
 }
 
@@ -198,7 +198,7 @@ test.describe('Tour de primer inicio', () => {
             await expect(page.getByRole('button', { name: 'Siguiente página del tour' })).toBeVisible();
 
             // --- S2/S7: el hueco resaltado rodea la pestaña y la tarjeta no lo tapa ----------
-            const objetivo = page.getByLabel('Mis deseos', { exact: true });
+            const objetivo = page.getByLabel('Mi lista', { exact: true });
             await expect(objetivo).toBeVisible();
 
             await expect
@@ -328,7 +328,7 @@ test.describe('Tour de primer inicio', () => {
             // --- S4/D1: los datos de ejemplo se van con el tour, y la cuenta sigue vacía ------
             await cerrarNovedades(page);
 
-            await abrirPestana(page, 'Mis deseos');
+            await abrirPestana(page, 'Mi lista');
             await expect(page.getByTestId('tour-demo-wishes')).toHaveCount(0);
             for (const deseo of DEMO_WISHES) {
                 await expect(page.getByText(deseo.title, { exact: true })).toHaveCount(0);

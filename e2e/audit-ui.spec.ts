@@ -52,7 +52,10 @@ const PANTALLAS: { nombre: string; preparar: (page: import('@playwright/test').P
             // Las pestañas de este layout son `accessibilityRole="button"`, no `role="tab"`: buscar
             // por rol no encontraba nada y el informe auditaba la pantalla anterior. Se busca por la
             // etiqueta accesible, que existe igual en la barra de escritorio y en la flotante móvil.
-            const tab = page.getByLabel('Mi perfil', { exact: true }).first();
+            // T3a/T8: el perfil es el índice de 10 y la pestaña se llama «Perfil» en las dos formas
+            // del armazón (S20, L77). Se busca por la etiqueta accesible, que existe igual en la
+            // barra de escritorio y en la flotante móvil.
+            const tab = page.getByLabel('Perfil', { exact: true }).first();
             await tab.waitFor({ state: 'visible', timeout: 15000 });
             await tab.click();
             await page.waitForTimeout(400);

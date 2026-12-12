@@ -15,6 +15,12 @@ import { ensureBirthdayReminders } from '@/lib/reminder-utils';
  * cuatro ids son los mismos en las dos formas a propósito, porque una parada del guion no cambia
  * según el ancho (desde T8c el cuarto es `notificaciones`, que vive en la pestaña «Avisos»).
  *
+ * Las dos formas dicen **las mismas cuatro palabras** —«Mi lista · Personas · Avisos · Perfil»
+ * (S20, L77)—, y la etiqueta visible es siempre el nombre accesible de la pestaña: la forma no
+ * cambia el nombre de nada. Lo que **no** cambia es lo de dentro, porque lo fijan enlaces guardados
+ * y el guion del tour (S7): los valores `wishlist`/`profile`, los `?tab=` y los ids `tab-deseos` y
+ * `tab-perfil`.
+ *
  * Los objetivos **los pone la portada** (`app/index.tsx`) y este componente sólo los esparce: los ids
  * `tab-deseos`, `tab-grupos`, `tab-perfil` y `notificaciones` son de la portada y de nadie más. El
  * detalle de un grupo y la lista de una persona pintan esta misma barra, pero no son la portada: el
@@ -178,10 +184,10 @@ export function ResponsiveLayout({
                                               accessibilityRole: 'button',
                                               accessibilityState: { selected: activeTab === 'wishlist' },
                                           })}
-                                    accessibilityLabel="Mis deseos"
+                                    accessibilityLabel="Mi lista"
                                     className={`px-4 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'wishlist' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
                                 >
-                                    <TabLabel active={activeTab === 'wishlist'}>Mis deseos</TabLabel>
+                                    <TabLabel active={activeTab === 'wishlist'}>Mi lista</TabLabel>
                                 </Pressable>
                                 <Pressable
                                     onPress={() => setActiveTab('groups')}
@@ -224,9 +230,9 @@ export function ResponsiveLayout({
                                               accessibilityRole: 'button',
                                               accessibilityState: { selected: activeTab === 'profile' },
                                           })}
-                                    accessibilityLabel="Mi perfil"
+                                    accessibilityLabel="Perfil"
                                 >
-                                    <TabLabel active={activeTab === 'profile'}>Mi perfil</TabLabel>
+                                    <TabLabel active={activeTab === 'profile'}>Perfil</TabLabel>
                                 </Pressable>
                             </View>
                         ) : null}
@@ -311,7 +317,7 @@ export function ResponsiveLayout({
                             onPress={() => setActiveTab('wishlist')}
                             {...objetivosPestanas?.deseos}
                             accessibilityRole="button"
-                            accessibilityLabel="Mis deseos"
+                            accessibilityLabel="Mi lista"
                             accessibilityState={{ selected: activeTab === 'wishlist' }}
                             className={`flex-1 min-w-0 items-center justify-center px-3 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'wishlist' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
                         >
@@ -327,7 +333,7 @@ export function ResponsiveLayout({
                                 <Text
                                     className={`text-xs mt-0.5 font-sans-bold ${activeTab === 'wishlist' ? 'text-primary' : 'text-on-surface/70'}`}
                                 >
-                                    Deseos
+                                    Mi lista
                                 </Text>
                             </View>
                         </Pressable>
@@ -386,7 +392,7 @@ export function ResponsiveLayout({
                             onPress={() => setActiveTab('profile')}
                             {...objetivosPestanas?.perfil}
                             accessibilityRole="button"
-                            accessibilityLabel="Mi perfil"
+                            accessibilityLabel="Perfil"
                             accessibilityState={{ selected: activeTab === 'profile' }}
                             className={`flex-1 min-w-0 items-center justify-center px-3 py-2 min-h-[44px] justify-center rounded-full ${activeTab === 'profile' ? 'bg-surface-container-lowest shadow-ambient' : ''}`}
                         >
