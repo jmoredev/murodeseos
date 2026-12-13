@@ -10,7 +10,8 @@
 --   C) Borrar el deseo (la reserva cae en cascada) no avisa de reserva retirada; el aviso
 --      `wish_deleted_by_owner` al reservador sigue llegando.
 --   D) Una reserva que se borra sin usuario (seed, administración) no avisa.
---   E) Un cliente no puede insertar un aviso anónimo: `actor_id` sigue obligado a ser `auth.uid()`.
+--   E) Un cliente no puede insertar un aviso anónimo (`actor_id` sigue obligado a ser `auth.uid()`)
+--      ni uno de reserva retirada con su propio actor: ese tipo va siempre sin actor (CHECK).
 -- Uso: `pnpm test:rls` (o docker exec -i supabase_db_murodeseos psql ... < este fichero).
 -- Todo ocurre en una transacción que termina en ROLLBACK.
 \set ON_ERROR_STOP on
@@ -132,6 +133,14 @@ begin
     raise exception 'S22: un cliente inserto un aviso anonimo';
   exception when sqlstate '42501' then null;
   end;
-  raise notice 'ok S22 un cliente no inserta avisos anonimos';
+  -- Con su propio actor tampoco: la fila se pintaria como «Alguien…» (la fila ignora el actor).
+  begin
+    insert into public.notifications (user_id, actor_id, group_id, wish_id, type, metadata)
+    values ('f8f00000-0000-4000-8000-000000000003', 'f8f00000-0000-4000-8000-000000000002', 'T8F1', null,
+            'wish_unreserved', jsonb_build_object('wish_title', 'Inventado'));
+    raise exception 'S22: un cliente falsifico un aviso de reserva retirada con su actor';
+  exception when sqlstate '23514' then null;
+  end;
+  raise notice 'ok S22 un cliente no inserta avisos anonimos ni de reserva retirada';
 end $$;
 rollback;
