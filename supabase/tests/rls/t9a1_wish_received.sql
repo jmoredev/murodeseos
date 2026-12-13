@@ -232,11 +232,15 @@ begin
   select count(*) into n from public.get_wishlist_reservation_states('f9a10000-0000-4000-8000-000000000001');
   if n <> 0 then raise exception 'S24: el testigo ve % estados de reserva y no queda ninguno', n; end if;
 
+  -- El disparador responde antes que la política; 42501 sigue siendo la red de seguridad.
   begin
     insert into public.wishlist_reservations (item_id, reserver_id)
     values ('f9a10000-aaaa-4000-8000-000000000005','f9a10000-0000-4000-8000-000000000003');
     raise exception 'S24: el testigo pudo reservar un deseo recibido';
-  exception when sqlstate '42501' then null;
+  exception
+    when sqlstate 'P0001' then
+      if sqlerrm not like '%ya no está disponible%' then raise; end if;
+    when sqlstate '42501' then null;
   end;
   raise notice 'ok S24 el grupo no ve, ni cuenta, ni reserva un deseo recibido';
 end $$;
@@ -261,11 +265,14 @@ begin
   raise notice 'ok S24 sin grupo compartido no se ve nada';
 end $$;
 
--- E2: el RPC de estados filtra el deseo recibido aunque exista una reserva (fila sembrada a mano).
+-- E2: el RPC filtra el deseo recibido aunque exista una reserva. `tr_lock_wish_received`
+-- (20261214130000) ya impide crear esa fila: se siembra con el disparador apagado y se reactiva.
 reset role;
 set local request.jwt.claims = '{}';
+alter table public.wishlist_reservations disable trigger tr_lock_wish_received;
 insert into public.wishlist_reservations (item_id, reserver_id) values
  ('f9a10000-aaaa-4000-8000-000000000005','f9a10000-0000-4000-8000-000000000003');
+alter table public.wishlist_reservations enable trigger tr_lock_wish_received;
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"f9a10000-0000-4000-8000-000000000003","role":"authenticated"}';
 do $$
