@@ -201,3 +201,61 @@ describe('«Sin leer» en palabras (09 · nota 4)', () => {
         expect(fila.unread).toBe(true);
     });
 });
+
+describe('reserva retirada (T8f · S22)', () => {
+    function retirada(extra: Omit<Partial<Notification>, 'type'> = {}): Notification {
+        return aviso({
+            type: 'wish_unreserved',
+            actor_id: null,
+            actor: undefined,
+            wish_id: 'wish-9',
+            wish: { title: 'Otro título' },
+            metadata: { wish_title: 'Cafetera italiana de 6 tazas', owner_id: 'duena-1', owner_name: 'Marta' },
+            ...extra,
+        } as Omit<Partial<Notification>, 'type'> & { type: string });
+    }
+
+    it('«Alguien ha dejado libre «…».», anónimo y con su grupo', () => {
+        const fila = buildAvisoRow(retirada(), HOY);
+
+        expect(fila.kind).toBe('unreserved');
+        expect(fila.actorName).toBe('Alguien');
+        expect(fila.rest).toBe('ha dejado libre «Cafetera italiana de 6 tazas».');
+        expect(fila.sentence).toBe('Alguien ha dejado libre «Cafetera italiana de 6 tazas».');
+        expect(fila.groupName).toBe('Familia Martín');
+        expect(fila.emphasis).toBeNull();
+        expect(fila.avatar).toBeNull();
+        expect(avisoRowLabel(fila)).toBe('Alguien ha dejado libre «Cafetera italiana de 6 tazas». Sin leer');
+    });
+
+    it('abre ese deseo en la lista de su dueña, que ya se puede reservar', () => {
+        const fila = buildAvisoRow(retirada(), HOY);
+
+        expect(fila.href).toEqual<AvisoHref>({
+            pathname: '/wishlist/[id]',
+            params: { id: 'duena-1', name: 'Marta', wish: 'wish-9' },
+        });
+    });
+
+    it('sin dueña en el metadata no navega; sin su nombre usa el respaldo de siempre', () => {
+        expect(buildAvisoRow(retirada({ metadata: { wish_title: 'X' } }), HOY).href).toBeNull();
+        expect(buildAvisoRow(retirada({ wish_id: undefined }), HOY).href).toBeNull();
+        expect(
+            buildAvisoRow(retirada({ metadata: { wish_title: 'X', owner_id: 'duena-1' } }), HOY).href,
+        ).toEqual<AvisoHref>({
+            pathname: '/wishlist/[id]',
+            params: { id: 'duena-1', name: 'Usuario', wish: 'wish-9' },
+        });
+    });
+
+    it('aunque llegue un actor, el aviso sigue siendo anónimo y no usa su id como destino', () => {
+        const fila = buildAvisoRow(
+            retirada({ actor_id: 'quien-retira', actor: { display_name: 'Javier', avatar_url: '🎸' } }),
+            HOY,
+        );
+
+        expect(fila.actorName).toBe('Alguien');
+        expect(fila.avatar).toBeNull();
+        expect(fila.href?.params.id).toBe('duena-1');
+    });
+});

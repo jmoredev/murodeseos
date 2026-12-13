@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 export type NotificationType =
     | 'wish_added'
     | 'wish_reserved'
+    | 'wish_unreserved'
     | 'draw_performed'
     | 'wish_deleted_by_owner'
     | 'birthday'
@@ -11,7 +12,8 @@ export type NotificationType =
 export interface Notification {
     id: string;
     user_id: string;
-    actor_id: string;
+    /** Vacío en los avisos anónimos (`wish_unreserved`, T8f · S22). */
+    actor_id: string | null;
     group_id?: string;
     wish_id?: string;
     type: NotificationType;
