@@ -23,12 +23,13 @@ const RAIZ = process.cwd();
 
 /** Las pantallas que dan de alta objetivos del tour. Si una se muda, este test la delata. */
 const PANTALLAS_CON_OBJETIVOS = [
-    // Los tres `tab-*` los da de alta la portada y no `ResponsiveLayout`: una sub-ruta pinta el mismo
-    // layout y, si registrara los mismos ids, su desmontaje borraría el alta de la portada.
+    // Los `tab-*` y `notificaciones` los da de alta la portada y no `ResponsiveLayout`: una
+    // sub-ruta pinta el mismo layout y, si registrara los mismos ids, su desmontaje borraría el alta
+    // de la portada. Desde T8c el objetivo `notificaciones` vive en la pestaña «Avisos», así que
+    // sigue siendo de la portada: la campana que lo tenía se retiró.
     'app/index.tsx',
     'components/WishListTab.tsx',
     'components/GroupsTab.tsx',
-    'components/NotificationMenu.tsx',
     'app/wishlist/add/index.tsx',
     'app/groups/join/index.tsx',
     'app/groups/[id]/index.tsx',
@@ -148,8 +149,28 @@ describe('TOUR_STEPS: el guion', () => {
             '/groups/join',
             'groups',
             'profile',
-            'profile',
+            'avisos',
         ]);
+    });
+
+    it('la parada «notificaciones» pasa a la pestaña Avisos y conserva su id (S7, S21)', () => {
+        // S21: el objetivo del tour se conserva y pasa a la pestaña. El id no cambia porque el
+        // guion se retira entero en T11, no aquí; lo que cambia es dónde se mide y, con ello, la
+        // pestaña que la portada tiene que dejar delante para que el hueco exista.
+        const avisos = TOUR_STEPS.find((paso) => paso.id === 'notificaciones');
+
+        expect(avisos).toBeDefined();
+        expect(avisos?.targetId).toBe('notificaciones');
+        expect(avisos?.tab).toBe('avisos');
+        expect(avisos?.route).toBeUndefined();
+    });
+
+    it('la parada de los avisos ya no habla de una campana que no existe (S20)', () => {
+        const avisos = TOUR_STEPS.find((paso) => paso.id === 'notificaciones');
+        const texto = (avisos?.pages ?? []).join(' ');
+
+        expect(texto.toLowerCase()).not.toContain('campana');
+        expect(texto).toContain('Avisos');
     });
 
     it('ninguna página pasa del presupuesto: lo largo se reparte en más páginas (S3)', () => {

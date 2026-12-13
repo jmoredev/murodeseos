@@ -11,7 +11,7 @@ function setWindowWidth(width: number) {
 }
 
 afterEach(() => {
-    // Mismo patrón que `__tests__/NotificationMenu.test.tsx`: restauramos la
+    // Mismo patrón que usaba `__tests__/NotificationMenu.test.tsx` (retirado en T8c): restauramos la
     // propiedad original de `window` para no contaminar otras pruebas.
     if (originalInnerWidth) {
         Object.defineProperty(window, 'innerWidth', originalInnerWidth);

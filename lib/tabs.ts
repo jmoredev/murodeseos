@@ -4,7 +4,7 @@
  * El tipo se deriva de la lista para que no haya dos declaraciones que se separen: añadir
  * una pestaña aquí es añadirla en todas partes.
  */
-export const TABS = ['groups', 'wishlist', 'profile'] as const;
+export const TABS = ['groups', 'wishlist', 'avisos', 'profile'] as const;
 
 export type Tab = (typeof TABS)[number];
 

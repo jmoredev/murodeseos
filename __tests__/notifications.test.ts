@@ -120,6 +120,49 @@ describe('Notification Utils', () => {
         });
     });
 
+    describe('getNotificationCounts', () => {
+        it('cuenta el total y los sin leer con dos consultas exactas, no sobre las 20 cargadas (S21)', async () => {
+            mockSupabase.then
+                .mockImplementationOnce((callback: any) =>
+                    Promise.resolve({ count: 7, error: null }).then(callback)
+                )
+                .mockImplementationOnce((callback: any) =>
+                    Promise.resolve({ count: 2, error: null }).then(callback)
+                );
+
+            const { getNotificationCounts } = await import('@/lib/notification-utils');
+            const counts = await getNotificationCounts('user-1');
+
+            expect(counts).toEqual({ total: 7, unread: 2 });
+            // `head: true` no trae filas: sólo la cuenta.
+            expect(mockSupabase.select).toHaveBeenCalledTimes(2);
+            expect(mockSupabase.select).toHaveBeenCalledWith('id', { count: 'exact', head: true });
+            expect(mockSupabase.eq).toHaveBeenCalledWith('user_id', 'user-1');
+            expect(mockSupabase.eq).toHaveBeenCalledWith('is_read', false);
+            expect(mockSupabase.limit).not.toHaveBeenCalled();
+        });
+
+        it('sin cuenta devuelta cuenta cero, en vez de NaN', async () => {
+            mockSupabase.then
+                .mockImplementationOnce((callback: any) => Promise.resolve({ count: null, error: null }).then(callback))
+                .mockImplementationOnce((callback: any) => Promise.resolve({ error: null }).then(callback));
+
+            const { getNotificationCounts } = await import('@/lib/notification-utils');
+
+            await expect(getNotificationCounts('user-1')).resolves.toEqual({ total: 0, unread: 0 });
+        });
+
+        it('un error de la consulta no se convierte en «0 sin leer»', async () => {
+            mockSupabase.then.mockImplementation((callback: any) =>
+                Promise.resolve({ count: null, error: new Error('sin permiso') }).then(callback)
+            );
+
+            const { getNotificationCounts } = await import('@/lib/notification-utils');
+
+            await expect(getNotificationCounts('user-1')).rejects.toThrow('sin permiso');
+        });
+    });
+
     describe('notifySecretSantaDraw', () => {
         it('should create notifications for all members when a draw is performed', async () => {
             const groupId = 'group-1';

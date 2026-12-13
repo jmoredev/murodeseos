@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
  * módulo es el único lugar del código donde vive el literal: antes el umbral
  * estaba copiado a mano en nueve sitios (siete componentes y dos pantallas),
  * uno de ellos con su propia tienda `useSyncExternalStore` en
- * `NotificationMenu`.
+ * la campana de avisos (`NotificationMenu`, retirada en T8c).
  *
  * Se lee con `useSyncExternalStore` y no con un efecto que fija estado, por lo
  * mismo que en `lib/use-client-mounted.ts`: una captura booleana estable sin

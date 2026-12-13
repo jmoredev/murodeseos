@@ -538,7 +538,10 @@ test.describe('Mi lista · marco de escritorio (T4a)', () => {
     /** Abre Mi lista con la lista ya cargada: la barra lateral sólo existe con los datos en pantalla. */
     async function abrirMiLista(page: Page) {
         await page.goto('/?tab=wishlist');
-        await expect(page.getByText('Mi lista', { exact: true })).toBeVisible({ timeout: 20000 });
+        // La cabecera de la pestaña, por su papel de encabezado: desde T8 la etiqueta «Mi lista»
+        // también está en la tablist de escritorio (S20, L77), así que buscar sólo por texto daría
+        // dos nodos y esperaría al que ya estaba.
+        await expect(page.getByRole('heading', { name: 'Mi lista', exact: true })).toBeVisible({ timeout: 20000 });
         await expect(page.getByTestId('wishlist-sidebar')).toBeVisible({ timeout: 20000 });
         await expect(page.getByTestId(`wishlist-card-${sembrados[0]}`)).toBeVisible({ timeout: 20000 });
     }

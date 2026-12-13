@@ -44,6 +44,41 @@ export async function getGroupReminderLeadDays(userId: string, groupId: string):
 }
 
 /**
+ * La antelación del usuario en **varios** grupos, en **una** lectura (T8b: «Avisos por grupo»).
+ *
+ * Misma regla que `getGroupReminderLeadDays` —sin fila, 15— pero para una lista: el índice de avisos
+ * por grupo pinta una fila por grupo y una lectura por grupo sería N+1. Devuelve el número guardado
+ * **tal cual**, también cuando no está en la lista corta de T7f (3/7/14): el resumen lo enseña sin
+ * recortar (S18). No cambia el comportamiento de la lectura de un grupo.
+ */
+export async function getGroupReminderLeadDaysForGroups(
+    userId: string,
+    groupIds: readonly string[]
+): Promise<Record<string, number>> {
+    const ids = [...new Set(groupIds)];
+    if (ids.length === 0) return {};
+
+    const { data, error } = await supabase
+        .from('group_reminder_settings')
+        .select('group_id, lead_days')
+        .eq('user_id', userId)
+        .in('group_id', ids);
+
+    if (error) throw error;
+
+    const porGrupo: Record<string, number> = {};
+    for (const id of ids) porGrupo[id] = DEFAULT_REMINDER_LEAD_DAYS;
+
+    for (const row of (data ?? []) as { group_id: string; lead_days: number | null }[]) {
+        // Una fila de otro grupo no se inventa: se ignora.
+        if (!(row.group_id in porGrupo)) continue;
+        if (typeof row.lead_days === 'number') porGrupo[row.group_id] = row.lead_days;
+    }
+
+    return porGrupo;
+}
+
+/**
  * Guarda la antelación del usuario en un grupo (upsert por la clave compuesta
  * `(user_id, group_id)`). La validación se hace antes de tocar la red: el CHECK
  * de la base rechazaría el valor con 23514 y la UI solo podría mostrar un error

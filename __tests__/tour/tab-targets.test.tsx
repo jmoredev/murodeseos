@@ -16,17 +16,18 @@ import type { TargetRegistry } from '@/lib/tour/targets';
  * 1. La semántica de pestañas: en escritorio, una `tablist` con `role="tab"` y `aria-selected`; en
  *    móvil, botones con `accessibilityState.selected`. Es lo que usan los lectores de pantalla y lo
  *    que T7 necesita para el dock, así que una props de más no puede haberlo pisado.
- * 2. Que las dos formas midan los tres ids: el guion del tour no sabe si está en un móvil o en un
- *    escritorio, y el hueco tiene que encontrar la pestaña que de verdad está en pantalla. Los
- *    objetivos los pone la portada —como `app/index.tsx`— y el layout sólo los esparce en cada
- *    `Pressable`; por eso la prueba de registro monta la portada, no sólo el layout.
+ * 2. Que las dos formas midan los cuatro ids (los tres `tab-*` y `notificaciones`, que desde T8c vive
+ *    en la pestaña «Avisos»): el guion del tour no sabe si está en un móvil o en un escritorio, y el
+ *    hueco tiene que encontrar la pestaña que de verdad está en pantalla. Los objetivos los pone la
+ *    portada —como `app/index.tsx`— y el layout sólo los esparce en cada `Pressable`; por eso la
+ *    prueba de registro monta la portada, no sólo el layout.
  */
 
 const RAIZ = 'muro';
 
-// `ResponsiveLayout` monta el menú de notificaciones, que abre un canal de realtime y pide las
-// notificaciones al montar. Aquí no se prueba nada de eso —ya tiene sus propios tests—, así que se
-// sustituye por dobles locales para que la pantalla se pinte sin red.
+// `ResponsiveLayout` pregunta las dos cuentas de avisos y abre un canal de realtime al montar. Aquí
+// no se prueba nada de eso —ya tiene su propia prueba—, así que se sustituye por dobles locales para
+// que la pantalla se pinte sin red.
 vi.mock('@/lib/supabase', () => ({
     supabase: {
         channel: vi.fn(() => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() })),
@@ -36,6 +37,7 @@ vi.mock('@/lib/supabase', () => ({
 
 vi.mock('@/lib/notification-utils', () => ({
     getNotifications: vi.fn(async () => []),
+    getNotificationCounts: vi.fn(async () => ({ unread: 0, total: 0 })),
     markAsRead: vi.fn(),
     markAllAsRead: vi.fn(),
 }));
@@ -76,7 +78,7 @@ function Pintar({
     onCambiarPestana = vi.fn(),
 }: {
     registroRef: { current: TargetRegistry | null };
-    onCambiarPestana?: (tab: 'wishlist' | 'groups' | 'profile') => void;
+    onCambiarPestana?: (tab: 'wishlist' | 'groups' | 'avisos' | 'profile') => void;
 }) {
     return (
         <TourTargetProvider>
@@ -87,7 +89,7 @@ function Pintar({
 }
 
 /**
- * La portada: dueña de los tres objetivos, que le pasa al layout como hace `app/index.tsx` (S7).
+ * La portada: dueña de los cuatro objetivos, que le pasa al layout como hace `app/index.tsx` (S7).
  *
  * Van aquí y no dentro de `ResponsiveLayout` porque una sub-ruta pinta el mismo layout: si también
  * registrara los mismos ids, su desmontaje borraría el alta de la portada.
@@ -95,10 +97,11 @@ function Pintar({
 function Portada({
     onCambiarPestana,
 }: {
-    onCambiarPestana: (tab: 'wishlist' | 'groups' | 'profile') => void;
+    onCambiarPestana: (tab: 'wishlist' | 'groups' | 'avisos' | 'profile') => void;
 }) {
     const deseos = useTourTarget('tab-deseos');
     const grupos = useTourTarget('tab-grupos');
+    const avisos = useTourTarget('notificaciones');
     const perfil = useTourTarget('tab-perfil');
 
     return (
@@ -107,7 +110,7 @@ function Portada({
             activeTab="wishlist"
             setActiveTab={onCambiarPestana}
             onSignOut={vi.fn()}
-            objetivosPestanas={{ deseos, grupos, perfil }}
+            objetivosPestanas={{ deseos, grupos, avisos, perfil }}
         >
             <div>{RAIZ}</div>
         </ResponsiveLayout>
@@ -120,17 +123,22 @@ describe('ResponsiveLayout: la tablist de escritorio sigue siendo la de siempre'
         const { container } = render(<Pintar registroRef={{ current: null }} />);
 
         expect(screen.getByRole('tablist', { name: 'Secciones principales' })).toBeInTheDocument();
-        expect(screen.getByRole('tab', { name: 'Mis deseos' })).toHaveAttribute('aria-selected', 'true');
+        // S20/L77: la primera pestaña se llama «Mi lista» en la tablist (antes «Mis deseos»); el
+        // valor de la URL sigue siendo `wishlist` y el id del tour, `tab-deseos` (S7).
+        expect(screen.getByRole('tab', { name: 'Mi lista' })).toHaveAttribute('aria-selected', 'true');
         // T6a: la pestaña de grupos pasa a llamarse «Personas» (07, S17); el valor de la URL sigue
         // siendo `groups` y el id del tour, `tab-grupos` (S7).
         expect(screen.getByRole('tab', { name: 'Personas' })).toHaveAttribute('aria-selected', 'false');
-        expect(screen.getByRole('tab', { name: 'Mi perfil' })).toHaveAttribute('aria-selected', 'false');
+        // T8c: la cuarta pestaña es «Avisos» (S20), después de Personas y antes de Perfil.
+        expect(screen.getByRole('tab', { name: 'Avisos' })).toHaveAttribute('aria-selected', 'false');
+        // S20/L77: y la última es «Perfil» (antes «Mi perfil»), con `?tab=profile` y `tab-perfil`.
+        expect(screen.getByRole('tab', { name: 'Perfil' })).toHaveAttribute('aria-selected', 'false');
 
         // El contenido sigue donde estaba.
         expect(container.textContent).toContain(RAIZ);
     });
 
-    it('registra los tres objetivos del dock de escritorio', async () => {
+    it('registra los cuatro objetivos de la tablist de escritorio', async () => {
         anchoDeVentana(1280);
         const registroRef: { current: TargetRegistry | null } = { current: null };
         render(<Pintar registroRef={registroRef} />);
@@ -139,7 +147,7 @@ describe('ResponsiveLayout: la tablist de escritorio sigue siendo la de siempre'
             await registroRef.current?.refresh();
         });
 
-        for (const id of ['tab-deseos', 'tab-grupos', 'tab-perfil']) {
+        for (const id of ['tab-deseos', 'tab-grupos', 'notificaciones', 'tab-perfil']) {
             expect(registroRef.current?.measure(id), `La pestaña «${id}» no se ha registrado`).not.toBeNull();
         }
     });
@@ -153,18 +161,19 @@ describe('ResponsiveLayout: el dock de móvil sigue siendo el de siempre', () =>
 
         expect(screen.queryByRole('tablist')).toBeNull();
 
-        // En móvil las pestañas son botones del dock, con su etiqueta de siempre. Las clases de
+        // En móvil las pestañas son botones del dock, con la etiqueta de S20 (L77). Las clases de
         // NativeWind no llegan al DOM en las pruebas (se compilan en el empaquetado), así que lo
         // que se ancla aquí es la semántica que sí se puede leer: el nombre y el toque.
-        expect(screen.getByRole('button', { name: 'Mis deseos' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Mi perfil' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Mi lista' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Avisos' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Perfil' })).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Personas' }));
 
         expect(onCambiarPestana).toHaveBeenCalledWith('groups');
     });
 
-    it('registra los tres objetivos del dock de móvil', async () => {
+    it('registra los cuatro objetivos del dock de móvil', async () => {
         anchoDeVentana(375);
         const registroRef: { current: TargetRegistry | null } = { current: null };
         render(<Pintar registroRef={registroRef} />);
@@ -173,7 +182,7 @@ describe('ResponsiveLayout: el dock de móvil sigue siendo el de siempre', () =>
             await registroRef.current?.refresh();
         });
 
-        for (const id of ['tab-deseos', 'tab-grupos', 'tab-perfil']) {
+        for (const id of ['tab-deseos', 'tab-grupos', 'notificaciones', 'tab-perfil']) {
             expect(registroRef.current?.measure(id), `La pestaña «${id}» no se ha registrado`).not.toBeNull();
         }
     });

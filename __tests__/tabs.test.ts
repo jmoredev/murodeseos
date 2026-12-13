@@ -8,6 +8,18 @@ describe('parseTabParam', () => {
         }
     });
 
+    it('acepta `avisos`, la cuarta pestaña (S20, S21)', () => {
+        expect(parseTabParam('avisos')).toBe('avisos');
+    });
+
+    it('los `?tab=` de antes del rediseño siguen valiendo (S7)', () => {
+        // No se retiran hasta T10/T11: una dirección guardada o un enlace compartido no puede
+        // quedarse sin pestaña activa.
+        for (const viejo of ['groups', 'wishlist', 'profile']) {
+            expect(parseTabParam(viejo)).toBe(viejo);
+        }
+    });
+
     it('descarta el parámetro vacío', () => {
         expect(parseTabParam('')).toBeNull();
     });

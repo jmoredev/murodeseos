@@ -1,8 +1,12 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import WhatsNewModal, { closeWhatsNew, openWhatsNew } from '@/components/WhatsNewModal';
 import { LAST_SEEN_UPDATE_ID_KEY, getLatestUpdate } from '@/lib/updates';
+
+const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+
+vi.mock('expo-router', () => ({ useRouter: () => routerMocks }));
 
 /**
  * El cableado del modal, no solo la regla: `shouldAnnounceUpdate` se prueba sola en
@@ -43,6 +47,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 describe('WhatsNewModal', () => {
     beforeEach(() => {
         localStorage.clear();
+        routerMocks.push.mockClear();
         // La apertura manual vive en un almacén de módulo: se apaga entre pruebas para que una no
         // deje el modal abierto en la siguiente.
         closeWhatsNew();
@@ -89,10 +94,18 @@ describe('WhatsNewModal', () => {
         expect(dialogo).toHaveTextContent(latest?.changes[0] ?? '');
     });
 
-    it('S9: todavía NO ofrece «Ver todo el historial en Avisos» (eso es T8)', () => {
+    it('T8e: ofrece «Ver todo el historial en Avisos», cierra la ventana y navega a la pestaña', async () => {
+        const user = userEvent.setup();
         render(<WhatsNewModal />);
 
-        expect(screen.queryByText(/Ver todo el historial/i)).not.toBeInTheDocument();
+        const enlace = screen.getByRole('button', { name: 'Ver todo el historial en Avisos' });
+
+        await user.click(enlace);
+
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(routerMocks.push).toHaveBeenCalledWith('/?tab=avisos');
+        // Cerrar por el enlace marca la entrada como vista, igual que «¡Entendido!».
+        expect(localStorage.getItem(LAST_SEEN_UPDATE_ID_KEY)).toBe(latest?.id);
     });
 
     it('T3a: se abre a mano desde «Novedades» aunque esta entrada ya se hubiera visto', async () => {

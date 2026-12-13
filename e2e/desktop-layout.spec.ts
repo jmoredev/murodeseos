@@ -269,3 +269,52 @@ test.describe('Diseño de escritorio a 1280px (D1)', () => {
         await expect(page).toHaveURL(/.*\?tab=groups/);
     });
 });
+
+/**
+ * La cuarta pestaña en la tablist de escritorio (09 · D1 · T8c · S7, S20, S21).
+ *
+ * En escritorio el dock es una tablist con cuatro `role="tab"` y el nombre accesible de «Avisos»
+ * lleva el número de sin leer en palabras (09 · nota 4). Al pulsarla, la portada pinta la pantalla de
+ * 09 en su forma de dos columnas: el hilo a la izquierda y los ajustes por grupo a la derecha.
+ */
+test.describe('La pestaña Avisos a 1280px (T8c)', () => {
+    test('la tablist la ofrece con su número y abre la pantalla en dos columnas', async ({ page }) => {
+        await page.goto('/?tab=wishlist');
+
+        const tablist = page.getByRole('tablist', { name: 'Secciones principales' });
+        await expect(tablist).toBeVisible({ timeout: 15000 });
+
+        const pestana = tablist.getByRole('tab', { name: /^Avisos(,|$)/ });
+        await expect(pestana).toBeVisible();
+
+        const etiqueta = (await pestana.getAttribute('aria-label')) ?? '';
+        expect(
+            etiqueta,
+            `el nombre accesible de la pestaña es «${etiqueta}»: debe ser «Avisos» o «Avisos, N sin leer» (09 · nota 4).`,
+        ).toMatch(/^Avisos(, \d+ sin leer)?$/);
+
+        await pestana.click();
+        // La pestaña es **estado** como las otras tres: tocarla pinta su pantalla, pero no cambia el
+        // pathname (el `?tab=` sólo se lee al cargar la portada, ver `app/index.tsx` y
+        // `components/tour/TourState.tsx`). Lo que se comprueba aquí es la pantalla y que la pestaña
+        // quede elegida; el `?tab=avisos` de S21 se comprueba justo después, abriendo la dirección.
+        await expect(pestana).toHaveAttribute('aria-selected', 'true');
+        // `exact` a propósito: la columna derecha de la pantalla lleva la tarjeta «Avisos por grupo»
+        // con su propio encabezado, y por subcadena casarían los dos.
+        const cabecera = page.getByRole('heading', { name: 'Avisos', exact: true });
+        await expect(cabecera).toBeVisible({ timeout: 15000 });
+
+        // D1: la tarjeta del hilo lleva la entrada a los ajustes por grupo (la ruta de T8b) y la
+        // nota de la columna derecha, que es lo que distingue la forma de escritorio de la del móvil.
+        await expect(page.getByText('Avisos por grupo').first()).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('Lo que cambies aquí solo te afecta a ti.')).toBeVisible();
+
+        // S21: `?tab=avisos` abre la pestaña desde una dirección (y los `?tab=` viejos siguen, S7).
+        await page.goto('/?tab=avisos');
+        const pestanaPorUrl = page
+            .getByRole('tablist', { name: 'Secciones principales' })
+            .getByRole('tab', { name: /^Avisos(,|$)/ });
+        await expect(pestanaPorUrl).toHaveAttribute('aria-selected', 'true', { timeout: 15000 });
+        await expect(cabecera).toBeVisible({ timeout: 15000 });
+    });
+});

@@ -14,7 +14,7 @@ import { DateField } from '@/components/ui/DateField';
  * tallas y el estilo existen para que los demás acierten con el regalo —se muestran
  * en `ProfileInfoSection` al abrir un deseo ajeno—, así que se piden en el mismo
  * alta pero nunca bloquean la entrada: el segundo paso se puede completar o dejar
- * para después desde «Mi perfil».
+ * para después desde «Perfil».
  *
  * Un solo `upsert` al final: mientras no se guarde, el perfil sigue sin nombre y la
  * app vuelve a este alta, que es justo el estado que se quiere.
@@ -127,7 +127,7 @@ export default function ProfileSetupPage() {
                         </Text>
                         <Text className="text-on-surface/70 text-center mt-3 px-4 font-sans">
                             Con esto tus amigos aciertan con el regalo. Es opcional: puedes completarlo cuando quieras
-                            desde «Mi perfil».
+                            desde «Perfil».
                         </Text>
                     </View>
                 )}

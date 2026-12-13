@@ -122,6 +122,9 @@ S18 — Alcance de T7, artboard 04 (propietario, L53, verbatim): tu fila — «S
 
 S19 — Pendientes de T7 (propietario, L69, verbatim): «Vamos con las pendientes de T7». Grupo que ya no ves — ««Este grupo ya no existe» (Recomendado)» (renombrar o eliminar un grupo que la base ya no devuelve dice eso; si sigue visible y no puedes, sigue siendo un error de permiso); interbloqueo — «Cerrojo propio para salir (Recomendado)» (salir se serializa con un cerrojo propio del grupo y deja de bloquear la fila de `groups`; si el grupo se está borrando, la salida puede rechazarse justo antes de que desaparezca); tarjeta del tour — «Quitar el menú viejo y su código muerto (Recomendado)» (`GroupCard` se queda con la lista de miembros; T11 decide qué enseña); pruebas RLS — «Sí, en PR y en deploy (Recomendado)» (las pruebas de `supabase/tests/rls/` corren en el job de e2e, que también usa el deploy). Además, sin decisión de producto: el disparador del creador exime a los papeles de servicio como el de miembros (R1-002); la hoja «Invita a alguien» distingue fallo al compartir de copia y, si cae al portapapeles, dice «Enlace copiado» (R2-001, R2-002); un solo título de invitación (R2-003); el e2e de 360 px mide «Compartir…» con un `navigator.share` simulado (R3-001 de T7e).
 
+S20 — Alcance de T8, artboard 09 (propietario, L75, verbatim): reserva retirada — «No en T8, queda pendiente (Recomendado)» (T8 sin migraciones); pestaña — «Mi lista · Personas · Avisos · Perfil (Recomendado)» (Avisos es la cuarta pestaña con el número de sin leer y se quita la campana de la cabecera; Perfil sigue hasta T10); qué entra — «Próximas celebraciones arriba (Recomendado)», «Pantalla «Avisos por grupo» (Recomendado)», «Novedades en la lista y su historial (Recomendado)» (además de la lista por días Hoy/Ayer/Esta semana, «Sin leer» en palabras, «Marcar todo como leído» y el vacío; las tarjetas de activar o bloqueados P4/P5 no entran: no hay push); últimos 20 — ««Se muestran los últimos 20 avisos» (Recomendado)» (sin borrar nada en la base).
+S21 — Límites técnicos de T8 (L75): `?tab=avisos` (los `?tab=` viejos siguen, S7); el objetivo del tour `notificaciones` se conserva y pasa a la pestaña; «2 sin leer · de 7 en total» con dos cuentas exactas (`count: 'exact', head: true`), no sobre las 20 cargadas; las celebraciones salen de los avisos `birthday`/`name_day` que ya existen (`metadata`), una por persona, y no se repiten en la lista por días; «Avisos por grupo» es una ruta nueva `/avisos/grupos` que lleva a `/groups/[id]/avisos` (T7f), sin el interruptor del dispositivo; Novedades es una fila sintética de `lib/updates.ts` que abre la ventana de T2a, y esa ventana gana «Ver todo el historial en Avisos» (S9); `wish_deleted_by_owner` es la única fila que no navega; el enlace profundo `?wish=` de `wish_added` se conserva (S16).
+
 ## Tasks
 
 - [x] T1 — Colores, tipografía y contorno: tokens de `sistema-nuevo.md` en `tailwind.config.cjs` y
@@ -180,7 +183,13 @@ S19 — Pendientes de T7 (propietario, L69, verbatim): «Vamos con las pendiente
 - [x] T7g4 — Hoja «Invita a alguien»: R2-001, R2-002, R2-003 y «Compartir…» en el e2e de 360 px. S19 · worker · commit f2a6b87
 - [x] T7g5 — Migración: el disparador del creador exime a los papeles de servicio (R1-002). S19 · worker · commit a8d23c0
 - [x] T7g6 — Migración: salir sin interbloqueo con el borrado del grupo (cerrojo propio). S19 · worker · commit cb87352 + de84df7 + b955d3d
-- [ ] T8 — Avisos como pestaña (09) + migración si entra «reserva retirada». S4, S7 · — · commit —
+- [x] T8a — Datos y pantalla de Avisos (`lib/avisos/`, `components/avisos/`): cuentas, días, filas por tipo con «Sin leer», marcar todo, vacío, esqueleto y error, enlaces. S4, S7, S20, S21 · worker · rama `feat/rediseno-08-avisos` · commit b9a0b63
+- [x] T8b — «Avisos por grupo» (`/avisos/grupos`, P6 y su tarjeta de escritorio). S4, S7, S20, S21 · worker · commit 80ae89b
+- [x] T8c — Pestaña Avisos (`?tab=avisos`, barra móvil y escritorio con el número), fuera la campana, objetivo del tour. S4, S7, S20, S21 · worker · commit 8dd6790 + da06c7a + 58f525e + 278c836
+- [x] T8d — Próximas celebraciones (P1, D1). S20, S21 · worker · commit 5c73873
+- [x] T8e — Fila de Novedades y «Ver todo el historial en Avisos» en la ventana de T2a. S9, S20, S21 · worker · commit afa2f94
+- [ ] T8f — Reserva retirada (migración, avisos anónimos). Pendiente por S20, fuera de T8. · — · commit —
+- [x] T8g — Avisos de cumpleaños duplicados cuando `generate_birthday_reminders` corre dos veces a la vez (migración: índice único parcial u `on conflict do nothing`, o cerrojo por usuario). Previo a T8, sólo se ve con e2e en paralelo. · inline · commit 0e4b09b
 - [ ] T9 — Recibidos y categorías (05, migración `received_at` + `category`). S4, S7 · — · commit —
 - [ ] T10 — Inicio, onboarding e invitación con auto-unión tras el acceso (02). S4, S7 · — · commit —
 - [ ] T11 — Tour nuevo de 9 paradas (14). S4, S7 · — · commit —
@@ -1124,3 +1133,48 @@ detector C2 de 360 px con «Compartir…» simulado. Revisión nativa `review-6a
 T7g3, T7g4, la corrección de T7g6 y las docs; lentes readability y reliability; debida por tocar `e2e.yml`): **aprobada**,
 acuse quemado. Aviso R2-001 (la sección de T7e seguía diciendo tres desenlaces de `shareGroup`) corregido en el commit de
 este cierre. **T7g cerrado.** Nada desplegado (L70); las migraciones de T7c, T7d, T7g5 y T7g6 sólo están en la base local.
+
+L74 — 2026-12-11, propietario: «Merge hecho, arranca T8». PR #113 (`feat/rediseno-07-pendientes` → `feat/rediseno`) squash
+`5e47ceb`, mismo árbol que la punta de la rama; CI verde y el paso de pruebas RLS corrió por primera vez en GitHub (4 ficheros
+en verde). Rama local `feat/rediseno-07-grupo` borrada con el OK del propietario. T8 arranca en `feat/rediseno-08-avisos`
+desde `5e47ceb`: primero el mapa del explorador y las decisiones de producto.
+
+L75 — 2026-12-11, T8. Mapa del explorador: hoy los avisos son la campana de la cabecera (`components/NotificationMenu.tsx`,
+`NotificationItem.tsx`) con una superposición y una lista plana de las últimas 20 filas; el contador cuenta las no leídas de
+esas 20; no hay pestaña, ni días, ni «Sin leer» en palabras, ni celebraciones, ni índice de avisos por grupo, ni push; no hay
+disparador para una reserva retirada y `notifications.actor_id` es obligatorio y legible por todos los destinatarios, así que
+avisarla sin romper la sorpresa pide una migración. Decisiones del propietario (ask_user_question) en S20; límites técnicos
+en S21. Reparto: T8a y T8b en paralelo (superficies separadas), luego T8c (monta la pantalla y quita la campana), T8d y T8e.
+
+L76 — 2026-12-11, T8 hecho en `feat/rediseno-08-avisos` (sin subir). Cinco workers (T8a y T8b en paralelo, luego T8c, T8d y
+T8e en paralelo) y el padre conecta los huecos (`AvisosTab`, `da06c7a`). Avisos es la cuarta pestaña («Mis deseos/Deseos ·
+Personas · Avisos · Mi perfil/Perfil»), con el número en palabras y sin campana; la generación de avisos de cumpleaños pasa de
+la campana al armazón, una vez por montaje. Verificación independiente (ítem 3): **PASS** S7, S9, S16, S21 y diferencial de
+código compartido (18/18 igual antes y después); **FAIL** B1: con cero avisos nunca salía el vacío de P3 (la fila de Novedades
+lo tapaba) → `58f525e`. Avisos A1: las etiquetas de las pestañas siguen siendo las de antes, no «Mi lista»/«Perfil» de S20;
+A2: los recordatorios ya no se regeneran si cambia el usuario sin desmontar el armazón (hoy cerrar sesión desmonta). e2e local
+(chromium + Mobile Chrome): primera corrida 166 verdes / 13 rojos; 10 eran pruebas desactualizadas (las pestañas son estado y no
+cambian la URL; el aviso de cumpleaños está en «Próximas celebraciones»; un choque de etiquetas en modo estricto; un `RUN_ID`
+repetido entre proyectos) y 3 inestables (3/3 verdes por separado) → `58f525e`; corrida final 179 verdes, 12 saltados por
+diseño, 1 rojo: `birthday-reminders` por avisos duplicados cuando dos pantallas generan recordatorios a la vez (carrera previa
+en `generate_birthday_reminders`, sin índice único; invisible con un solo worker como en CI) → T8g. Revisión nativa
+`review-8ae60a484079e136` (base `5c73873`, sólo commits: pestaña, campana, conexión y e2e; lentes resilience, readability y
+reliability; escalada por ítem 3): **aprobada**, acuse quemado. Sus avisos, arreglados en `278c836` con RED primero: R4-001
+(sólo celebraciones → no sale el vacío), R2-001 (sin el hueco, los cumpleaños siguen en el hilo), R2-002 (nombre), R2-003
+(docs). Suite 158 / 1848 + 1 todo; tsc y eslint 0. Capturas con Playwright a 360×640 y 1280×800 contra :8082: vacío de P3,
+pestaña activa, tarjeta «Avisos por grupo», sin desbordamiento horizontal. `browse` (navegador real, Brave) no respondió a CDP
+(`Page.enable` sin respuesta en 10 s, también tras `browse restart`).
+
+L77 — 2026-12-11, decisiones del propietario (ask_user_question): pestañas — «Sí, «Mi lista» y «Perfil» en las dos
+(Recomendado)» (en móvil y escritorio: «Mi lista · Personas · Avisos · Perfil», como S20); entrega — «Push + PR contra
+feat/rediseno (Recomendado)» (después del renombrado); después — «T8g: arreglar los avisos de cumpleaños duplicados».
+
+L78 — 2026-12-12, cierre del renombrado de L77 y de T8g. T8g ya estaba en `0e4b09b` (cerrojo por usuario en
+`generate_birthday_reminders`, migración `20261211140000_birthday_reminders_serialize.sql`); se marca hecho. Renombrado
+`6ad1645`: las pestañas de fuera pasan a «Mi lista · Personas · Avisos · Perfil» en móvil y escritorio (cierra el aviso A1
+de L76), sin cambiar los ids (`wishlist`/`profile`, `?tab=`, `tab-deseos`, `tab-perfil`); tests, e2e, textos del tour y de
+`profile/setup` y docs alineados. Verificación: Vitest 158 / 1857 + 1 todo, tsc y eslint 0. e2e local en :8082 (los seis specs
+tocados, todos los proyectos): 139 verdes, 3 saltados, 4 rojos; webkit y Mobile Safari verdes al repetir (inestables por carga);
+los dos rojos de firefox (escáner de 16 px sin inputs en el formulario y el clic en la casilla de visibilidad) salen igual en
+`HEAD` sin el renombrado: previos y fuera de CI (CI sólo corre chromium, Mobile Chrome y Mobile Safari). Siguiente según L77:
+push + PR contra `feat/rediseno` (decisión del propietario).

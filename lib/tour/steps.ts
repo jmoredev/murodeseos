@@ -2,8 +2,8 @@
  * El guion del recorrido de primer uso (S3, D4).
  *
  * Una parada por pantalla: deseos, el botón de añadir, la pantalla de alta, los grupos, unirse con
- * código, el perfil y las notificaciones. El orden es el del uso normal de la app —se enseña qué
- * hay, luego cómo se añade— y el motor lo recorre de arriba abajo.
+ * código, el perfil y los avisos. El orden es el del uso normal de la app —se enseña qué hay, luego
+ * cómo se añade— y el motor lo recorre de arriba abajo.
  *
  * Cada parada apunta a un `targetId` que la pantalla registra sola (S7) y dice dónde vive: `tab`
  * cuando es una pestaña de la portada (estado, no ruta) y `route` cuando es una pantalla de
@@ -141,15 +141,15 @@ export const TOUR_STEPS: readonly TourStep[] = [
         targetId: 'tab-perfil',
         tab: 'profile',
         pages: [
-            'En Mi perfil eliges tu nombre público, tu avatar y tus tallas, para que tus grupos sepan qué regalarte.',
+            'En Perfil eliges tu nombre público, tu avatar y tus tallas, para que tus grupos sepan qué regalarte.',
         ],
     },
     {
         id: 'notificaciones',
         targetId: 'notificaciones',
-        tab: 'profile',
+        tab: 'avisos',
         pages: [
-            'La campana reúne los avisos de tus grupos: deseos nuevos, reservas y cumpleaños.',
+            'La pestaña Avisos reúne lo que pasa en tus grupos: deseos nuevos, reservas y cumpleaños.',
             'Durante el tour está vacía: nadie ha hecho nada todavía.',
         ],
     },
