@@ -243,6 +243,7 @@ Los avisos dejan de ser la campana de la cabecera y pasan a ser **la cuarta pest
 * **Escritorio (D1)**: la tarjeta del hilo a la izquierda y, a la derecha, las próximas celebraciones (T8d) y la tarjeta «Avisos por grupo» con la nota «Lo que cambies aquí solo te afecta a ti.».
 * **«Avisos por grupo»** (`/avisos/grupos`, T8b): una fila por grupo con el resumen de tus ajustes en él y su enlace a `/groups/[id]/avisos` (T7f). Sin interruptor de dispositivo: en T8 no hay push (S20).
 * **El tour** conserva el id `notificaciones` (S7, S21) y lo mide en la pestaña; la parada pasa a la pestaña «Avisos» y su texto ya no habla de una campana. Hasta T11 no se retira.
+* **Reserva retirada** (T8f, S22): cuando alguien quita su reserva, el resto de los grupos que comparte con el dueño lee «Alguien ha dejado libre «…».» —**anónimo**, sin avatar ni nombre— y la fila abre ese deseo, que ya se puede reservar. El dueño nunca lo ve, como no ve las reservas. No tiene interruptor propio: «Alguien reserva un regalo» de cada grupo gobierna los dos avisos.
 
 ### La ficha de grupo (T7b, artboard 04 · P1 y D)
 La ficha de `/groups/[id]` se reescribió sobre el modelo de T7a (`lib/groups/group-page.ts` + `lib/groups/load.ts`) y las decisiones del propietario de L56. Es **una pantalla, dos formas**: la del móvil (P1) y la de escritorio (D). Lo que se pinta sale del modelo, no de la pantalla: las palabras, el orden de las filas y los estados se prueban sin render.

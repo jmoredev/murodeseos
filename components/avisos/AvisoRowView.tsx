@@ -28,6 +28,7 @@ import { avisoRowLabel, type AvisoKind, type AvisoRow } from '@/lib/avisos/rows'
 const KIND_ICONS: Record<AvisoKind, AppIconName> = {
     added: 'plus',
     reserved: 'gift',
+    unreserved: 'gift',
     deleted: 'trash',
     birthday: 'calendar',
     name_day: 'star',
@@ -39,6 +40,7 @@ const KIND_ICONS: Record<AvisoKind, AppIconName> = {
 const KIND_TONES: Record<AvisoKind, { box: string; icon: string }> = {
     added: { box: 'bg-primary-soft', icon: 'text-primary-dark' },
     reserved: { box: 'bg-accent-soft', icon: 'text-accent' },
+    unreserved: { box: 'bg-surface-container-high', icon: 'text-ink-2' },
     deleted: { box: 'bg-danger-soft', icon: 'text-danger' },
     birthday: { box: 'bg-sand', icon: 'text-sand-ink' },
     name_day: { box: 'bg-sand', icon: 'text-sand-ink' },

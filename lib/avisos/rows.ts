@@ -17,6 +17,7 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  * | ---------------------- | ------------------------------------------------------ | ------ |
  * | `wish_added`           | «X ha añadido «…».»                                     | sí     |
  * | `wish_reserved`        | «X ha reservado «…».»                                   | no     |
+ * | `wish_unreserved`      | «Alguien ha dejado libre «…».» (anónimo, T8f · S22)     | sí     |
  * | `wish_deleted_by_owner`| «X ha eliminado «…», que tenías reservada.»             | no     |
  * | `birthday`             | «X cumple años pronto.»                                 | no     |
  * | `name_day`             | «X celebra su onomástica pronto.»                       | no     |
@@ -36,7 +37,7 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  */
 
 /** Lo que el distintivo de la fila necesita saber para elegir icono y color. */
-export type AvisoKind = 'added' | 'reserved' | 'deleted' | 'birthday' | 'name_day' | 'draw' | 'unknown';
+export type AvisoKind = 'added' | 'reserved' | 'unreserved' | 'deleted' | 'birthday' | 'name_day' | 'draw' | 'unknown';
 
 /** El destino de una fila navegable: el contrato de siempre del `?wish=`. */
 export interface AvisoHref {
@@ -98,6 +99,8 @@ function kindFor(type: string): AvisoKind {
             return 'added';
         case 'wish_reserved':
             return 'reserved';
+        case 'wish_unreserved':
+            return 'unreserved';
         case 'wish_deleted_by_owner':
             return 'deleted';
         case 'birthday':
@@ -118,6 +121,8 @@ function restFor(type: string, wishTitle: string): string {
             return `ha añadido «${wishTitle}».`;
         case 'wish_reserved':
             return `ha reservado «${wishTitle}».`;
+        case 'wish_unreserved':
+            return `ha dejado libre «${wishTitle}».`;
         case 'wish_deleted_by_owner':
             return `ha eliminado «${wishTitle}», que tenías reservada.`;
         case 'birthday':
@@ -136,6 +141,7 @@ function restFor(type: string, wishTitle: string): string {
  * la lista de quien lo publicó, con su nombre y el deseo concreto que trajo el aviso (S16).
  */
 function hrefFor(notification: Notification): AvisoHref | null {
+    if (notification.type === 'wish_unreserved') return unreservedHref(notification);
     if (notification.type !== 'wish_added' || !notification.actor_id) return null;
 
     return {
@@ -148,9 +154,31 @@ function hrefFor(notification: Notification): AvisoHref | null {
     };
 }
 
+/**
+ * La reserva retirada abre ese deseo, que ya se puede reservar (T8f · S22). El aviso es anónimo,
+ * así que la lista no sale del actor: el disparador guarda la dueña en el `metadata`
+ * (`owner_id`, `owner_name`). Sin dueña o sin deseo no hay nada que abrir.
+ */
+function unreservedHref(notification: Notification): AvisoHref | null {
+    const ownerId = notification.metadata?.owner_id;
+    if (typeof ownerId !== 'string' || !ownerId || !notification.wish_id) return null;
+    const ownerName = notification.metadata?.owner_name;
+
+    return {
+        pathname: '/wishlist/[id]',
+        params: {
+            id: ownerId,
+            name: typeof ownerName === 'string' && ownerName.trim() ? ownerName.trim() : UNKNOWN_ACTOR_FOR_HREF,
+            wish: notification.wish_id,
+        },
+    };
+}
+
 export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
     const kind = kindFor(notification.type);
-    const actorName = notification.actor?.display_name?.trim() || UNKNOWN_ACTOR;
+    // La reserva retirada es anónima: nunca enseña a nadie, aunque llegue un actor.
+    const actor = kind === 'unreserved' ? undefined : notification.actor;
+    const actorName = actor?.display_name?.trim() || UNKNOWN_ACTOR;
     const rest = restFor(notification.type, wishTitleFromNotification(notification));
     // El grupo sólo se pinta como metadato en las filas que lo llevan en el artboard.
     const groupName = kind === 'deleted' ? null : notification.group?.name || null;
@@ -165,7 +193,7 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
         groupName,
         emphasis: kind === 'deleted' ? AVISOS_COPY.deletedReassurance : null,
         time: avisoTimeLabel(notification.created_at, now),
-        avatar: notification.actor?.avatar_url?.trim() || null,
+        avatar: actor?.avatar_url?.trim() || null,
         href: hrefFor(notification),
         created_at: notification.created_at,
     };
