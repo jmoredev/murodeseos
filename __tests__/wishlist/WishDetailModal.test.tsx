@@ -384,7 +384,12 @@ describe('detalle propio (08 · P5, D2, T5c)', () => {
         expect(screen.getByTestId('wish-detail-edit')).toHaveTextContent('Editar');
         expect(screen.getByTestId('wish-detail-edit')).not.toHaveTextContent('Editar deseo');
         expect(screen.getByRole('button', { name: 'Editar: Cafetera italiana Bialetti 6 tazas' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Ya lo tengo: Cafetera italiana Bialetti 6 tazas' })).toBeInTheDocument();
+        // T9a2 · S24: en el detalle propio el botón también dice que el deseo se mueve a Recibidos.
+        expect(
+            screen.getByRole('button', {
+                name: 'Ya lo tengo: mover a Recibidos Cafetera italiana Bialetti 6 tazas',
+            }),
+        ).toBeInTheDocument();
 
         fireEvent.click(screen.getByTestId('wish-detail-edit'));
         fireEvent.click(screen.getByText('Cambiar los grupos'));

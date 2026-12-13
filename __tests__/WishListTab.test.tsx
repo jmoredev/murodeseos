@@ -67,8 +67,18 @@ vi.mock('@/components/wishlist/MyWishCard', () => ({
     // El formulario (06) pinta los mismos corazones que la tarjeta: sin este export, montarlo
     // falla. Aquí sólo hace falta que exista.
     WishHearts: () => null,
-    MyWishCard: ({ item, onEdit, onOpen }: { item: any; onEdit?: (item: any) => void; onOpen?: (item: any) => void }) =>
-        onEdit ? (
+    MyWishCard: ({
+        item,
+        onEdit,
+        onOpen,
+        onAlreadyHave,
+    }: {
+        item: any;
+        onEdit?: (item: any) => void;
+        onOpen?: (item: any) => void;
+        onAlreadyHave?: (item: any) => void;
+    }) =>
+        onEdit || onAlreadyHave ? (
             <div data-testid={`wishlist-card-${item.id}`} onClick={() => onEdit?.(item)}>
                 <span>{item.title}</span>
                 <span>{item.price}</span>
@@ -79,6 +89,16 @@ vi.mock('@/components/wishlist/MyWishCard', () => ({
                         onClick={(e) => {
                             e.stopPropagation();
                             onOpen(item);
+                        }}
+                    />
+                ) : null}
+                {/* «Ya lo tengo» de la tarjeta (T9a2): mueve el deseo a Recibidos. */}
+                {onAlreadyHave ? (
+                    <button
+                        data-testid={`wish-already-have-${item.id}`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onAlreadyHave(item);
                         }}
                     />
                 ) : null}
@@ -130,6 +150,46 @@ describe('WishListTab', () => {
         chain.update.mockReturnValue(chain);
         chain.delete.mockReturnValue(chain);
         return chain;
+    };
+
+    /**
+     * La lista con las filas dadas y las **escrituras** apuntadas: lo que «Ya lo tengo», «Volver a
+     * pedirlo» y «Borrar» mandan de verdad a `wishlist_items` (T9a2 · S23, S24). Las lecturas
+     * siguen devolviendo `filas`; las escrituras resuelven `{ data: null, error }`.
+     */
+    const filasPropias = (filas: any[], errorDeEscritura: any = null) => {
+        const escrituras: { operacion: 'update' | 'delete'; payload?: any }[] = [];
+
+        (supabase.from as any).mockImplementation((tabla: string) => {
+            if (tabla !== 'wishlist_items') return createMockChain([]);
+
+            const escritura: any = {
+                eq: () => escritura,
+                select: () => escritura,
+                then: (resolve: any) =>
+                    Promise.resolve({ data: null, error: errorDeEscritura }).then(resolve),
+            };
+
+            const cadena: any = {
+                select: () => cadena,
+                order: () => cadena,
+                insert: () => cadena,
+                eq: () => cadena,
+                update: (payload: any) => {
+                    escrituras.push({ operacion: 'update', payload });
+                    return escritura;
+                },
+                delete: () => {
+                    escrituras.push({ operacion: 'delete' });
+                    return escritura;
+                },
+                then: (resolve: any) => Promise.resolve({ data: filas, error: null }).then(resolve),
+            };
+
+            return cadena;
+        });
+
+        return escrituras;
     };
 
     beforeEach(() => {
@@ -380,21 +440,28 @@ describe('WishListTab', () => {
         expect(screen.getByDisplayValue('Item 1')).toBeInTheDocument();
     });
 
-    it('«Ya lo tengo» desde el detalle lo cierra y pide la misma confirmación (T5c)', async () => {
+    it('«Ya lo tengo» desde el detalle lo cierra y lo mueve a Recibidos (T5c, T9a2)', async () => {
+        const escrituras = filasPropias([
+            { id: '1', title: 'Item 1', price_numeric: 10, priority: 'medium', received_at: null },
+        ]);
+
         await act(async () => {
             render(<WishListTab userId={userId} />);
         });
 
         fireEvent.click(screen.getByTestId('wish-open-1'));
-        fireEvent.click(screen.getByTestId('wish-detail-already-have'));
-
-        expect(screen.queryByTestId('wish-detail-modal')).not.toBeInTheDocument();
-        expect(screen.getByText('¿Borrar «Item 1» para siempre?')).toBeInTheDocument();
-
         await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+            fireEvent.click(screen.getByTestId('wish-detail-already-have'));
         });
+
+        // Sin confirmación: el deseo no se borra, se mueve (S23, S24).
+        expect(screen.queryByTestId('wish-detail-modal')).not.toBeInTheDocument();
+        expect(screen.queryByText('¿Borrar «Item 1» para siempre?')).not.toBeInTheDocument();
+        expect(escrituras).toEqual([
+            { operacion: 'update', payload: { received_at: expect.any(String) } },
+        ]);
         expect(screen.queryByTestId('wishlist-card-1')).not.toBeInTheDocument();
+        expect(await screen.findByText('«Item 1» se ha movido a Recibidos.')).toBeInTheDocument();
     });
 
     it('cancelar la confirmación deja el deseo donde estaba', async () => {
@@ -557,6 +624,189 @@ describe('WishListTab', () => {
             });
 
             expect(screen.getByTestId('wish-currency')).toHaveAttribute('aria-label', 'Moneda: € EUR');
+        });
+    });
+
+    /**
+     * Recibidos (T9a2 · artboard 05 · S23, S24).
+     *
+     * Un deseo **pendiente** es el que tiene `received_at` vacío; uno **recibido**, el que lo tiene
+     * puesto. El segmentado no es un filtro de vista: lo que no está en Pendientes no cuenta en el
+     * subtítulo, no se ordena y no se pinta con la tarjeta de los pendientes.
+     */
+    describe('Recibidos (T9a2 · S23, S24)', () => {
+        const PENDIENTE = {
+            id: '1',
+            title: 'Pendiente',
+            price_numeric: 10,
+            priority: 'medium',
+            received_at: null,
+        };
+        const RECIBIDO = {
+            id: '2',
+            title: 'Recibido',
+            price_numeric: 20,
+            priority: 'high',
+            received_at: new Date(2026, 10, 26, 10, 0).toISOString(),
+        };
+
+        async function abrir(filas: any[] = [PENDIENTE, RECIBIDO], errorDeEscritura: any = null) {
+            const escrituras = filasPropias(filas, errorDeEscritura);
+            await act(async () => {
+                render(<WishListTab userId={userId} />);
+            });
+            return escrituras;
+        }
+
+        /** El segmentado, por su nombre accesible (el del artboard). */
+        const segmentado = () => screen.getByRole('tablist', { name: 'Deseos pendientes o recibidos' });
+
+        it('el segmentado cuenta los dos lados y abre en Pendientes (regla 1)', async () => {
+            await abrir();
+
+            expect(segmentado()).toBeInTheDocument();
+            expect(screen.getByRole('tab', { name: 'Pendientes · 1' })).toHaveAttribute(
+                'aria-selected',
+                'true',
+            );
+            expect(screen.getByRole('tab', { name: 'Recibidos · 1' })).toHaveAttribute(
+                'aria-selected',
+                'false',
+            );
+
+            // Pendientes es la vista por defecto: el recibido no se pinta con la tarjeta propia.
+            expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
+            expect(screen.queryByTestId('wishlist-card-2')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('wish-received-2')).not.toBeInTheDocument();
+
+            // Y la cabecera cuenta sólo lo pendiente.
+            expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+                '1 deseo · aún no estás en ningún grupo',
+            );
+        });
+
+        it('Recibidos enseña su intro, la fecha en español y las dos acciones (regla 3)', async () => {
+            await abrir();
+
+            fireEvent.click(screen.getByRole('tab', { name: 'Recibidos · 1' }));
+
+            expect(
+                screen.getByText('Aquí guardamos lo que ya tienes. Tus grupos ya no lo ven.'),
+            ).toBeInTheDocument();
+            expect(screen.getByText('Recibido')).toBeInTheDocument();
+            expect(screen.getByText(/^Recibido el \d+ de [a-z]+/)).toBeInTheDocument();
+            expect(screen.getByLabelText('Vuelve a Pendientes con su precio, su nota y su enlace.')).toBeInTheDocument();
+            expect(screen.getByLabelText('Borrar para siempre: Recibido')).toBeInTheDocument();
+            // La fila de Recibidos no es la tarjeta de los pendientes: no lleva «Editar».
+            expect(screen.queryByTestId('wishlist-card-2')).not.toBeInTheDocument();
+            expect(screen.queryByTestId('wishlist-sort')).not.toBeInTheDocument();
+        });
+
+        it('«Ya lo tengo» mueve el deseo, sin confirmar, con «Deshacer» (regla 2)', async () => {
+            const escrituras = await abrir();
+
+            await act(async () => {
+                fireEvent.click(screen.getByTestId('wish-already-have-1'));
+            });
+
+            // No borra: escribe la fecha de recepción en la misma fila.
+            expect(escrituras).toEqual([
+                { operacion: 'update', payload: { received_at: expect.any(String) } },
+            ]);
+            expect(screen.queryByText(/¿Borrar «Pendiente» para siempre\?/)).not.toBeInTheDocument();
+            expect(screen.queryByTestId('wishlist-card-1')).not.toBeInTheDocument();
+
+            // El aviso dice el título y ofrece deshacerlo.
+            expect(await screen.findByText('«Pendiente» se ha movido a Recibidos.')).toBeInTheDocument();
+            const deshacer = screen.getByRole('button', { name: 'Deshacer' });
+
+            await act(async () => {
+                fireEvent.click(deshacer);
+            });
+
+            // Deshacer limpia la fecha: vuelve a Pendientes y su cuenta lo dice.
+            expect(escrituras[1]).toEqual({ operacion: 'update', payload: { received_at: null } });
+            expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
+            expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+                '1 deseo · aún no estás en ningún grupo',
+            );
+        });
+
+        it('si la base rechaza «Ya lo tengo», el deseo se queda y se dice (regla 2)', async () => {
+            await abrir([PENDIENTE], { message: 'la base dijo que no' });
+
+            await act(async () => {
+                fireEvent.click(screen.getByTestId('wish-already-have-1'));
+            });
+
+            // Sigue en Pendientes y la cuenta no cambia.
+            expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
+            expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+                '1 deseo · aún no estás en ningún grupo',
+            );
+            // Y no se calla: el error lo dice.
+            expect(await screen.findByText(/No se pudo mover .* a Recibidos/)).toBeInTheDocument();
+        });
+
+        it('«Volver a pedirlo» limpia la fecha de la misma fila (regla 3)', async () => {
+            const escrituras = await abrir();
+            fireEvent.click(screen.getByRole('tab', { name: 'Recibidos · 1' }));
+
+            await act(async () => {
+                fireEvent.click(
+                    screen.getByLabelText('Vuelve a Pendientes con su precio, su nota y su enlace.'),
+                );
+            });
+
+            expect(escrituras).toEqual([{ operacion: 'update', payload: { received_at: null } }]);
+            expect(screen.queryByTestId('wish-received-2')).not.toBeInTheDocument();
+
+            // Vuelve a Pendientes con sus datos, no como un deseo nuevo.
+            fireEvent.click(screen.getByRole('tab', { name: 'Pendientes · 2' }));
+            expect(screen.getByTestId('wishlist-card-2')).toBeInTheDocument();
+        });
+
+        it('«Borrar» desde Recibidos pide la confirmación de T4a y borra (regla 3)', async () => {
+            const escrituras = await abrir();
+            fireEvent.click(screen.getByRole('tab', { name: 'Recibidos · 1' }));
+
+            fireEvent.click(screen.getByLabelText('Borrar para siempre: Recibido'));
+
+            expect(screen.getByText('¿Borrar «Recibido» para siempre?')).toBeInTheDocument();
+            expect(
+                screen.getByText('Se quitará de tu lista y dejarán de verlo tus grupos.'),
+            ).toBeInTheDocument();
+            expect(screen.getByText('No se puede deshacer.')).toBeInTheDocument();
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', { name: 'Borrar' }));
+            });
+
+            expect(escrituras).toEqual([{ operacion: 'delete' }]);
+            expect(screen.queryByTestId('wish-received-2')).not.toBeInTheDocument();
+        });
+
+        it('el vacío de Recibidos es su frase, sin cuerpo ni botón (regla 3)', async () => {
+            await abrir([PENDIENTE]);
+
+            fireEvent.click(screen.getByRole('tab', { name: 'Recibidos · 0' }));
+
+            expect(
+                screen.getByText('Todavía no has marcado nada como recibido.'),
+            ).toBeInTheDocument();
+            // Sin cuerpo y sin botón: la única acción de añadir sigue siendo la de la cabecera.
+            expect(screen.queryByText('Tu lista está vacía')).not.toBeInTheDocument();
+            expect(screen.getAllByLabelText('Añadir un deseo')).toHaveLength(1);
+        });
+
+        it('el vacío de Pendientes sigue siendo el de siempre con Recibidos lleno', async () => {
+            await abrir([RECIBIDO]);
+
+            expect(screen.getByText('Tu lista está vacía')).toBeInTheDocument();
+            expect(
+                screen.getByText('Apunta lo primero que te gustaría recibir: así tu familia acertará.'),
+            ).toBeInTheDocument();
+            expect(screen.getByRole('tab', { name: 'Recibidos · 1' })).toBeInTheDocument();
         });
     });
 });

@@ -113,6 +113,23 @@ describe('Deseos de demostración', () => {
         expect(screen.queryByText('Nuevo deseo')).toBeNull();
         expect(supabase.from).not.toHaveBeenCalled();
     });
+
+    it('siguen todos pendientes: sin segmentado de Recibidos (T9a2 · S24)', () => {
+        render(<WishListTab userId={userId} demoData={{ wishes: DEMO_WISHES }} />);
+
+        // Los deseos del tour no existen en la base: no hay nada que mover a Recibidos, así que el
+        // segmentado no se ofrece y las tarjetas se pintan todas como pendientes.
+        expect(
+            screen.queryByRole('tablist', { name: 'Deseos pendientes o recibidos' }),
+        ).toBeNull();
+        expect(screen.queryByText(/^Recibidos · /)).toBeNull();
+        expect(screen.queryByLabelText(/mover a Recibidos/)).toBeNull();
+        expect(screen.getAllByTestId(/^wishlist-card-/)).toHaveLength(DEMO_WISHES.length);
+        expect(screen.getByTestId('wishlist-subtitle')).toHaveTextContent(
+            `${DEMO_WISHES.length} deseos · aún no estás en ningún grupo`,
+        );
+        expect(supabase.from).not.toHaveBeenCalled();
+    });
 });
 
 describe('Grupo de demostración', () => {

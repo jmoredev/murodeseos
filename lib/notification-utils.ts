@@ -4,6 +4,11 @@ export type NotificationType =
     | 'wish_added'
     | 'wish_reserved'
     | 'wish_unreserved'
+    /**
+     * El dueño marcó recibido un deseo que tenías reservado (T9a1, T9a2 · S23, S24). Lo crea el
+     * disparador `tr_notify_wish_received`, nunca el cliente.
+     */
+    | 'wish_received'
     | 'draw_performed'
     | 'wish_deleted_by_owner'
     | 'birthday'

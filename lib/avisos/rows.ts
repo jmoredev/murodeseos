@@ -18,6 +18,7 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  * | `wish_added`           | «X ha añadido «…».»                                     | sí     |
  * | `wish_reserved`        | «X ha reservado «…».»                                   | no     |
  * | `wish_unreserved`      | «Alguien ha dejado libre «…».» (anónimo, T8f · S22)     | sí     |
+ * | `wish_received`        | «X ya tiene «…», que tenías reservado.» (T9a2 · S24)    | no     |
  * | `wish_deleted_by_owner`| «X ha eliminado «…», que tenías reservada.»             | no     |
  * | `birthday`             | «X cumple años pronto.»                                 | no     |
  * | `name_day`             | «X celebra su onomástica pronto.»                       | no     |
@@ -37,7 +38,16 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  */
 
 /** Lo que el distintivo de la fila necesita saber para elegir icono y color. */
-export type AvisoKind = 'added' | 'reserved' | 'unreserved' | 'deleted' | 'birthday' | 'name_day' | 'draw' | 'unknown';
+export type AvisoKind =
+    | 'added'
+    | 'reserved'
+    | 'unreserved'
+    | 'received'
+    | 'deleted'
+    | 'birthday'
+    | 'name_day'
+    | 'draw'
+    | 'unknown';
 
 /** El destino de una fila navegable: el contrato de siempre del `?wish=`. */
 export interface AvisoHref {
@@ -101,6 +111,8 @@ function kindFor(type: string): AvisoKind {
             return 'reserved';
         case 'wish_unreserved':
             return 'unreserved';
+        case 'wish_received':
+            return 'received';
         case 'wish_deleted_by_owner':
             return 'deleted';
         case 'birthday':
@@ -123,6 +135,9 @@ function restFor(type: string, wishTitle: string): string {
             return `ha reservado «${wishTitle}».`;
         case 'wish_unreserved':
             return `ha dejado libre «${wishTitle}».`;
+        case 'wish_received':
+            // T9a2 · S24: quien lo tenía reservado se entera de que ya no puede comprarlo.
+            return `ya tiene «${wishTitle}», que tenías reservado.`;
         case 'wish_deleted_by_owner':
             return `ha eliminado «${wishTitle}», que tenías reservada.`;
         case 'birthday':
@@ -180,8 +195,10 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
     const actor = kind === 'unreserved' ? undefined : notification.actor;
     const actorName = actor?.display_name?.trim() || UNKNOWN_ACTOR;
     const rest = restFor(notification.type, wishTitleFromNotification(notification));
-    // El grupo sólo se pinta como metadato en las filas que lo llevan en el artboard.
-    const groupName = kind === 'deleted' ? null : notification.group?.name || null;
+    // El grupo sólo se pinta como metadato en las filas que lo llevan en el artboard. El deseo
+    // recibido va como el eliminado: la frase tranquilizadora ocupa el sitio del grupo.
+    const sinGrupo = kind === 'deleted' || kind === 'received';
+    const groupName = sinGrupo ? null : notification.group?.name || null;
 
     return {
         id: notification.id,
@@ -191,7 +208,7 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
         sentence: `${actorName} ${rest}`,
         unread: !notification.is_read,
         groupName,
-        emphasis: kind === 'deleted' ? AVISOS_COPY.deletedReassurance : null,
+        emphasis: sinGrupo ? AVISOS_COPY.deletedReassurance : null,
         time: avisoTimeLabel(notification.created_at, now),
         avatar: actor?.avatar_url?.trim() || null,
         href: hrefFor(notification),

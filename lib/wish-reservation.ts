@@ -25,6 +25,22 @@ export class WishAlreadyReservedError extends WishReservationError {
 }
 
 /**
+ * El deseo dejó de estar disponible mientras lo reservabas: su dueño lo marcó **recibido** (T9a1),
+ * así que el disparador `tr_lock_wish_received` rechaza la inserción con `P0001` y la frase «Este
+ * deseo ya no está disponible.».
+ *
+ * Es un caso distinto de `WishAlreadyReservedError` (`23505`, la carrera de dos reservas) y de
+ * `42501` (RLS: el deseo no es visible, o es tuyo): el deseo **ya no se puede regalar** y no tiene
+ * sentido decirle a nadie que «ya lo regala otra persona».
+ */
+export class WishNotAvailableError extends WishReservationError {
+    constructor(message = 'Este deseo ya no está disponible.') {
+        super(message);
+        this.name = 'WishNotAvailableError';
+    }
+}
+
+/**
  * Error de cliente desactualizado: el código servido ya no coincide con el
  * esquema (migación unidireccional de reservas). Conserva el error original en
  * `cause` para los logs y muestra un mensaje accionable al usuario.
@@ -79,6 +95,11 @@ export async function reserveWishlistItem(itemId: string, userId: string): Promi
         // propio deseo — ahí no se puede afirmar que lo tenga otra persona.
         if (error.code === '23505') {
             throw new WishAlreadyReservedError();
+        }
+        // P0001: el disparador del deseo recibido (T9a1, R3-001). Va antes que el resto porque su
+        // frase es la que dice la verdad: ese deseo ya no se puede regalar.
+        if (error.code === 'P0001') {
+            throw new WishNotAvailableError();
         }
         if (error.code === '42501') {
             throw new WishReservationError('Este regalo ya no está disponible.');

@@ -48,6 +48,11 @@ const insertar = vi.fn();
 const borrar = vi.fn();
 /** Las tablas que se consultan con `select`: ninguna debe ser `wishlist_reservations`. */
 const tablasLeidas: string[] = [];
+/**
+ * Lo que devuelve la lista del amigo. Es una variable y no una constante porque un deseo que su
+ * dueño marca recibido **deja de estar** en la siguiente lectura (T9a2 · S24).
+ */
+let filasDelDueno = [DESEO];
 
 const rpc = vi.fn();
 
@@ -67,7 +72,7 @@ function cadenas(reservaPropia: boolean) {
             return cadena;
         }
 
-        const filas = tabla === 'wishlist_items' ? [DESEO] : [];
+        const filas = tabla === 'wishlist_items' ? filasDelDueno : [];
         if (tabla !== 'profiles') tablasLeidas.push(tabla);
 
         const cadena: any = {
@@ -108,6 +113,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     mockParams = { id: 'u-2', name: 'Ana' };
     tablasLeidas.length = 0;
+    filasDelDueno = [DESEO];
 
     insertar.mockResolvedValue({ error: null });
     borrar.mockResolvedValue({ data: { item_id: DESEO.id }, error: null });
@@ -453,5 +459,49 @@ describe('reservar: casos límite (S16)', () => {
         const hoja = await screen.findByTestId('reserve-sheet-wish');
         expect(within(hoja).getByText(DESEO.title)).toBeInTheDocument();
         expect(hoja.textContent).toMatch(/25,00\s*€/);
+    });
+});
+
+/**
+ * Reservar un deseo que su dueño ya marcó como recibido (T9a2 · S24).
+ *
+ * El disparador `tr_lock_wish_received` (T9a1, R3-001) rechaza la inserción con `P0001` «Este deseo
+ * ya no está disponible.». No es la carrera de dos reservas (`23505`), así que no puede decirse
+ * «Ese regalo ya lo regala otra persona.»: se dice su frase y la lista del amigo se refresca, porque
+ * el deseo ya no se ve.
+ */
+describe('el deseo que ya es recibido (P0001, T9a2 · S24)', () => {
+    it('dice que ya no está disponible —no «ya reservado»— y refresca la lista del amigo', async () => {
+        const tarjeta = await abrirLista();
+        await abrirDetalle(tarjeta);
+
+        insertar.mockResolvedValue({
+            error: { code: 'P0001', message: 'Este deseo ya no está disponible.' },
+        });
+        // La política de lectura ya lo esconde: la próxima lectura de su lista no lo trae.
+        filasDelDueno = [];
+
+        fireEvent.click(screen.getByTestId('wish-detail-reserve-button'));
+        await act(async () => {
+            fireEvent.click(await screen.findByTestId('reserve-sheet-confirm'));
+        });
+
+        // Una sola inserción: no se reintenta.
+        expect(insertar).toHaveBeenCalledTimes(1);
+
+        expect(await screen.findByText('Este deseo ya no está disponible.')).toBeInTheDocument();
+        // Ni «ya reservado» ni un estado de reserva inventado.
+        expect(screen.queryByText('Ese regalo ya lo regala otra persona.')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('wish-detail-reserved-by-other')).not.toBeInTheDocument();
+
+        // La lista se refresca y el deseo ya no está; el detalle no se queda abierto sobre él.
+        await waitFor(() =>
+            expect(screen.queryByTestId(`wishlist-card-${DESEO.id}`)).not.toBeInTheDocument(),
+        );
+        expect(screen.queryByTestId('wish-detail-modal')).not.toBeInTheDocument();
+        expect(screen.getByText('Lista vacía')).toBeInTheDocument();
+
+        // Sin consultas nuevas a la tabla de reservas (S16).
+        expect(tablasLeidas).not.toContain('wishlist_reservations');
     });
 });

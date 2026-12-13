@@ -6,6 +6,7 @@ import {
     getWishlistReservationStatesSafe,
     isWishSchemaMismatchError,
     WishAlreadyReservedError,
+    WishNotAvailableError,
     WishReservationError,
     WishSchemaMismatchError,
 } from '@/lib/wish-reservation';
@@ -69,6 +70,25 @@ describe('wish-reservation', () => {
         vi.mocked(supabase.from).mockReturnValue({ insert } as any);
 
         await expect(reserveWishlistItem('wish-1', 'user-2')).rejects.toBeInstanceOf(WishReservationError);
+    });
+
+    /**
+     * `P0001` «Este deseo ya no está disponible.» (T9a1, R3-001; T9a2 · S24): el disparador
+     * `tr_lock_wish_received` rechaza reservar un deseo que su dueño ya marcó como recibido. No es
+     * «ya reservado» (`23505`) ni un RLS genérico (`42501`): se dice con su propia frase.
+     */
+    it('P0001 es un deseo que ya no está disponible, con su propio tipo y su frase', async () => {
+        const insert = vi.fn().mockResolvedValue({
+            error: { code: 'P0001', message: 'Este deseo ya no está disponible.' },
+        });
+        vi.mocked(supabase.from).mockReturnValue({ insert } as any);
+
+        const error = await reserveWishlistItem('wish-1', 'user-2').catch((err) => err);
+
+        expect(error).toBeInstanceOf(WishNotAvailableError);
+        expect(error).toBeInstanceOf(WishReservationError);
+        expect(error).not.toBeInstanceOf(WishAlreadyReservedError);
+        expect(error.message).toBe('Este deseo ya no está disponible.');
     });
 
     it('rethrows unrelated errors', async () => {

@@ -259,3 +259,48 @@ describe('reserva retirada (T8f · S22)', () => {
         expect(fila.href?.params.id).toBe('duena-1');
     });
 });
+
+/**
+ * «Ya tiene «…», que tenías reservado» (T9a2 · S24).
+ *
+ * El dueño marca recibido un deseo que alguien tenía reservado: quien lo reservó deja de poder
+ * comprarlo y se entera. La fila se pinta con la misma frase tranquilizadora y el mismo estilo que
+ * el deseo eliminado —no navega, porque el deseo ya no se ve— y **no** es `wish_deleted_by_owner`
+ * ni `wish_unreserved` (S24).
+ */
+describe('el deseo que ya tiene su dueño (T9a2 · S24)', () => {
+    it('«<Dueño> ya tiene «<título>», que tenías reservado.»', () => {
+        const fila = buildAvisoRow(
+            aviso({
+                type: 'wish_received',
+                actor: { display_name: 'Marta', avatar_url: '🌻' },
+                wish_id: 'wish-1',
+                metadata: { wish_title: 'Cafetera italiana de 6 tazas' },
+            }),
+            HOY,
+        );
+
+        expect(fila.kind).toBe('received');
+        expect(fila.actorName).toBe('Marta');
+        expect(fila.rest).toBe('ya tiene «Cafetera italiana de 6 tazas», que tenías reservado.');
+        expect(fila.sentence).toBe(
+            'Marta ya tiene «Cafetera italiana de 6 tazas», que tenías reservado.',
+        );
+    });
+
+    it('con la frase tranquilizadora del deseo eliminado y sin navegar', () => {
+        const fila = buildAvisoRow(
+            aviso({ type: 'wish_received', wish_id: 'wish-1', metadata: { wish_title: 'X' } }),
+            HOY,
+        );
+
+        expect(fila.emphasis).toBe('No hace falta que la compres');
+        expect(fila.groupName).toBeNull();
+        expect(fila.href).toBeNull();
+    });
+
+    it('no se confunde con los otros dos avisos de deseo', () => {
+        expect(buildAvisoRow(aviso({ type: 'wish_received' }), HOY).kind).not.toBe('deleted');
+        expect(buildAvisoRow(aviso({ type: 'wish_received' }), HOY).kind).not.toBe('unreserved');
+    });
+});

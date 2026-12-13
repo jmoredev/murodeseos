@@ -150,9 +150,10 @@ describe('MyWishCard · acciones', () => {
         render(<MyWishCard item={item} onEdit={vi.fn()} onAlreadyHave={vi.fn()} />);
 
         expect(screen.getByTestId('wish-edit')).toHaveAttribute('aria-label', 'Editar: Taza artesanal');
+        // T9a2 · S24: el botón dice que el deseo **se mueve**, no que se borra.
         expect(screen.getByTestId('wish-already-have')).toHaveAttribute(
             'aria-label',
-            'Ya lo tengo: Taza artesanal',
+            'Ya lo tengo: mover a Recibidos Taza artesanal',
         );
 
         // El objetivo táctil de 48 px vive en las clases (jsdom no aplica NativeWind), así que se

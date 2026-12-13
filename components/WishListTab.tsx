@@ -21,7 +21,20 @@ import { filterPriceInputText, formatPrice, parsePriceInput, toCurrencyCode, toP
 import { PrimaryButton } from '@/components/ui/PrimaryButton'
 import { ProfileSelect } from '@/components/profile/ProfileSelect'
 import { MyWishCard } from '@/components/wishlist/MyWishCard'
+import { MyListSegmented, type MyListView } from '@/components/wishlist/MyListSegmented'
+import { ReceivedWishRow } from '@/components/wishlist/ReceivedWishRow'
 import { MyListSkeleton } from '@/components/wishlist/MyListSkeleton'
+import {
+    RECEIVED_ASK_AGAIN_ERROR,
+    RECEIVED_COPY,
+    RECEIVED_MOVE_ERROR,
+    RECEIVED_UNDO_ERROR,
+    backToPendingToast,
+    pendingWishes,
+    receivedToast,
+    receivedWishes,
+    sortReceivedWishes,
+} from '@/lib/wishlist/received'
 import { MyListSidebar } from '@/components/wishlist/MyListSidebar'
 import { WishForm } from '@/components/wishlist/WishForm'
 import {
@@ -64,7 +77,18 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     // La subida de la foto del deseo (S14) es un estado de la pantalla: mientras dura, guardar
     // espera y las acciones del bloque de la foto se apagan.
     const [isUploading, setIsUploading] = useState(false);
-    const [sortBy, setSortBy] = useState<MyListSort>('ilusion');
+    const [sortBy, setSortBy] = useState<MyListSort>('ilusion')
+    /**
+     * Qué lado del segmentado se está mirando (05 · T9a2 · S24). **Pendientes** es el valor por
+     * defecto: lo que la lista es desde su primera pantalla. Vive en la pantalla y no en la URL: el
+     * artboard no le da una dirección al segmentado y `?tab=wishlist` sigue siendo el de siempre.
+     */
+    const [vista, setVista] = useState<MyListView>('pendientes')
+    /**
+     * Los deseos cuya escritura (mover, deshacer, volver a pedir) está en vuelo: sus acciones se
+     * apagan mientras tanto, para que un doble toque no pida dos veces lo mismo.
+     */
+    const [escribiendoIds, setEscribiendoIds] = useState<ReadonlySet<string>>(() => new Set());
     const [userGroups, setUserGroups] = useState<{ id: string; name: string; icon: string }[]>([]);
     const isDesktop = useIsDesktop();
     const router = useRouter();
@@ -158,6 +182,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     excludedGroupIds: item.excluded_group_ids || [],
                     // La fecha de alta la usa el orden «Más recientes» de Mi lista.
                     createdAt: item.created_at ?? undefined,
+                    // Recibidos (T9a2 · S24): `received_at` vacío = pendiente.
+                    receivedAt: item.received_at ?? undefined,
                 }));
 
                 setItems(mappedItems);
@@ -303,8 +329,91 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     }, [userId]));
 
     // El orden de la lista vive en `lib/wishlist/my-list.ts`: la pantalla no reimplementa el
-    // contrato («Más ilusión» por defecto, y cada orden desempata por título).
-    const sortedItems = sortMyWishes(items, sortBy);
+    // contrato («Más ilusión» por defecto, y cada orden desempata por título). **Sólo los
+    // pendientes**: lo recibido no se ordena por ilusión ni por precio, se recuerda por cuándo
+    // llegó (S23, S24).
+    const pendientes = pendingWishes(items);
+    const recibidos = sortReceivedWishes(receivedWishes(items));
+    const sortedItems = sortMyWishes(pendientes, sortBy);
+
+    /**
+     * Mover un deseo a Recibidos es escribir `received_at` en **su** fila (S23, S24): no se borra
+     * nada y la decisión se deshace con el aviso. Si la base rechaza la escritura, el deseo se
+     * queda en Pendientes y se dice por qué; nunca se pinta recibido sin haberlo guardado.
+     */
+    const marcarRecibido = async (item: GiftItem) => {
+        if (!userId || escribiendoIds.has(item.id)) return;
+
+        const sello = new Date().toISOString();
+        setEscribiendoIds((ids) => new Set(ids).add(item.id));
+
+        try {
+            const { error } = await supabase
+                .from('wishlist_items')
+                .update({ received_at: sello })
+                .eq('id', item.id);
+
+            if (error) throw error;
+
+            setItems((prev) =>
+                prev.map((i) => (i.id === item.id ? { ...i, receivedAt: sello } : i)),
+            );
+            showToast(receivedToast(item.title), 'success', {
+                action: { label: RECEIVED_COPY.undo, onPress: () => void deshacerRecibido(item) },
+            });
+        } catch (error) {
+            console.error('Error moving item to received:', error);
+            showToast(RECEIVED_MOVE_ERROR, 'error');
+        } finally {
+            setEscribiendoIds((ids) => {
+                const siguientes = new Set(ids);
+                siguientes.delete(item.id);
+                return siguientes;
+            });
+        }
+    };
+
+    /**
+     * Devolver un deseo a **Pendientes**: limpia `received_at` en la misma fila (S24). Es una sola
+     * escritura para las dos puertas que lo piden —el «Deshacer» del aviso y el «Volver a pedirlo»
+     * de la fila—; lo único que cambia es lo que se dice si la base no deja.
+     *
+     * La reserva que T9a1 anuló **no** se recupera (S23): el deseo vuelve libre, y ningún texto
+     * promete lo contrario.
+     */
+    const devolverAPendientes = async (item: GiftItem, mensajeDeError: string) => {
+        if (!userId || escribiendoIds.has(item.id)) return;
+        setEscribiendoIds((ids) => new Set(ids).add(item.id));
+
+        try {
+            const { error } = await supabase
+                .from('wishlist_items')
+                .update({ received_at: null })
+                .eq('id', item.id);
+
+            if (error) throw error;
+
+            setItems((prev) =>
+                prev.map((i) => (i.id === item.id ? { ...i, receivedAt: undefined } : i)),
+            );
+            showToast(backToPendingToast(item.title));
+        } catch (error) {
+            console.error('Error returning item to pending:', error);
+            showToast(mensajeDeError, 'error');
+        } finally {
+            setEscribiendoIds((ids) => {
+                const siguientes = new Set(ids);
+                siguientes.delete(item.id);
+                return siguientes;
+            });
+        }
+    };
+
+    /** El «Deshacer» del aviso de «Ya lo tengo» (S24). */
+    const deshacerRecibido = (item: GiftItem) => devolverAPendientes(item, RECEIVED_UNDO_ERROR);
+
+    /** El «Volver a pedirlo» de una fila de Recibidos (S24). */
+    const volverAPedirlo = (item: GiftItem) => devolverAPendientes(item, RECEIVED_ASK_AGAIN_ERROR);
 
     const openForm = (item?: GiftItem) => {
         // Un deseo nuevo arranca igual que uno que llega compartido, solo que sin borrador.
@@ -494,7 +603,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 Mi lista
             </Text>
             <Text testID="wishlist-subtitle" className="mt-1 text-[17px] leading-[1.3] text-ink-2">
-                {myListSubtitle(demoWishes ? demoWishes.length : items.length, userGroups)}
+                {/* La cuenta es la de **Pendientes** (S24): lo recibido no cuenta en «N deseos». */}
+                {myListSubtitle(demoWishes ? demoWishes.length : pendientes.length, userGroups)}
             </Text>
         </>
     );
@@ -568,18 +678,41 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                         </Text>
                     </View>
 
-                    {items.length > 0 ? (
-                        <View className={isDesktop ? 'mt-3.5 w-[330px]' : 'mt-2.5'}>
-                            <ProfileSelect
-                                label="Ordenar los deseos"
-                                hideLabel
-                                value={sortBy}
-                                options={MY_LIST_SORT_OPTIONS}
-                                onChange={(value) => setSortBy(value as MyListSort)}
-                                testID="wishlist-sort"
-                            />
+                    {/* El segmentado de T9a2 (05 · S24): «Pendientes · N» / «Recibidos · N», en
+                        móvil y en escritorio. En escritorio comparte barra con el orden, como el
+                        artboard; el orden sólo tiene sentido en Pendientes. Los datos del tour no
+                        lo llevan: no hay nada que mover a Recibidos. */}
+                    {demoWishes ? null : (
+                        <View
+                            className={
+                                isDesktop
+                                    ? 'mt-3.5 flex-row items-center gap-4'
+                                    : 'mt-2.5'
+                            }
+                        >
+                            <View className={isDesktop ? 'w-[420px] shrink-0' : ''}>
+                                <MyListSegmented
+                                    view={vista}
+                                    pendingCount={pendientes.length}
+                                    receivedCount={recibidos.length}
+                                    onChange={setVista}
+                                />
+                            </View>
+
+                            {vista === 'pendientes' && pendientes.length > 0 ? (
+                                <View className={isDesktop ? 'w-[330px] shrink-0' : 'mt-2.5'}>
+                                    <ProfileSelect
+                                        label="Ordenar los deseos"
+                                        hideLabel
+                                        value={sortBy}
+                                        options={MY_LIST_SORT_OPTIONS}
+                                        onChange={(value) => setSortBy(value as MyListSort)}
+                                        testID="wishlist-sort"
+                                    />
+                                </View>
+                            ) : null}
                         </View>
-                    ) : null}
+                    )}
 
                     <View className={isDesktop ? 'mt-3.5' : 'mt-2.5'} {...objetivoLista}>
                         {demoWishes ? (
@@ -596,6 +729,50 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                                 {demoWishes.map(item => (
                                     <MyWishCard key={item.id} item={item} />
                                 ))}
+                            </View>
+                        ) : vista === 'recibidos' ? (
+                            /* Recibidos (T9a2 · S24): la intro, las filas con su fecha y sus dos
+                               acciones, y un vacío que es sólo su frase. */
+                            <View role="tabpanel" aria-label="Deseos recibidos">
+                                <Text className="text-[17px] leading-[1.38] text-ink-2">
+                                    {RECEIVED_COPY.intro}
+                                </Text>
+
+                                {recibidos.length > 0 ? (
+                                    <View className="mt-3 grid gap-2.5" aria-label="Deseos recibidos">
+                                        {recibidos.map(item => (
+                                            <ReceivedWishRow
+                                                key={item.id}
+                                                item={item}
+                                                busy={escribiendoIds.has(item.id)}
+                                                onAskAgain={(deseo) => void volverAPedirlo(deseo)}
+                                                onDelete={setItemToDelete}
+                                            />
+                                        ))}
+                                    </View>
+                                ) : (
+                                    <View
+                                        testID="wishlist-received-empty"
+                                        className="mt-3 rounded-[22px] border border-border-strong bg-surface-container-lowest p-4 shadow-sh-1"
+                                    >
+                                        <View className="flex-row items-center gap-3">
+                                            <View className="h-[52px] w-[52px] shrink-0 items-center justify-center rounded-2xl bg-sand">
+                                                <AppIcon
+                                                    name="check"
+                                                    size={28}
+                                                    className="text-sand-ink"
+                                                    testID="wishlist-received-empty-icon"
+                                                />
+                                            </View>
+                                            <Text
+                                                accessibilityRole="header"
+                                                className="min-w-0 flex-1 text-[21px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink"
+                                            >
+                                                {RECEIVED_COPY.empty}
+                                            </Text>
+                                        </View>
+                                    </View>
+                                )}
                             </View>
                         ) : sortedItems.length > 0 ? (
                             /* Una columna en móvil (la tarjeta mide lo que su contenido) y dos en
@@ -614,7 +791,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                                         visibility={visibilityLine(item.excludedGroupIds, userGroups)}
                                         onOpen={(deseo) => setDetalleId(deseo.id)}
                                         onEdit={openForm}
-                                        onAlreadyHave={setItemToDelete}
+                                        onAlreadyHave={marcarRecibido}
                                         onLinkError={(message) => showToast(message, 'error')}
                                     />
                                 ))}
@@ -723,7 +900,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 }}
                 onAlreadyHave={(deseo) => {
                     setDetalleId(null);
-                    setItemToDelete(deseo);
+                    void marcarRecibido(deseo);
                 }}
             />
 
