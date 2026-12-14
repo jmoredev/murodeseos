@@ -1,7 +1,9 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { CategoryTile } from '@/components/wishlist/CategoryIcon';
 import type { GiftItem } from '@/components/WishlistCard';
+import { categoryMeta } from '@/lib/wishlist/category';
 import {
     ASK_AGAIN_LABEL,
     RECEIVED_COPY,
@@ -16,8 +18,9 @@ import {
  * deseo recibido no tiene ilusión que enseñar ni orden que elegir, tiene **cuándo llegó** y dos
  * decisiones —volver a pedirlo o borrarlo—. Por eso:
  *
- * - La banda es un tile pequeño con el **icono genérico del regalo** (la categoría es T9b: hasta
- *   entonces, el mismo regalo de siempre, nunca la foto, S14).
+ * - La banda es un tile de 52 px con el **icono de su categoría** y los colores de su familia
+ *   (T9b2 · S24, S25), nunca la foto (S14), y el nombre de la categoría se escribe bajo el título
+ *   (artboard `05`, `.ml-rec-meta`), porque el color no puede ser el único portador del dato.
  * - La fecha va en palabras —«Recibido el 26 de noviembre», con el año sólo si no es el de este
  *   año— y no como una fecha técnica.
  * - «Volver a pedirlo» es la acción secundaria (contorno) y «Borrar» es la de peligro, subrayada
@@ -38,6 +41,7 @@ export interface ReceivedWishRowProps {
 
 export function ReceivedWishRow({ item, today, busy = false, onAskAgain, onDelete }: ReceivedWishRowProps) {
     const fecha = receivedDateLine(item.receivedAt, today ?? new Date());
+    const categoria = categoryMeta(item.category);
 
     return (
         <View
@@ -45,18 +49,20 @@ export function ReceivedWishRow({ item, today, busy = false, onAskAgain, onDelet
             className="rounded-[18px] border border-border bg-surface-container-lowest p-3 shadow-sh-1"
         >
             <View className="flex-row items-start gap-3">
-                <View
-                    testID={`wish-received-icon-${item.id}`}
-                    className="h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[14px] bg-primary-soft"
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                >
-                    <AppIcon name="gift" size={28} className="text-primary-dark" />
+                <View testID={`wish-received-icon-${item.id}`} className="shrink-0">
+                    <CategoryTile category={item.category} size={52} />
                 </View>
 
                 <View className="min-w-0 flex-1">
                     <Text className="text-[18px] font-display-extrabold leading-[1.24] text-ink">
                         {item.title}
+                    </Text>
+                    {/* El nombre de la categoría, como `.ml-rec-meta` en el artboard 05. */}
+                    <Text
+                        testID={`wish-received-category-${item.id}`}
+                        className="mt-0.5 text-[16px] leading-[1.3] font-sans-bold text-ink-2"
+                    >
+                        {categoria.name}
                     </Text>
                     {fecha ? (
                         <View className="mt-0.5 flex-row items-center gap-1.5">

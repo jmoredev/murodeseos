@@ -1,9 +1,11 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { CategoryIcon } from '@/components/wishlist/CategoryIcon';
 import { FilledHeart } from '@/components/wishlist/FilledHeart';
 import type { GiftItem } from '@/components/WishlistCard';
 import { formatPrice } from '@/lib/format-price';
+import { categoryMeta } from '@/lib/wishlist/category';
 import { openWishLink } from '@/lib/wish-link-utils';
 import { priorityHearts, priorityWords, storeLinkLabel } from '@/lib/wishlist/my-list';
 import { alreadyHaveLabel } from '@/lib/wishlist/received';
@@ -16,9 +18,9 @@ import { alreadyHaveLabel } from '@/lib/wishlist/received';
  * rediseñan en sus tramos. Esta no reserva nada y no insinúa quién ha reservado qué: la sorpresa
  * se protege no pintando ningún hueco para ello.
  *
- * - Banda de arriba: siempre un icono (la foto del producto sólo se ve en el detalle y en el
- *   formulario, S14) y el precio a la derecha. El nombre de la categoría irá debajo del precio cuando exista (T9); hoy no hay nada
- *   que pintar ahí.
+ * - Banda de arriba: el **icono de su categoría** con el fondo y el trazo de su familia (§10.5),
+ *   el precio y, debajo, el nombre de la categoría (T9b2 · S24, S25). La foto del producto sólo se
+ *   ve en el detalle y en el formulario (S14).
  * - Título y, a su lado, el botón redondo de la tienda (48 px) que abre el primer enlace.
  * - La ilusión con corazones y palabras: el color nunca es el único portador del dato.
  * - La nota, en su bloque, recortada a tres líneas.
@@ -70,6 +72,9 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
     const priceText = formatPrice(item.price, item.currency);
     const enlace = item.links[0];
     const soloLectura = !onEdit && !onAlreadyHave;
+    // La categoría es un dato, no un adorno: da el fondo y el trazo de la franja y su nombre. Una
+    // clave desconocida (una fila vieja, un borrador) se lee como «Otro regalo».
+    const categoria = categoryMeta(item.category);
 
     const abrirTienda = async () => {
         if (!enlace) return;
@@ -80,11 +85,14 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
     /** El deseo: lo que se toca para abrir el detalle (sin botones dentro). */
     const contenido = (
         <>
-            <View className="h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] bg-primary-soft px-3">
-                {/* La foto del producto no se pinta al listar (S14): aquí va siempre el icono, el de
-                    su categoría cuando llegue T9. La foto se ve en el detalle y en el formulario. */}
+            <View
+                testID={`wish-card-band-${item.id}`}
+                className={`h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] px-3 ${categoria.background}`}
+            >
+                {/* La foto del producto no se pinta al listar (S14): aquí va el icono de su
+                    categoría, con el trazo de su familia. */}
                 <View testID={`wish-card-icon-${item.id}`}>
-                    <AppIcon name="gift" size={36} className="text-primary-dark" />
+                    <CategoryIcon category={item.category} size={36} />
                 </View>
                 <View className="min-w-0 shrink items-end">
                     <Text
@@ -97,6 +105,15 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
                         }
                     >
                         {priceText ?? 'Sin precio'}
+                    </Text>
+                    {/* El nombre debajo del precio, 16 px `--ink-2` (§10.5). El color y el dibujo
+                        nunca van solos (§9.2). */}
+                    <Text
+                        testID={`wish-card-category-${item.id}`}
+                        numberOfLines={1}
+                        className="mt-[3px] text-[16px] font-sans-bold text-ink-2"
+                    >
+                        {categoria.name}
                     </Text>
                 </View>
             </View>

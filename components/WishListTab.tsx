@@ -37,8 +37,10 @@ import {
 } from '@/lib/wishlist/received'
 import { MyListSidebar } from '@/components/wishlist/MyListSidebar'
 import { WishForm } from '@/components/wishlist/WishForm'
+import { categoryMeta, guessCategory, type WishCategory } from '@/lib/wishlist/category'
 import {
     WISH_PRICE_ERROR,
+    categoryAfterTitleChange,
     prefilledDomain,
     wishFormLinksForSave,
 } from '@/lib/wishlist/wish-form'
@@ -121,6 +123,22 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     // remontar el formulario con cada apertura, que es lo que reinicia sus estados de vista.
     const formSessionRef = useRef(0);
     const [formSession, setFormSession] = useState(0);
+    /**
+     * Si el usuario ha tocado el selector de categoría en **esta** sesión del formulario (T9b2 ·
+     * S25). Mientras sea `false`, el título vuelve a adivinar la categoría en cada tecla; en cuanto
+     * elige una con «Cambiar», la decisión es suya y el título no la mueve.
+     */
+    const [categoriaElegida, setCategoriaElegida] = useState(false);
+    /**
+     * El título y la categoría con los que se abrió el formulario. Son la referencia de «no lo ha
+     * tocado» para la categoría: con el título intacto manda la guardada, y si cambia vuelve a
+     * adivinar `guessCategory` (T9b2 · S25). Vive en una ref porque se escribe al abrir, no en cada
+     * tecla, y no pinta nada.
+     */
+    const categoriaInicialRef = useRef<{ title: string; category: WishCategory }>({
+        title: '',
+        category: 'other',
+    });
 
     useEffect(() => {
         // `BackHandler` no existe en web: RNW ignora (y registra error en consola).
@@ -191,6 +209,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     createdAt: item.created_at ?? undefined,
                     // Recibidos (T9a2 · S24): `received_at` vacío = pendiente.
                     receivedAt: item.received_at ?? undefined,
+                    // La categoría (T9b2 · S24): una de las 12 claves; una fila sin ella —o con una
+                    // que no es de las doce— se lee como «Otro regalo».
+                    category: categoryMeta(item.category).key,
                 }));
 
                 setItems(mappedItems);
@@ -212,6 +233,13 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         formSessionRef.current += 1;
         setFormSession(formSessionRef.current);
         setEditingItem(null);
+        // El selector de categoría arranca sin tocar: el título (el del borrador, si lo trae)
+        // adivina la categoría desde el primer render (T9b2 · S25).
+        setCategoriaElegida(false);
+        categoriaInicialRef.current = {
+            title: draft.title ?? '',
+            category: guessCategory(draft.title ?? ''),
+        };
         // El aviso «Rellenado a partir de X» sólo se pinta si la app leyó el enlace (S15, R3-001):
         // ni el enlace escrito a mano ni el título que trae un compartir son una lectura. Si el
         // compartir se lee después, la extracción enciende el aviso al llegar.
@@ -228,6 +256,9 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
             // ahí «no se sabe» se respeta en vez de taparlo con EUR.
             currency: draft.currency === undefined ? 'EUR' : (toCurrencyCode(draft.currency) ?? ''),
             excludedGroupIds: [],
+            // El borrador de un compartir no trae categoría (S25): el título la adivina, y si no
+            // encaja nada queda «Otro regalo», que es lo que se guarda por defecto.
+            category: guessCategory(draft.title ?? ''),
         });
         setPriceInput(draft.priceText ?? '');
         setPriceError(null);
@@ -316,6 +347,11 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     notes: merged.notes ?? '',
                     imageUrl: merged.imageUrl ?? '',
                     links: merged.links ?? [],
+                    // La extracción puede cambiar el título: si el selector sigue sin tocar, la
+                    // categoría se vuelve a adivinar (T9b2 · S25).
+                    category: categoriaElegida
+                        ? current.category
+                        : guessCategory(merged.title ?? ''),
                 };
             });
 
@@ -454,6 +490,13 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setPrefilledFrom(null);
         setEditingItem(item);
         setFormData({ ...item });
+        // Al editar, la guardada se conserva y el selector arranca sin tocar: si el usuario cambia
+        // el título, la categoría vuelve a adivinarse (decisión del agente en S25).
+        setCategoriaElegida(false);
+        categoriaInicialRef.current = {
+            title: item.title,
+            category: categoryMeta(item.category).key,
+        };
         // Se precarga el número ya formateado, que es como aparece en la tarjeta.
         setPriceInput(formatPrice(item.price) ?? '');
         setPriceError(null);
@@ -542,7 +585,11 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     formData.currency === '' ? null : (toCurrencyCode(formData.currency) ?? 'EUR'),
                 notes: formData.notes,
                 priority: formData.priority || 'medium',
-                excluded_group_ids: formData.excludedGroupIds || []
+                excluded_group_ids: formData.excludedGroupIds || [],
+                // La categoría del selector (T9b2 · S24, S25): una de las 12 claves, nunca vacía ni
+                // nula. Lo que no sea una clave válida cae en «Otro regalo», que es el defecto de la
+                // columna.
+                category: categoryMeta(formData.category).key,
             };
 
             if (editingItem) {
@@ -571,6 +618,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     notes: data.notes,
                     priority: data.priority as Priority,
                     createdAt: data.created_at ?? undefined,
+                    // La categoría guardada: la que devuelve la fila, con «Otro regalo» si no viene.
+                    category: categoryMeta(data.category).key,
                     // Sin esto la tarjeta nueva no dice quién la ve hasta recargar: la línea del ojo
                     // sale de aquí. Manda la fila guardada; si no lo devuelve, lo que se envió.
                     excludedGroupIds: data.excluded_group_ids ?? itemData.excluded_group_ids,
@@ -882,8 +931,29 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     links: formData.links ?? [],
                     excludedGroupIds: formData.excludedGroupIds ?? [],
                     imageUrl: formData.imageUrl,
+                    category: categoryMeta(formData.category).key,
                 }}
-                onChange={(patch) => setFormData((prev) => ({ ...prev, ...patch }))}
+                onChange={(patch) => setFormData((prev) => {
+                    const siguiente = { ...prev, ...patch };
+                    // El título mueve la categoría mientras el usuario no haya tocado el selector
+                    // (T9b2 · S25): en un deseo nuevo la adivina en cada tecla y al editar sólo
+                    // cuando el título deja de ser el guardado. La regla vive en `wish-form.ts`.
+                    if (patch.title !== undefined) {
+                        siguiente.category = categoryAfterTitleChange({
+                            title: patch.title,
+                            initialTitle: categoriaInicialRef.current.title,
+                            initialCategory: categoriaInicialRef.current.category,
+                            picked: categoriaElegida,
+                            chosen: categoryMeta(prev.category).key,
+                        });
+                    }
+                    return siguiente;
+                })}
+                categoryPicked={categoriaElegida}
+                onPickCategory={(category) => {
+                    setCategoriaElegida(true);
+                    setFormData((prev) => ({ ...prev, category }));
+                }}
                 priceInput={priceInput}
                 onPriceInputChange={(text) => {
                     setPriceInput(filterPriceInputText(text));

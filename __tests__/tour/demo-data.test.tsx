@@ -14,6 +14,7 @@ import {
     DEMO_WISHES,
 } from '@/lib/tour/demo-data';
 import { supabase } from '@/lib/supabase';
+import { categoryMeta, guessCategory, isWishCategory } from '@/lib/wishlist/category';
 
 /**
  * Los parámetros de ruta y el `push` del navegador, mutables por prueba: las dos pantallas del tour
@@ -49,6 +50,7 @@ vi.mock('expo-router', () => ({
 // Las dos pantallas del grupo y del miembro sólo preguntan al tour si está en marcha (D5), y lo
 // preguntan al estado del tour, no al host: el host monta el velo y no hace falta aquí.
 vi.mock('@/components/tour/TourState', () => ({ useTourActive: () => true }));
+
 
 // El chrome (pestañas, campana, menú de notificaciones) no es lo que se mide aquí y consulta sus
 // propias tablas; con el tour abierto la página queda inerte, así que no aporta nada a la prueba.
@@ -129,6 +131,27 @@ describe('Deseos de demostración', () => {
             `${DEMO_WISHES.length} deseos · aún no estás en ningún grupo`,
         );
         expect(supabase.from).not.toHaveBeenCalled();
+    });
+});
+
+describe('Datos de categoría del tour (T9b2 · S23, S24)', () => {
+    it('cada deseo de ejemplo trae una categoría de las doce que encaja con su título', () => {
+        // La misma regla que la app: el título la adivina. Si un dato de ejemplo se queda atrás,
+        // la tarjeta del tour enseñaría «Otro regalo» sobre un título que dice otra cosa.
+        for (const deseo of [...DEMO_WISHES, ...DEMO_MEMBER_WISHES]) {
+            expect(isWishCategory(deseo.category), `${deseo.title}: categoría no válida`).toBe(true);
+            expect(deseo.category, `${deseo.title} no casa con su título`).toBe(guessCategory(deseo.title));
+        }
+    });
+
+    it('la tarjeta del tour pinta la categoría de cada deseo', () => {
+        render(<WishListTab userId={userId} demoData={{ wishes: DEMO_WISHES }} />);
+
+        for (const deseo of DEMO_WISHES) {
+            expect(screen.getByTestId(`wish-card-category-${deseo.id}`)).toHaveTextContent(
+                categoryMeta(deseo.category).name,
+            );
+        }
     });
 });
 

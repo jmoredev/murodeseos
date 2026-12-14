@@ -7,6 +7,7 @@ import '@testing-library/jest-dom';
 import { WishlistCard, GiftItem } from '@/components/WishlistCard';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
+
 /**
  * El código de la tarjeta, en texto, para afirmar las **reglas de estilo** donde
  * viven. Hace falta porque nativewind **compila** las clases: en el DOM no queda
@@ -270,5 +271,37 @@ describe('WishlistCard', () => {
         const enlace = screen.getByLabelText(/Abrir enlace:/);
         expect(enlace).toHaveTextContent('…');
         expect(enlace).toHaveAccessibleName(/tienda-online-muy-larga\.example\.es/);
+    });
+});
+
+describe('WishlistCard · la categoría del deseo (T9b2 · S24, S25)', () => {
+    const base: GiftItem = {
+        id: 'cat-1',
+        title: 'Juego de mesa Catan',
+        links: [],
+        price: 42,
+        currency: 'EUR',
+        priority: 'medium',
+        reservationState: 'available',
+    };
+
+    it('la tarjeta de una lista ajena escribe el nombre de su categoría', () => {
+        render(<WishlistCard item={{ ...base, category: 'games' }} isOwner={false} />);
+
+        expect(screen.getByTestId('wish-category-cat-1')).toHaveTextContent('Juegos y juguetes');
+    });
+
+    it('sin categoría dice «Otro regalo», que es lo que se guarda cuando nada encaja', () => {
+        render(<WishlistCard item={base} isOwner={false} />);
+
+        expect(screen.getByTestId('wish-category-cat-1')).toHaveTextContent('Otro regalo');
+    });
+
+    it('con el selector de moneda, el precio no pierde su chip y la categoría va debajo', () => {
+        render(<WishlistCard item={{ ...base, category: 'games' }} isOwner={false} />);
+
+        // Las dos cosas conviven: el precio en su chip de siempre y el nombre al lado.
+        expect(screen.getByTestId('wish-price-cat-1')).toHaveTextContent(/42,00\s€/);
+        expect(screen.getByTestId('wish-category-cat-1')).toHaveTextContent('Juegos y juguetes');
     });
 });

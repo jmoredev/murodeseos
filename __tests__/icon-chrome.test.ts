@@ -54,6 +54,13 @@ const CHROME_FILES = [
     'components/wishlist/WishDetailPerson.tsx',
     'components/wishlist/WishDetailPhoto.tsx',
     'components/wishlist/WishDetailStores.tsx',
+    // T9b2: la tarjeta de Mi lista, la fila de Recibidos, el selector del formulario y su hoja
+    // pintan el icono de categoría (`CategoryIcon`, familia MaterialCommunityIcons, S25).
+    'components/wishlist/MyWishCard.tsx',
+    'components/wishlist/ReceivedWishRow.tsx',
+    'components/wishlist/WishForm.tsx',
+    'components/wishlist/CategoryPicker.tsx',
+    'components/wishlist/CategoryIcon.tsx',
     'components/ui/AppIcon.tsx',
 ];
 
@@ -133,17 +140,41 @@ function glyphOffenders(rel: string, source: string): string[] {
 const PAQUETE_ICONOS = '@expo/vector-icons';
 
 /**
- * Usos DIRECTOS de la familia fuera del envoltorio: una etiqueta `<Feather>` o
- * **una importación del paquete**, que es la vía que el guardián anterior
- * dejaba pasar.
+ * Las **dos** familias de iconos de la app y el único fichero que puede importar cada una.
+ *
+ * Hasta T9b había una sola: Feather, y sólo `components/ui/AppIcon.tsx` podía cargarla. La decisión
+ * del propietario en S25 manda que el icono de **categoría** salga de MaterialCommunityIcons —Feather
+ * no tiene siete de los doce dibujos de `sistema-nuevo.md` §9.1—, así que la excepción se escribe
+ * aquí: **un fichero y una subruta**. El índice `@expo/vector-icons` (que arrastra todos los sets) y
+ * cualquier otra familia siguen prohibidos, y dentro de su fichero cada familia es la única que se
+ * puede usar.
+ */
+const FAMILIAS_PERMITIDAS: Readonly<Record<string, readonly string[]>> = {
+    'components/ui/AppIcon.tsx': [`${PAQUETE_ICONOS}/Feather`],
+    'components/wishlist/CategoryIcon.tsx': [`${PAQUETE_ICONOS}/MaterialCommunityIcons`],
+};
+
+/** Las etiquetas JSX de las familias conocidas: nadie define la suya a mano. */
+const ETIQUETAS_DE_FAMILIA = ['Feather', 'MaterialCommunityIcons'] as const;
+
+/**
+ * Usos DIRECTOS de una familia: una etiqueta `<Feather>`/`<MaterialCommunityIcons>` o **una
+ * importación del paquete**, que es la vía que el guardián anterior dejaba pasar.
  *
  * El hueco era real y estaba arriba del todo: mirar sólo etiquetas JSX no caza
- * `import Ionicons from '@expo/vector-icons'`, con la que se llega a la familia
- * sin escribir nunca `<Feather>`. Hoy la familia única la sostenía el `grep`,
- * no el guardián. Se cubren las cuatro formas de entrar (defecto, nombrada,
- * espacio de nombres y `require`), porque todas traen la familia al bundle.
+ * `import Ionicons from '@expo/vector-icons'`, con la que se llega a la familia sin escribir nunca
+ * `<Feather>`. Hoy la familia única la sostenía el `grep`, no el guardián. Se cubren las cuatro
+ * formas de entrar (defecto, nombrada, espacio de nombres y `require`), porque todas traen la familia
+ * al bundle.
+ *
+ * `permitidas` es la lista de subrutas que ese fichero **sí** puede importar (una como mucho); el
+ * índice del paquete no entra nunca en ella.
  */
-function directFeatherOffenders(rel: string, source: string): string[] {
+function directFamilyOffenders(
+    rel: string,
+    source: string,
+    permitidas: readonly string[] = [],
+): string[] {
     const sourceFile = ts.createSourceFile(rel, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX);
     const offenders: string[] = [];
 
@@ -152,26 +183,30 @@ function directFeatherOffenders(rel: string, source: string): string[] {
 
     const visit = (node: ts.Node): void => {
         if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
-            if (esDelPaquete(node.moduleSpecifier.text)) {
-                offenders.push(`${rel}: import '${node.moduleSpecifier.text}'`);
+            const specifier = node.moduleSpecifier.text;
+            if (esDelPaquete(specifier) && !permitidas.includes(specifier)) {
+                offenders.push(`${rel}: import '${specifier}'`);
             }
         }
 
         // `require` no es un nodo de importación, pero trae la familia igual.
         if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
             const [first] = node.arguments;
-            if (first && ts.isStringLiteral(first) && esDelPaquete(first.text)) {
+            if (first && ts.isStringLiteral(first) && esDelPaquete(first.text) && !permitidas.includes(first.text)) {
                 offenders.push(`${rel}: require('${first.text}')`);
             }
         }
 
-        // La etiqueta directa sigue prohibida: alguien podría definir su propio
-        // `Feather` sin importar nada.
-        if (
-            (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-            node.tagName.getText(sourceFile) === 'Feather'
-        ) {
-            offenders.push(`${rel}: <Feather>`);
+        // La etiqueta directa sigue prohibida: alguien podría definir su propio `Feather` sin
+        // importar nada. Con la familia permitida en ese fichero, su etiqueta entra.
+        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+            const tag = node.tagName.getText(sourceFile);
+            if (
+                (ETIQUETAS_DE_FAMILIA as readonly string[]).includes(tag) &&
+                !permitidas.includes(`${PAQUETE_ICONOS}/${tag}`)
+            ) {
+                offenders.push(`${rel}: <${tag}>`);
+            }
         }
 
         ts.forEachChild(node, visit);
@@ -215,36 +250,80 @@ describe('guardián del chrome de iconos (U6 ui-polish)', () => {
         expect(glyphOffenders('falso.tsx', '<Text>✓</Text>\n')).toHaveLength(1);
     });
 
-    it('la familia entra SÓLO por AppIcon.tsx: fuera de él, ni `<Feather>` ni importaciones del paquete', () => {
+    it('control negativo: caza la importación del paquete, no sólo la etiqueta', () => {
+        // Es el hueco que este endurecimiento cierra. Sin estos casos, el
+        // guardián volvería a ser una promesa que sólo mira JSX.
+        expect(directFamilyOffenders('falso.tsx', "import Ionicons from '@expo/vector-icons';\n")).toHaveLength(1);
+        expect(directFamilyOffenders('falso.tsx', "import { Feather } from '@expo/vector-icons';\n")).toHaveLength(1);
+        expect(directFamilyOffenders('falso.tsx', "import Feather from '@expo/vector-icons/Feather';\n")).toHaveLength(1);
+        expect(directFamilyOffenders('falso.tsx', "const Icons = require('@expo/vector-icons');\n")).toHaveLength(1);
+        expect(directFamilyOffenders('falso.tsx', '<Feather name="gift" />\n')).toHaveLength(1);
+        // La familia de la categoría (T9b2) no es una puerta abierta: se caza igual.
+        expect(directFamilyOffenders('falso.tsx', '<MaterialCommunityIcons name="gift" />\n')).toHaveLength(1);
+        expect(
+            directFamilyOffenders('falso.tsx', "import MCI from '@expo/vector-icons/MaterialCommunityIcons';\n"),
+        ).toHaveLength(1);
+
+        // Y no debe dar falsos positivos: el envoltorio de la casa y una
+        // mención en prosa no son usos directos.
+        expect(directFamilyOffenders('falso.tsx', "import { AppIcon } from '@/components/ui/AppIcon';\n")).toEqual([]);
+        expect(directFamilyOffenders('falso.tsx', "// antes se usaba '@expo/vector-icons' aquí\n")).toEqual([]);
+    });
+
+    it('cada familia entra SÓLO por su fichero: ni etiquetas ni importaciones del paquete fuera de él', () => {
         const offenders: string[] = [];
 
         for (const dir of ['app', 'components'] as const) {
             for (const file of collectTsFiles(path.join(ROOT, dir))) {
                 const rel = path.relative(ROOT, file).split(path.sep).join('/');
-                if (rel === 'components/ui/AppIcon.tsx') continue;
-                offenders.push(...directFeatherOffenders(rel, readFileSync(file, 'utf8')));
+                offenders.push(
+                    ...directFamilyOffenders(rel, readFileSync(file, 'utf8'), FAMILIAS_PERMITIDAS[rel] ?? []),
+                );
             }
         }
 
         expect(
             offenders,
-            `Los usos directos de la familia están prohibidos: usa <AppIcon> (familia, peso y color en un solo punto):\n${offenders.join('\n')}`,
+            `Los usos directos de una familia están prohibidos: usa <AppIcon> (Feather) o <CategoryIcon> (MaterialCommunityIcons):\n${offenders.join('\n')}`,
         ).toEqual([]);
     });
 
-    it('control negativo: caza la importación del paquete, no sólo la etiqueta', () => {
-        // Es el hueco que este endurecimiento cierra. Sin estos casos, el
-        // guardián volvería a ser una promesa que sólo mira JSX.
-        expect(directFeatherOffenders('falso.tsx', "import Ionicons from '@expo/vector-icons';\n")).toHaveLength(1);
-        expect(directFeatherOffenders('falso.tsx', "import { Feather } from '@expo/vector-icons';\n")).toHaveLength(1);
-        expect(directFeatherOffenders('falso.tsx', "import Feather from '@expo/vector-icons/Feather';\n")).toHaveLength(1);
-        expect(directFeatherOffenders('falso.tsx', "const Icons = require('@expo/vector-icons');\n")).toHaveLength(1);
-        expect(directFeatherOffenders('falso.tsx', '<Feather name="gift" />\n')).toHaveLength(1);
+    it('la excepción de S25 es un fichero y una subruta, no «cualquier set en cualquier sitio»', () => {
+        const permitidasDelIconoDeCategoria = FAMILIAS_PERMITIDAS['components/wishlist/CategoryIcon.tsx'];
 
-        // Y no debe dar falsos positivos: el envoltorio de la casa y una
-        // mención en prosa no son usos directos.
-        expect(directFeatherOffenders('falso.tsx', "import { AppIcon } from '@/components/ui/AppIcon';\n")).toEqual([]);
-        expect(directFeatherOffenders('falso.tsx', "// antes se usaba '@expo/vector-icons' aquí\n")).toEqual([]);
+        // El fichero del icono de categoría puede importar SU familia…
+        expect(
+            directFamilyOffenders(
+                'components/wishlist/CategoryIcon.tsx',
+                "import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';\n",
+                permitidasDelIconoDeCategoria,
+            ),
+        ).toEqual([]);
+
+        // …y ninguna otra: ni Feather, ni el índice que arrastra todos los sets.
+        expect(
+            directFamilyOffenders(
+                'components/wishlist/CategoryIcon.tsx',
+                "import Feather from '@expo/vector-icons/Feather';\n",
+                permitidasDelIconoDeCategoria,
+            ),
+        ).toHaveLength(1);
+        expect(
+            directFamilyOffenders(
+                'components/wishlist/CategoryIcon.tsx',
+                "import Ionicons from '@expo/vector-icons';\n",
+                permitidasDelIconoDeCategoria,
+            ),
+        ).toHaveLength(1);
+
+        // Y en el resto de la app MaterialCommunityIcons sigue prohibido: la excepción no se hereda.
+        expect(
+            directFamilyOffenders(
+                'components/wishlist/MyWishCard.tsx',
+                "import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';\n",
+                FAMILIAS_PERMITIDAS['components/wishlist/MyWishCard.tsx'] ?? [],
+            ),
+        ).toHaveLength(1);
     });
 
     it('el fichero AppIcon.tsx existe, registra la familia Feather y su clase de color viene del className del llamador', () => {

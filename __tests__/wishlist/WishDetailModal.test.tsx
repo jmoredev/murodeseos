@@ -23,6 +23,7 @@ vi.mock('@/lib/wish-link-utils', async (importOriginal) => ({
     openWishLink: abrirEnlace,
 }));
 
+
 const HOY = new Date(2026, 10, 26); // el «hoy» del artboard
 
 const NOTA =
@@ -92,6 +93,29 @@ describe('detalle ajeno · de quién es y qué se celebra (08 · P1)', () => {
 });
 
 describe('detalle ajeno · la banda lleva el icono y la foto va dentro (S14, S16)', () => {
+    it('la banda pinta el icono de la categoria y el precio, nunca la foto (S24, S25)', () => {
+        pintar({
+            item: deseo({ category: 'home', imageUrl: 'https://cdn.example/cafetera.jpg' }),
+        });
+
+        const banda = screen.getByTestId('wish-detail-band-w1');
+        // El icono de «Hogar y cocina» (§9.1), no el regalo genérico de antes.
+        expect(within(banda).getByText('coffee-maker')).toBeInTheDocument();
+        expect(within(banda).queryByText('gift')).not.toBeInTheDocument();
+        expect(within(banda).getByTestId('wish-detail-price-w1')).toHaveTextContent(/^34,95\s€$/);
+        // S25: el amigo también ve la categoría, no solo el dueño.
+        expect(within(banda).getByTestId('wish-detail-category-w1')).toHaveTextContent('Hogar y cocina');
+        expect(within(banda).queryByTestId('wish-detail-photo')).not.toBeInTheDocument();
+    });
+
+    it('sin categoria la banda dice «Otro regalo» con el regalo de siempre', () => {
+        pintar();
+
+        const banda = screen.getByTestId('wish-detail-band-w1');
+        expect(within(banda).getByText('gift')).toBeInTheDocument();
+        expect(within(banda).getByTestId('wish-detail-category-w1')).toHaveTextContent('Otro regalo');
+    });
+
     it('la banda pinta el icono del regalo y el precio, nunca la foto', () => {
         pintar({ item: deseo({ imageUrl: 'https://cdn.example/cafetera.jpg' }) });
 
@@ -189,8 +213,8 @@ describe('detalle ajeno · «Para quién es» sin parentesco (08 · D1, S16)', (
 });
 
 describe('detalle ajeno · «Otros deseos de X» (08 · P6, S16)', () => {
-    const hermano = deseo({ id: 'w2', title: 'Juego de mesa Catan', price: 42, links: ['https://amzn.to/x'], notes: 'Cualquiera' });
-    const otroSinPrecio = deseo({ id: 'w3', title: 'Auriculares para correr', price: null });
+    const hermano = deseo({ id: 'w2', title: 'Juego de mesa Catan', price: 42, links: ['https://amzn.to/x'], notes: 'Cualquiera', category: 'games' });
+    const otroSinPrecio = deseo({ id: 'w3', title: 'Auriculares para correr', price: null, category: 'tech' });
 
     it('salen siempre que la persona tenga otros deseos, aunque el deseo tenga enlace y nota', () => {
         pintar({ item: deseo({ notes: NOTA, links: ['https://amazon.es/x'] }), siblings: [hermano, otroSinPrecio] });
@@ -205,6 +229,13 @@ describe('detalle ajeno · «Otros deseos de X» (08 · P6, S16)', () => {
 
         expect(screen.getByTestId('wish-detail-sibling-w2')).toHaveTextContent(/42,00\s€/);
         expect(screen.getByTestId('wish-detail-sibling-w3')).toHaveTextContent('Sin precio');
+    });
+
+    it('cada fila dice su precio y su categoria, como el artboard (08 · P6, S24, S25)', () => {
+        pintar({ siblings: [hermano, otroSinPrecio] });
+
+        expect(screen.getByTestId('wish-detail-sibling-w2')).toHaveTextContent(/42,00\s€ · Juegos y juguetes/);
+        expect(screen.getByTestId('wish-detail-sibling-w3')).toHaveTextContent('Sin precio · Tecnología');
     });
 
     it('tocar otro deseo lo abre', () => {
@@ -364,6 +395,15 @@ describe('detalle propio (08 · P5, D2, T5c)', () => {
 
     afterEach(() => {
         if (anchoOriginal) Object.defineProperty(window, 'innerWidth', anchoOriginal);
+    });
+
+    it('móvil: la banda del deseo propio también lleva su categoria (S25)', () => {
+        fijarAncho(390);
+        pintarPropio({ item: deseo({ category: 'books', notes: 'De inducción.' }) });
+
+        const banda = screen.getByTestId('wish-detail-band-w1');
+        expect(within(banda).getByText('book-open-variant')).toBeInTheDocument();
+        expect(within(banda).getByTestId('wish-detail-category-w1')).toHaveTextContent('Libros');
     });
 
     it('móvil: la sorpresa con sus palabras, quién puede verlo y las dos acciones', () => {
