@@ -200,7 +200,7 @@ describe('loadPersonas', () => {
         // La consulta de deseos acota a los demás: pedir tu propia lista es contar lo que no se pinta.
         const deseos = calls.find((call) => call.table === 'wishlist_items');
 
-        expect(deseos?.select).toBe('user_id');
+        expect(deseos?.select).toBe('user_id, received_at');
         expect(deseos?.in).toEqual(['user_id', ['javier', 'marta']]);
     });
 
