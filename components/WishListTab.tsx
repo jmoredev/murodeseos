@@ -89,6 +89,13 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
      * apagan mientras tanto, para que un doble toque no pida dos veces lo mismo.
      */
     const [escribiendoIds, setEscribiendoIds] = useState<ReadonlySet<string>>(() => new Set());
+    /**
+     * El turno de relectura de la lista (T9a3 · R3-001). Una escritura que la base no confirma —el
+     * deseo ya no existe, o la RLS la rechaza sin error— deja la lista contando lo que ya no hay, y
+     * lo único que puede decir qué queda es volver a leer. Sube de uno en uno: el número es lo único
+     * que el efecto de carga observa.
+     */
+    const [recarga, setRecarga] = useState(0);
     const [userGroups, setUserGroups] = useState<{ id: string; name: string; icon: string }[]>([]);
     const isDesktop = useIsDesktop();
     const router = useRouter();
@@ -195,7 +202,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         };
 
         fetchItems();
-    }, [userId, demoWishes]);
+    }, [userId, demoWishes, recarga]);
 
     // Estado inicial de un deseo nuevo. Vive aparte de `openForm` porque un compartir abre el
     // formulario con el borrador ya puesto: el formulario arranca en un sitio, no en dos.
@@ -337,6 +344,31 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
     const sortedItems = sortMyWishes(pendientes, sortBy);
 
     /**
+     * La escritura de `received_at` que comparten «Ya lo tengo» y las dos puertas de vuelta (T9a2 ·
+     * S23, S24). Una sola forma para las dos: filtra por `id` **y** por `user_id` —la RLS ya lo
+     * exige, pero el filtro lo dice y un id ajeno no actualiza nada (T9a3 ·
+     * R1-RECEIVED-UPDATE-RLS-RELIANCE)— y pide `.select('id')`, que es lo que devuelve las filas
+     * escritas.
+     *
+     * Sin filas devueltas la escritura **no ocurrió** (T9a3 · R3-001): el deseo se borró en otra
+     * pestaña o la RLS la rechazó en silencio, y cualquiera de las dos es un fallo. Se lanza para
+     * que la pantalla diga la verdad y vuelva a leer la lista.
+     */
+    const escribirReceivedAt = async (itemId: string, receivedAt: string | null) => {
+        const { data, error } = await supabase
+            .from('wishlist_items')
+            .update({ received_at: receivedAt })
+            .eq('id', itemId)
+            .eq('user_id', userId)
+            .select('id');
+
+        if (error) throw error;
+        if (!data || data.length === 0) {
+            throw new Error('La escritura de received_at no devolvió ninguna fila.');
+        }
+    };
+
+    /**
      * Mover un deseo a Recibidos es escribir `received_at` en **su** fila (S23, S24): no se borra
      * nada y la decisión se deshace con el aviso. Si la base rechaza la escritura, el deseo se
      * queda en Pendientes y se dice por qué; nunca se pinta recibido sin haberlo guardado.
@@ -348,12 +380,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setEscribiendoIds((ids) => new Set(ids).add(item.id));
 
         try {
-            const { error } = await supabase
-                .from('wishlist_items')
-                .update({ received_at: sello })
-                .eq('id', item.id);
-
-            if (error) throw error;
+            await escribirReceivedAt(item.id, sello);
 
             setItems((prev) =>
                 prev.map((i) => (i.id === item.id ? { ...i, receivedAt: sello } : i)),
@@ -364,6 +391,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         } catch (error) {
             console.error('Error moving item to received:', error);
             showToast(RECEIVED_MOVE_ERROR, 'error');
+            // La escritura no se confirmó: lo que la pantalla tiene puede ser mentira.
+            setRecarga((turno) => turno + 1);
         } finally {
             setEscribiendoIds((ids) => {
                 const siguientes = new Set(ids);
@@ -386,12 +415,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setEscribiendoIds((ids) => new Set(ids).add(item.id));
 
         try {
-            const { error } = await supabase
-                .from('wishlist_items')
-                .update({ received_at: null })
-                .eq('id', item.id);
-
-            if (error) throw error;
+            await escribirReceivedAt(item.id, null);
 
             setItems((prev) =>
                 prev.map((i) => (i.id === item.id ? { ...i, receivedAt: undefined } : i)),
@@ -400,6 +424,8 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         } catch (error) {
             console.error('Error returning item to pending:', error);
             showToast(mensajeDeError, 'error');
+            // Igual que al mover: sin fila escrita, la lista vuelve a decir qué hay.
+            setRecarga((turno) => turno + 1);
         } finally {
             setEscribiendoIds((ids) => {
                 const siguientes = new Set(ids);

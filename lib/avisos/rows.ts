@@ -32,9 +32,11 @@ import type { Notification, NotificationType } from '@/lib/notification-utils';
  * hace hoy la campana: sólo `wish_added` navegaba y el rediseño no añade un destino que nadie haya
  * pedido.
  *
- * El grupo va en la línea de metadatos, y **no** en la frase, como el artboard. La excepción es la
- * fila de deseo eliminado: el artboard la dibuja con la frase tranquilizadora «No hace falta que la
- * compres» en lugar del grupo, y así se hace aquí (`emphasis`).
+ * El grupo va en la línea de metadatos, y **no** en la frase, como el artboard. Hay una excepción:
+ * las filas que el artboard dibuja con la frase tranquilizadora «No hace falta que la compres» en
+ * lugar del grupo —el deseo eliminado y el deseo que ya tiene su dueño (T9a2 · S24)—, que la
+ * llevan en `emphasis`. Qué tipos esconden el grupo y qué frase lleva cada uno son **dos decisiones
+ * separadas** (T9a3 · R2-002): cada fila conserva su propia frase aunque hoy digan lo mismo.
  */
 
 /** Lo que el distintivo de la fila necesita saber para elegir icono y color. */
@@ -67,7 +69,10 @@ export interface AvisoRow {
     unread: boolean;
     /** El grupo del aviso, o `null` cuando el artboard no lo pinta en esa fila. */
     groupName: string | null;
-    /** La línea en negrita que sustituye al grupo en la fila de deseo eliminado. */
+    /**
+     * La línea en negrita que sustituye al grupo en las filas que la llevan: la frase tranquilizadora
+     * del deseo eliminado y la del deseo que ya tiene su dueño (T9a2 · S24). `null` en el resto.
+     */
     emphasis: string | null;
     /** «hace 20 min» / «ayer, 18:40» / «el domingo». */
     time: string;
@@ -189,6 +194,29 @@ function unreservedHref(notification: Notification): AvisoHref | null {
     };
 }
 
+/**
+ * Si la fila esconde el grupo: el artboard pone la frase tranquilizadora en su sitio (09 · P2;
+ * T9a2 · S24).
+ */
+function hidesGroup(kind: AvisoKind): boolean {
+    return kind === 'deleted' || kind === 'received';
+}
+
+/**
+ * La frase que ocupa el sitio del grupo, por tipo (T9a3 · R2-002): cada fila decide la suya, con su
+ * propia constante, aunque hoy las dos digan lo mismo.
+ */
+function emphasisFor(kind: AvisoKind): string | null {
+    switch (kind) {
+        case 'deleted':
+            return AVISOS_COPY.deletedReassurance;
+        case 'received':
+            return AVISOS_COPY.receivedReassurance;
+        default:
+            return null;
+    }
+}
+
 export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
     const kind = kindFor(notification.type);
     // La reserva retirada es anónima: nunca enseña a nadie, aunque llegue un actor.
@@ -197,8 +225,7 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
     const rest = restFor(notification.type, wishTitleFromNotification(notification));
     // El grupo sólo se pinta como metadato en las filas que lo llevan en el artboard. El deseo
     // recibido va como el eliminado: la frase tranquilizadora ocupa el sitio del grupo.
-    const sinGrupo = kind === 'deleted' || kind === 'received';
-    const groupName = sinGrupo ? null : notification.group?.name || null;
+    const groupName = hidesGroup(kind) ? null : notification.group?.name || null;
 
     return {
         id: notification.id,
@@ -208,7 +235,7 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
         sentence: `${actorName} ${rest}`,
         unread: !notification.is_read,
         groupName,
-        emphasis: sinGrupo ? AVISOS_COPY.deletedReassurance : null,
+        emphasis: emphasisFor(kind),
         time: avisoTimeLabel(notification.created_at, now),
         avatar: actor?.avatar_url?.trim() || null,
         href: hrefFor(notification),

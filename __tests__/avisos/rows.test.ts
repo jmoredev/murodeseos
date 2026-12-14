@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Notification } from '@/lib/notification-utils';
+import { AVISOS_COPY } from '@/lib/avisos/copy';
 import { avisoRowLabel, buildAvisoRow, type AvisoHref } from '@/lib/avisos/rows';
 
 /**
@@ -8,7 +9,8 @@ import { avisoRowLabel, buildAvisoRow, type AvisoHref } from '@/lib/avisos/rows'
  * El artboard manda en lo que se lee: cada aviso es **una frase con nombre propio** —«Javier ha
  * añadido «El infinito en un junco».»— con el nombre delante y el título entre comillas angulares.
  * El grupo y la hora no van en la frase, sino en su línea de metadatos, menos en la fila de deseo
- * eliminado, que el artboard dibuja con la frase tranquilizadora «No hace falta que la compres».
+ * eliminado y en la del deseo que ya tiene su dueño, que el artboard dibuja con la frase
+ * tranquilizadora «No hace falta que la compres».
  *
  * Lo que se conserva del código de hoy es el **destino**: un aviso de deseo añadido abre la lista
  * de quien lo publicó con el `?wish=` que abre ese deseo exacto (S16), y `wish_deleted_by_owner` es
@@ -138,7 +140,7 @@ describe('deseo eliminado por su dueño (09 · P2)', () => {
     });
 
     it('lleva la frase tranquilizadora en la línea de metadatos, y no el grupo (09 · P2)', () => {
-        expect(fila.emphasis).toBe('No hace falta que la compres');
+        expect(fila.emphasis).toBe(AVISOS_COPY.deletedReassurance);
         expect(fila.groupName).toBeNull();
     });
 });
@@ -288,13 +290,14 @@ describe('el deseo que ya tiene su dueño (T9a2 · S24)', () => {
         );
     });
 
-    it('con la frase tranquilizadora del deseo eliminado y sin navegar', () => {
+    it('con su propia frase tranquilizadora —no la del deseo eliminado— y sin navegar (R2-002)', () => {
         const fila = buildAvisoRow(
             aviso({ type: 'wish_received', wish_id: 'wish-1', metadata: { wish_title: 'X' } }),
             HOY,
         );
 
-        expect(fila.emphasis).toBe('No hace falta que la compres');
+        // La frase es la de **esta** fila: la elige el predicado de `received`, no el de `deleted`.
+        expect(fila.emphasis).toBe(AVISOS_COPY.receivedReassurance);
         expect(fila.groupName).toBeNull();
         expect(fila.href).toBeNull();
     });

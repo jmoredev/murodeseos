@@ -4,6 +4,7 @@ import '@testing-library/jest-dom';
 import { WishListTab } from '@/components/WishListTab';
 import { supabase } from '@/lib/supabase';
 import { savePendingDraft, takePendingDraft } from '@/lib/share-draft';
+import { RECEIVED_ASK_AGAIN_ERROR, RECEIVED_MOVE_ERROR } from '@/lib/wishlist/received';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 // El «+» navega en vez de abrir el modal, así que el push se controla desde el test.
@@ -128,6 +129,22 @@ vi.mock('@/components/WishlistCard', () => ({
 
 // Mocks handled globally in vitest.setup.ts
 
+/** Un `eq` de una escritura del doble de la lista (T9a3 · R1). */
+type FiltroDeEscritura = {
+    operacion: 'update' | 'delete';
+    columna: string;
+    valor: unknown;
+};
+
+/** Lo que el doble de la lista apunta **aparte** de sus escrituras (T9a3 · R3-001, R1). */
+interface OpcionesDelDoble {
+    /** Los ids que la base todavía tiene: una escritura sobre otro devuelve 0 filas. */
+    enLaBase?: readonly string[];
+    filtros?: FiltroDeEscritura[];
+    /** `total` sube con cada lectura de la lista. */
+    lecturas?: { total: number };
+}
+
 describe('WishListTab', () => {
     const userId = 'user-123';
 
@@ -155,19 +172,50 @@ describe('WishListTab', () => {
     /**
      * La lista con las filas dadas y las **escrituras** apuntadas: lo que «Ya lo tengo», «Volver a
      * pedirlo» y «Borrar» mandan de verdad a `wishlist_items` (T9a2 · S23, S24). Las lecturas
-     * siguen devolviendo `filas`; las escrituras resuelven `{ data: null, error }`.
+     * siguen devolviendo `filas`; las escrituras resuelven `{ data, error }`.
+     *
+     * Una escritura devuelve las filas que la base **todavía tiene** —`opciones.enLaBase`, por
+     * defecto los ids de `filas`— que además pasen su `eq('id', …)`, como un `update … returning` de
+     * verdad (T9a3 · R3-001): así un deseo borrado en otra pestaña, o una escritura que la RLS
+     * rechaza en silencio, devuelve 0 filas. Los `eq` se apuntan en `opciones.filtros` y las
+     * lecturas se cuentan en `opciones.lecturas`, para no cambiar la forma de `escrituras`, que las
+     * pruebas comparan con `toEqual`.
      */
-    const filasPropias = (filas: any[], errorDeEscritura: any = null) => {
+    const filasPropias = (
+        filas: any[],
+        errorDeEscritura: any = null,
+        opciones: OpcionesDelDoble = {},
+    ) => {
         const escrituras: { operacion: 'update' | 'delete'; payload?: any }[] = [];
+        const enLaBase = opciones.enLaBase ?? filas.map((fila) => String(fila.id));
 
         (supabase.from as any).mockImplementation((tabla: string) => {
             if (tabla !== 'wishlist_items') return createMockChain([]);
 
-            const escritura: any = {
-                eq: () => escritura,
-                select: () => escritura,
-                then: (resolve: any) =>
-                    Promise.resolve({ data: null, error: errorDeEscritura }).then(resolve),
+            /** Las filas que devuelve una escritura: la que su `eq('id')` pide, si sigue ahí. */
+            const filasEscritas = (filtros: FiltroDeEscritura[]) => {
+                const id = filtros.find((filtro) => filtro.columna === 'id')?.valor;
+                return enLaBase.includes(String(id)) ? [{ id }] : [];
+            };
+
+            const escritura = (operacion: 'update' | 'delete') => {
+                const filtros: FiltroDeEscritura[] = [];
+                const cadena: any = {
+                    eq: (columna: string, valor: unknown) => {
+                        const filtro = { operacion, columna, valor };
+                        filtros.push(filtro);
+                        opciones.filtros?.push(filtro);
+                        return cadena;
+                    },
+                    select: () => cadena,
+                    then: (resolve: any) =>
+                        Promise.resolve(
+                            errorDeEscritura
+                                ? { data: null, error: errorDeEscritura }
+                                : { data: filasEscritas(filtros), error: null },
+                        ).then(resolve),
+                };
+                return cadena;
             };
 
             const cadena: any = {
@@ -177,13 +225,16 @@ describe('WishListTab', () => {
                 eq: () => cadena,
                 update: (payload: any) => {
                     escrituras.push({ operacion: 'update', payload });
-                    return escritura;
+                    return escritura('update');
                 },
                 delete: () => {
                     escrituras.push({ operacion: 'delete' });
-                    return escritura;
+                    return escritura('delete');
                 },
-                then: (resolve: any) => Promise.resolve({ data: filas, error: null }).then(resolve),
+                then: (resolve: any) => {
+                    if (opciones.lecturas) opciones.lecturas.total += 1;
+                    return Promise.resolve({ data: filas, error: null }).then(resolve);
+                },
             };
 
             return cadena;
@@ -650,8 +701,12 @@ describe('WishListTab', () => {
             received_at: new Date(2026, 10, 26, 10, 0).toISOString(),
         };
 
-        async function abrir(filas: any[] = [PENDIENTE, RECIBIDO], errorDeEscritura: any = null) {
-            const escrituras = filasPropias(filas, errorDeEscritura);
+        async function abrir(
+            filas: any[] = [PENDIENTE, RECIBIDO],
+            errorDeEscritura: any = null,
+            opciones: OpcionesDelDoble = {},
+        ) {
+            const escrituras = filasPropias(filas, errorDeEscritura, opciones);
             await act(async () => {
                 render(<WishListTab userId={userId} />);
             });
@@ -764,6 +819,67 @@ describe('WishListTab', () => {
             // Vuelve a Pendientes con sus datos, no como un deseo nuevo.
             fireEvent.click(screen.getByRole('tab', { name: 'Pendientes · 2' }));
             expect(screen.getByTestId('wishlist-card-2')).toBeInTheDocument();
+        });
+
+        /**
+         * R3-001 y R1-RECEIVED-UPDATE-RLS-RELIANCE (T9a3): las dos escrituras de `received_at`
+         * filtran por `id` **y** por `user_id` y piden `.select('id')`. Una escritura que la base no
+         * confirma con una fila —el deseo se borró en otra pestaña, o la RLS la rechaza sin error—
+         * es un fallo: brindis de error, el deseo no se mueve y la lista se vuelve a leer, porque lo
+         * que la pantalla creía ya no es lo que hay.
+         */
+        it('«Ya lo tengo» sobre un deseo que la base ya no tiene no lo mueve, lo dice y relee (R3-001, R1)', async () => {
+            const filtros: FiltroDeEscritura[] = [];
+            const lecturas = { total: 0 };
+            const escrituras = await abrir([PENDIENTE], null, { enLaBase: [], filtros, lecturas });
+            expect(lecturas.total).toBe(1);
+
+            await act(async () => {
+                fireEvent.click(screen.getByTestId('wish-already-have-1'));
+            });
+
+            // La fila es suya: las dos condiciones, en la misma escritura.
+            expect(filtros).toEqual([
+                { operacion: 'update', columna: 'id', valor: '1' },
+                { operacion: 'update', columna: 'user_id', valor: userId },
+            ]);
+            expect(escrituras).toEqual([
+                { operacion: 'update', payload: { received_at: expect.any(String) } },
+            ]);
+
+            // No hay brindis de éxito: la escritura no ocurrió.
+            expect(await screen.findByText(RECEIVED_MOVE_ERROR)).toBeInTheDocument();
+            expect(
+                screen.queryByText('«Pendiente» se ha movido a Recibidos.'),
+            ).not.toBeInTheDocument();
+            // Sigue en Pendientes y sin «Deshacer» que ofrecer.
+            expect(screen.getByTestId('wishlist-card-1')).toBeInTheDocument();
+            expect(screen.queryByRole('button', { name: 'Deshacer' })).not.toBeInTheDocument();
+            // Y la lista se ha vuelto a leer, que es lo único que puede decir qué hay ahora.
+            expect(lecturas.total).toBe(2);
+        });
+
+        it('«Volver a pedirlo» sobre un deseo que la base ya no tiene tampoco lo mueve (R3-001, R1)', async () => {
+            const filtros: FiltroDeEscritura[] = [];
+            const lecturas = { total: 0 };
+            await abrir([RECIBIDO], null, { enLaBase: [], filtros, lecturas });
+            fireEvent.click(screen.getByRole('tab', { name: 'Recibidos · 1' }));
+
+            await act(async () => {
+                fireEvent.click(
+                    screen.getByLabelText('Vuelve a Pendientes con su precio, su nota y su enlace.'),
+                );
+            });
+
+            expect(filtros).toEqual([
+                { operacion: 'update', columna: 'id', valor: '2' },
+                { operacion: 'update', columna: 'user_id', valor: userId },
+            ]);
+            // Su frase, no la del «Deshacer»: es la puerta que se pulsó.
+            expect(await screen.findByText(RECEIVED_ASK_AGAIN_ERROR)).toBeInTheDocument();
+            // Sigue en Recibidos y la lista se ha vuelto a leer.
+            expect(screen.getByTestId('wish-received-2')).toBeInTheDocument();
+            expect(lecturas.total).toBe(2);
         });
 
         it('«Borrar» desde Recibidos pide la confirmación de T4a y borra (regla 3)', async () => {

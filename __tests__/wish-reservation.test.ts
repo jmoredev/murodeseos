@@ -91,6 +91,24 @@ describe('wish-reservation', () => {
         expect(error.message).toBe('Este deseo ya no está disponible.');
     });
 
+    /**
+     * Sólo **la frase del disparador** es «el deseo ya no está disponible» (T9a3 · R1-P0001-GENERIC).
+     * `P0001` es el código genérico de `raise` en PL/pgSQL: cualquier otro disparador —o una función
+     * futura— lo usa para decir otra cosa, y contarla como «ya no está disponible» sería inventar.
+     */
+    it('un P0001 con otro mensaje no se lee como «ya no está disponible» (R1-P0001-GENERIC)', async () => {
+        const error = { code: 'P0001', message: 'El cupón ya no vale.' };
+        const insert = vi.fn().mockResolvedValue({ error });
+        vi.mocked(supabase.from).mockReturnValue({ insert } as any);
+
+        const lanzado = await reserveWishlistItem('wish-1', 'user-2').catch((err) => err);
+
+        expect(lanzado).not.toBeInstanceOf(WishNotAvailableError);
+        expect(lanzado).not.toBeInstanceOf(WishReservationError);
+        // Sigue el camino de siempre: el error original, tal cual.
+        expect(lanzado).toBe(error);
+    });
+
     it('rethrows unrelated errors', async () => {
         const insert = vi.fn().mockResolvedValue({
             error: { code: '500', message: 'boom' },

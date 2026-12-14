@@ -26,6 +26,13 @@ export const AVISOS_COPY = {
     unreadWord: 'Sin leer',
     /** La frase de la fila de deseo eliminado (09 · P2). */
     deletedReassurance: 'No hace falta que la compres',
+    /**
+     * La frase de la fila del deseo que ya tiene su dueño (T9a2 · S24; propia desde T9a3 · R2-002).
+     *
+     * Dice lo mismo que la del eliminado, pero es **otra** constante: cada fila elige la suya en
+     * `lib/avisos/rows.ts`, así que cambiar una no cambia la otra sin querer.
+     */
+    receivedReassurance: 'No hace falta que la compres',
     /** El pie de la lista (S20). */
     footer: 'Se muestran los últimos 20 avisos.',
     /** El vacío de P3: qué llegará aquí y las dos salidas. */
