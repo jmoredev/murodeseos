@@ -25,6 +25,32 @@ export class WishAlreadyReservedError extends WishReservationError {
 }
 
 /**
+ * La frase exacta que levanta el disparador `tr_lock_wish_received` cuando el deseo que se intenta
+ * reservar ya lo tiene su dueño (T9a1,
+ * `supabase/migrations/20261214130000_wish_received_reserve_lock.sql:22`).
+ *
+ * Es literal a propósito: `P0001` es el código **genérico** de `raise` en PL/pgSQL, así que
+ * cualquier otro disparador lo usa para decir otra cosa (T9a3 · R1-P0001-GENERIC).
+ */
+const WISH_RECEIVED_TRIGGER_MESSAGE = 'Este deseo ya no está disponible.';
+
+/**
+ * El deseo dejó de estar disponible mientras lo reservabas: su dueño lo marcó **recibido** (T9a1),
+ * así que el disparador `tr_lock_wish_received` rechaza la inserción con `P0001` y la frase «Este
+ * deseo ya no está disponible.».
+ *
+ * Es un caso distinto de `WishAlreadyReservedError` (`23505`, la carrera de dos reservas) y de
+ * `42501` (RLS: el deseo no es visible, o es tuyo): el deseo **ya no se puede regalar** y no tiene
+ * sentido decirle a nadie que «ya lo regala otra persona».
+ */
+export class WishNotAvailableError extends WishReservationError {
+    constructor(message = WISH_RECEIVED_TRIGGER_MESSAGE) {
+        super(message);
+        this.name = 'WishNotAvailableError';
+    }
+}
+
+/**
  * Error de cliente desactualizado: el código servido ya no coincide con el
  * esquema (migación unidireccional de reservas). Conserva el error original en
  * `cause` para los logs y muestra un mensaje accionable al usuario.
@@ -79,6 +105,12 @@ export async function reserveWishlistItem(itemId: string, userId: string): Promi
         // propio deseo — ahí no se puede afirmar que lo tenga otra persona.
         if (error.code === '23505') {
             throw new WishAlreadyReservedError();
+        }
+        // P0001: el disparador del deseo recibido (T9a1, R3-001). `P0001` es el código genérico de
+        // `raise`, así que sólo es este caso con **su** frase (T9a3 · R1-P0001-GENERIC); cualquier
+        // otro `P0001` sigue el camino de siempre y se relanza tal cual.
+        if (error.code === 'P0001' && error.message === WISH_RECEIVED_TRIGGER_MESSAGE) {
+            throw new WishNotAvailableError();
         }
         if (error.code === '42501') {
             throw new WishReservationError('Este regalo ya no está disponible.');

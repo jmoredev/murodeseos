@@ -6,6 +6,7 @@ import type { GiftItem } from '@/components/WishlistCard';
 import { formatPrice } from '@/lib/format-price';
 import { openWishLink } from '@/lib/wish-link-utils';
 import { priorityHearts, priorityWords, storeLinkLabel } from '@/lib/wishlist/my-list';
+import { alreadyHaveLabel } from '@/lib/wishlist/received';
 
 /**
  * La tarjeta de un deseo **propio** en «Mi lista» (artboard 05 · `.wish`).
@@ -187,7 +188,8 @@ export function MyWishCard({ item, visibility = null, onEdit, onAlreadyHave, onO
                         testID="wish-already-have"
                         onPress={() => onAlreadyHave?.(item)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Ya lo tengo: ${item.title}`}
+                        // T9a2 · S24: mueve el deseo a Recibidos; ya no borra nada.
+                        accessibilityLabel={alreadyHaveLabel(item.title)}
                         className="min-h-[48px] flex-1 flex-row items-center justify-center gap-1.5 rounded-full border-2 border-primary-line-strong bg-primary-soft px-2 py-2.5 active:bg-active-soft"
                     >
                         <AppIcon name="check" size={20} className="text-primary-dark" />

@@ -66,7 +66,7 @@ describe('S7/S17 · la carga no lee de más', () => {
         const datos = await loadPersonas('yo');
         expect(llamadas.map((l) => l.table)).not.toContain('wishlist_reservations');
         const items = llamadas.filter((l) => l.table === 'wishlist_items');
-        expect(items).toHaveLength(1); expect(items[0].select).toBe('user_id'); expect(items[0].inVals).toEqual(['ana']);
+        expect(items).toHaveLength(1); expect(items[0].select).toBe('user_id, received_at'); expect(items[0].inVals).toEqual(['ana']);
         expect(llamadas[0].select).toBe('group_id, role'); expect(llamadas[0].select).not.toContain('group_alias');
         expect(datos.people.map((p) => p.id)).toEqual(['ana']); expect(datos.people[0].wishCount).toBe(2);
     });

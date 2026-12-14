@@ -4,7 +4,7 @@ import { useIsDesktop } from '@/lib/use-is-desktop';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/sign-out';
-import { reserveWishlistItem, cancelWishlistReservation, getWishlistReservationStatesSafe, WishAlreadyReservedError, ReservationState } from '@/lib/wish-reservation';
+import { reserveWishlistItem, cancelWishlistReservation, getWishlistReservationStatesSafe, WishAlreadyReservedError, WishNotAvailableError, ReservationState } from '@/lib/wish-reservation';
 import { getWishActionErrorMessage } from '@/lib/wish-action-errors';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import { WishlistCard, GiftItem, Priority } from '@/components/WishlistCard';
@@ -64,6 +64,12 @@ function PersonPage({ targetUserId }: { targetUserId: string }) {
     const [selectedItem, setSelectedItem] = useState<GiftItem | null>(null);
     /** El deseo cuya reserva está esperando la confirmación de la hoja «¿Lo regalas tú?». */
     const [confirmandoReserva, setConfirmandoReserva] = useState<GiftItem | null>(null);
+    /**
+     * El turno de la lista: cada vez que sube se vuelve a leer la lista del dueño (T9a2). Lo usa la
+     * reserva de un deseo que se acaba de marcar recibido: la base ya lo esconde, así que la lista
+     * tiene que dejar de pintarlo en vez de quedarse con una tarjeta que ya no existe.
+     */
+    const [recarga, setRecarga] = useState(0);
     /** La reserva está en vuelo: la hoja no deja pedirla dos veces (seguir en vuelo no la bloquea). */
     // Las reservas en vuelo, **por deseo**: la hoja se puede cerrar con la inserción pendiente
     // (R3-002), así que puede abrirse la de otro deseo mientras tanto, y ni el resultado tardío del
@@ -240,7 +246,7 @@ function PersonPage({ targetUserId }: { targetUserId: string }) {
         };
 
         loadWishlist();
-    }, [targetUserId, mostrarDemo]);
+    }, [targetUserId, mostrarDemo, recarga]);
 
     /** La ficha sigue montada (ver `montada`): desmontada, lo que llegue tarde no pinta nada. */
     useEffect(() => {
@@ -359,6 +365,16 @@ function PersonPage({ targetUserId }: { targetUserId: string }) {
         } catch (err) {
             console.error('Error reserving item:', err);
             cerrarSiEsLaSuya();
+
+            if (err instanceof WishNotAvailableError) {
+                // El dueño lo marcó recibido mientras lo reservábamos (T9a1, R3-001). No es «ya
+                // reservado»: el deseo ya no se puede regalar, así que se dice su frase, se cierra
+                // el detalle —ya no hay nada que enseñar— y se vuelve a leer la lista del dueño.
+                showToast(err.message, 'error');
+                setSelectedItem(null);
+                setRecarga((turno) => turno + 1);
+                return;
+            }
 
             if (err instanceof WishAlreadyReservedError) {
                 // La carrera de dos reservas: la clave primaria de `wishlist_reservations.item_id`

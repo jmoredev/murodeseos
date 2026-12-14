@@ -22,6 +22,11 @@ export interface GiftItem {
     excludedGroupIds?: string[];
     /** Fecha de alta (ISO); la usa el orden «Más recientes» de Mi lista. */
     createdAt?: string;
+    /**
+     * Cuándo lo marcó recibido su dueño (`wishlist_items.received_at`, T9a1). Vacío = pendiente; con
+     * fecha = está en **Recibidos** y los grupos ya no lo ven (S23, S24).
+     */
+    receivedAt?: string;
 }
 
 interface WishlistCardProps {

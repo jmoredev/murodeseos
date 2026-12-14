@@ -3,31 +3,31 @@
   "positions": {
     "system": {
       "x": 346,
-      "y": 0
+      "y": 37
     },
     "01-clara.html": {
       "x": 1866,
-      "y": 0
+      "y": 37
     },
     "02-personas-primero.html": {
       "x": 3386,
-      "y": 0
+      "y": 37
     },
     "03-muro-visual.html": {
       "x": 0,
-      "y": 2444
+      "y": 2481
     },
     "04-ficha-grupo.html": {
       "x": 6426,
-      "y": 0
+      "y": 37
     },
     "05-mi-lista.html": {
       "x": 7946,
-      "y": 0
+      "y": 37
     },
     "06-formulario-deseo.html": {
       "x": 9466,
-      "y": 0
+      "y": 37
     },
     "07-personas.html": {
       "x": 10986,
@@ -35,19 +35,35 @@
     },
     "08-detalle-deseo.html": {
       "x": 12506,
-      "y": 0
+      "y": 37
     },
     "09-avisos.html": {
       "x": 14026,
-      "y": 0
+      "y": 37
     },
     "10-perfil.html": {
       "x": 15546,
-      "y": 0
+      "y": 37
     },
     "11-acceso.html": {
       "x": 17066,
-      "y": 0
+      "y": 37
+    },
+    "12-estados-globales.html": {
+      "x": 18586,
+      "y": 37
+    },
+    "13-tablet.html": {
+      "x": 20106,
+      "y": 37
+    },
+    "14-tour.html": {
+      "x": 22746,
+      "y": 37
+    },
+    "15-sistema-diseno.html": {
+      "x": 24266,
+      "y": 37
     }
   }
 }

@@ -11,7 +11,7 @@ import { GroupPageNotFoundError, loadGroupPage } from '@/lib/groups/load';
  * - **las palabras salen del modelo**, no de la pantalla: la carga devuelve la ficha ya resuelta
  *   («6 participantes · Tú lo administras», «Su santo · 3 de diciembre», «Faltan 7 días»);
  * - **la cuenta de deseos es la que puedes ver** y también cuenta los tuyos (en escritorio tu fila
- *   lleva «5 deseos»): se piden los `user_id` de `wishlist_items` y se cuentan en el cliente, sin RPC
+ *   lleva «5 deseos»): se piden los `user_id` (y `received_at`, para no contar lo recibido) de `wishlist_items` y se cuentan en el cliente, sin RPC
  *   ni consulta nueva;
  * - **lo secundario degrada y lo imprescindible no**: sin alias o sin perfiles la ficha se pinta;
  *   si falla el grupo o sus miembros, la carga **rechaza** en vez de devolver una ficha vacía que
@@ -142,7 +142,7 @@ describe('loadGroupPage: la ficha de un grupo', () => {
         expect(perfiles?.in?.[1]).toEqual(['yo', 'javier', 'andres']);
 
         const deseos = calls.find((call) => call.table === 'wishlist_items');
-        expect(deseos?.select).toBe('user_id');
+        expect(deseos?.select).toBe('user_id, received_at');
         // Los tuyos también: en escritorio tu fila lleva «2 deseos».
         expect(deseos?.in?.[1]).toEqual(['yo', 'javier', 'andres']);
     });
@@ -189,6 +189,25 @@ describe('loadGroupPage: la ficha de un grupo', () => {
 
         expect(cuenta).toEqual({ yo: 2, javier: 1, andres: 0 });
         expect(datos.participants[2].wishCountLine).toBe('Sin deseos todavía');
+    });
+
+    it('tu fila no cuenta lo que ya tienes: los recibidos no son deseos (T9a2, S23)', async () => {
+        // La RLS ya esconde a los demás lo recibido, pero a ti te deja leerlo todo: sin acotar,
+        // tu fila diría «3 deseos» con dos pendientes.
+        mockSupabase({
+            ...filasBase(),
+            wishlist_items: [
+                { user_id: 'yo', received_at: null },
+                { user_id: 'yo', received_at: null },
+                { user_id: 'yo', received_at: '2026-11-20T10:00:00Z' },
+                { user_id: 'javier', received_at: null },
+            ],
+        });
+
+        const datos = await loadGroupPage('K7P2QX', 'yo', { today: HOY });
+        const cuenta = Object.fromEntries(datos.participants.map((persona) => [persona.id, persona.wishCount]));
+
+        expect(cuenta).toEqual({ yo: 2, javier: 1, andres: 0 });
     });
 
     it('aplica tus alias de persona al nombre que ves', async () => {

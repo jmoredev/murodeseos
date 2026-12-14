@@ -243,13 +243,16 @@ export async function loadProfiles(profileIds: readonly string[]): Promise<Recor
  *
  * La ficha de grupo (T7a) la reutiliza tal cual y le pasa también tu id: en escritorio tu fila
  * lleva tu cuenta («5 deseos», 04 · D1), y contarla aquí es contar lo mismo que verías en tu lista.
+ *
+ * Lo recibido no cuenta (T9a2, S23): a los demás ya se lo esconde la RLS, pero tú lees todos tus
+ * deseos, y los que ya tienes no son deseos pendientes. Se descartan aquí, donde ya se cuenta.
  */
 export async function countVisibleWishes(profileIds: readonly string[]): Promise<Record<string, number>> {
     if (profileIds.length === 0) return {};
 
     const { data, error } = await supabase
         .from('wishlist_items')
-        .select('user_id')
+        .select('user_id, received_at')
         .in('user_id', [...profileIds]);
 
     if (error) {
@@ -258,8 +261,8 @@ export async function countVisibleWishes(profileIds: readonly string[]): Promise
     }
 
     const cuenta: Record<string, number> = {};
-    for (const fila of (data ?? []) as { user_id: string }[]) {
-        if (!fila.user_id) continue;
+    for (const fila of (data ?? []) as { user_id: string; received_at?: string | null }[]) {
+        if (!fila.user_id || fila.received_at != null) continue;
         cuenta[fila.user_id] = (cuenta[fila.user_id] ?? 0) + 1;
     }
 

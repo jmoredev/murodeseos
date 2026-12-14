@@ -28,6 +28,7 @@ import {
     type WishDetailPersonSource,
 } from '@/lib/wishlist/detail';
 import { reservationPanel } from '@/lib/wishlist/reservation';
+import { alreadyHaveLabel } from '@/lib/wishlist/received';
 
 /**
  * El detalle de un deseo (artboard `08-detalle-deseo.html`, T5a · S4, S7, S14, S16).
@@ -473,7 +474,8 @@ export function WishDetailModal({
                         testID="wish-detail-already-have"
                         onPress={() => onAlreadyHave(item)}
                         accessibilityRole="button"
-                        accessibilityLabel={`Ya lo tengo: ${item.title}`}
+                        // T9a2 · S24: el deseo se mueve a Recibidos, no se borra.
+                        accessibilityLabel={alreadyHaveLabel(item.title)}
                         className={`min-h-[52px] flex-row items-center justify-center gap-1.5 rounded-full border-2 border-primary-line-strong bg-primary-soft px-5 active:bg-active-soft ${
                             isDesktop ? '' : 'flex-1'
                         }`}

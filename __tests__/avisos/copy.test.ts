@@ -84,6 +84,12 @@ describe('las palabras fijas', () => {
     it('la fila de deseo eliminado dice que no hace falta comprarlo (09 · P2)', () => {
         expect(AVISOS_COPY.deletedReassurance).toBe('No hace falta que la compres');
     });
+
+    it('el deseo que ya tiene su dueño tiene su propia frase, con el mismo texto (R2-002)', () => {
+        // Propia y no la del eliminado: cada fila decide la suya (`lib/avisos/rows.ts`), así que
+        // cambiar la de una no cambia la otra aunque hoy digan lo mismo.
+        expect(AVISOS_COPY.receivedReassurance).toBe('No hace falta que la compres');
+    });
 });
 
 describe('las rutas del vacío y de la entrada a los ajustes (S21)', () => {

@@ -29,6 +29,7 @@ const KIND_ICONS: Record<AvisoKind, AppIconName> = {
     added: 'plus',
     reserved: 'gift',
     unreserved: 'gift',
+    received: 'check',
     deleted: 'trash',
     birthday: 'calendar',
     name_day: 'star',
@@ -41,6 +42,7 @@ const KIND_TONES: Record<AvisoKind, { box: string; icon: string }> = {
     added: { box: 'bg-primary-soft', icon: 'text-primary-dark' },
     reserved: { box: 'bg-accent-soft', icon: 'text-accent' },
     unreserved: { box: 'bg-surface-container-high', icon: 'text-ink-2' },
+    received: { box: 'bg-primary-soft', icon: 'text-primary-dark' },
     deleted: { box: 'bg-danger-soft', icon: 'text-danger' },
     birthday: { box: 'bg-sand', icon: 'text-sand-ink' },
     name_day: { box: 'bg-sand', icon: 'text-sand-ink' },
@@ -167,8 +169,9 @@ export function AvisoRowView({ row, onPress, isDesktop = false }: AvisoRowViewPr
 
     // La fila de deseo eliminado **no es un control**: ya no hay nada que abrir y el artboard la
     // dibuja como texto, con su frase tranquilizadora. No se puede tocar, así que tampoco se marca
-    // leída al tocarla (para eso está «Marcar todo como leído»).
-    if (row.kind === 'deleted') {
+    // leída al tocarla (para eso está «Marcar todo como leído»). La del deseo que su dueño ya tiene
+    // (T9a2 · S24) va igual: el deseo ya no se ve y no hay nada que abrir.
+    if (row.kind === 'deleted' || row.kind === 'received') {
         return (
             <View
                 testID={`aviso-${row.id}`}
