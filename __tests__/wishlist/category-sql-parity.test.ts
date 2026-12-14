@@ -20,7 +20,10 @@ const MIGRATION = 'supabase/migrations/20261215120000_wish_category.sql';
 
 const migration = readFileSync(path.join(process.cwd(), MIGRATION), 'utf8');
 
-/** Las filas `('tech', 1, 'auricular'),` de la lista de palabras del SQL. */
+/**
+ * Las filas `('tech', 1, 'auricular'),` de la lista de palabras del SQL, **con el alfabeto estricto**
+ * (`[a-z0-9]`, el que exige la adivinanza).
+ */
 function sqlKeywords(): { category: WishCategory; ord: number; keyword: string }[] {
     const rows = [
         ...migration.matchAll(/^\s*\('([a-z]+)',\s*(\d+),\s*'([a-z0-9]+)'\),?$/gm),
@@ -31,6 +34,15 @@ function sqlKeywords(): { category: WishCategory; ord: number; keyword: string }
     }));
     expect(rows.length, 'la migración no tiene la lista de palabras').toBeGreaterThan(60);
     return rows;
+}
+
+/**
+ * Las mismas filas con un patrón **permisivo** (`[^']*`): cuenta todas las palabras del SQL aunque
+ * alguna lleve un carácter que la adivinanza no sabe tratar (`usb-c`, `cámara`…). Es la sonda con la
+ * que el verificador de T9b1 (L92, A1) demostró que la lectura estricta podía dejar filas escapar.
+ */
+function permissiveSqlKeywordCount(): number {
+    return [...migration.matchAll(/^\s*\('([a-z]+)',\s*(\d+),\s*'([^']*)'\),?$/gm)].length;
 }
 
 describe('la lista de palabras del SQL y la del cliente son la misma', () => {
@@ -44,6 +56,16 @@ describe('la lista de palabras del SQL y la del cliente son la misma', () => {
             .filter(([, keywords]) => keywords.length > 0)
             .map(([category, keywords]) => [category, [...keywords]]);
         expect([...byCategory.entries()].sort()).toEqual(expected.sort());
+    });
+
+    it('no deja escapar ninguna fila del SQL (sonda del verificador, A1)', () => {
+        const strict = sqlKeywords().length;
+        const permissive = permissiveSqlKeywordCount();
+        const fromTs = Object.values(CATEGORY_KEYWORDS).flat().length;
+        // Si una palabra del SQL lleva algo que no sea `[a-z0-9]`, la lectura estricta la pierde y los
+        // dos recuentos se separan: la prueba falla en vez de dar por buena una lista recortada.
+        expect(permissive, 'la lectura estricta del SQL pierde filas').toBe(strict);
+        expect(strict, 'el SQL y el cliente no tienen las mismas palabras').toBe(fromTs);
     });
 
     it('la numeración del SQL es el orden de §9.1 de `WISH_CATEGORIES`', () => {
@@ -64,7 +86,7 @@ describe('la lista de palabras del SQL y la del cliente son la misma', () => {
 describe('la columna `category` de la migración', () => {
     it('nace con las 12 claves del CHECK, no nula y con «other» por defecto', () => {
         expect(migration).toMatch(
-            /alter table public\.wishlist_items\s+add column if not exists category text not null default 'other'/,
+            /alter table public\.wishlist_items\s+add column category text not null default 'other';/,
         );
         const check = migration.match(/check \(category in \(([^)]*)\)\)/);
         expect(check, 'la migración no tiene el CHECK de las 12 claves').not.toBeNull();
@@ -72,17 +94,44 @@ describe('la columna `category` de la migración', () => {
         expect(keys).toEqual(WISH_CATEGORIES.map((c) => c.key));
     });
 
-    it('rellena adivinando por el título, sólo lo que sigue en el defecto', () => {
+    it('el relleno adivina por el título y sólo escribe lo que no es ya «Otro regalo» (A2)', () => {
         expect(migration).toMatch(
-            /update public\.wishlist_items\s+set category = private\.guess_wish_category\(title\)\s+where category = 'other';/,
+            /update public\.wishlist_items\s+set category = private\.guess_wish_category\(title\)\s+where category = 'other'\s+and private\.guess_wish_category\(title\) <> 'other';/,
         );
+        // Una sola `update`: no hay ninguna otra que pueda reescribir la columna.
+        expect(migration.split('update public.wishlist_items')).toHaveLength(2);
     });
 
-    it('normaliza sin `unaccent` (la extensión no está habilitada) y usa `translate`', () => {
-        expect(migration).toContain('translate(');
-        // Ni se crea la extensión ni se llama a su función: `translate()` basta para el castellano.
+    it('el relleno sólo corre en la ejecución que crea la columna (R3-001, R4-001)', () => {
+        // Todo —columna, CHECK, comentario y relleno— vive dentro del `if not exists` que mira si la
+        // columna está: la segunda ejecución del fichero no entra en el bloque y no toca ninguna fila.
+        const guard = migration.indexOf('if not exists');
+        const addColumn = migration.indexOf(
+            "add column category text not null default 'other';",
+        );
+        const backfill = migration.indexOf('set category = private.guess_wish_category(title)');
+        const endIf = migration.indexOf('end if;');
+        expect(guard, 'la migración no comprueba si la columna ya está').toBeGreaterThan(-1);
+        expect(migration).toContain('information_schema.columns');
+        expect(addColumn, 'la columna no se crea dentro del guardia').toBeGreaterThan(guard);
+        expect(backfill, 'el relleno no está dentro del guardia').toBeGreaterThan(addColumn);
+        expect(endIf, 'el relleno queda fuera del guardia').toBeGreaterThan(backfill);
+    });
+
+    it('normaliza como `normalizeForGuess`: NFD, sin marcas y minúsculas sin collation (R4-002, A3)', () => {
+        // Las mismas tres operaciones que el cliente: descomponer, quitar U+0300–U+036F y bajar a
+        // minúsculas. `lower()` a secas depende de `lc_ctype` (en «C» no baja `Á`), así que se pide
+        // la collation «C» explícita después de quitar las marcas, cuando ya sólo quedan ASCII.
+        expect(migration).toMatch(/normalize\([\s\S]{0,120}?,\s*NFD\)/);
+        expect(migration).toContain("U&'[\\0300-\\036f]'");
+        expect(migration).toMatch(/collate "C"/);
+        // Ni se crea la extensión `unaccent` ni se llama a su función: no está habilitada.
         expect(migration).not.toMatch(/create extension[^;]*unaccent/i);
         expect(migration).not.toMatch(/\bunaccent\(/);
+    });
+
+    it('la idempotencia se comprueba sólo por nombre (A4)', () => {
+        expect(migration).toMatch(/idempotencia[^\n]*sólo por nombre/i);
     });
 
     it('la función de la base es `immutable` y no la puede llamar nadie', () => {

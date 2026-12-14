@@ -1,53 +1,36 @@
 -- T9b1 · S23/S24/S25 — Categoría del deseo: las 12 claves de `sistema-nuevo.md` §9.1, «other» por
 -- defecto, nunca nula, y relleno de los deseos que ya existían adivinando por el título.
 --
--- 1. `public.wishlist_items.category text not null default 'other'` con un CHECK de las 12 claves.
+-- 1. `private.guess_wish_category(text)` adivina la categoría de un título con **la misma regla y la
+--    misma lista de palabras** que `guessCategory` del cliente: el título se normaliza igual que
+--    `normalizeForGuess` (descomposición NFD, fuera las marcas combinantes U+0300–U+036F y minúsculas
+--    que no dependen de la collation), cada palabra vota a la raíz más larga que la empieza, gana la
+--    categoría con más palabras y los empates los resuelve el orden de §9.1. Es `immutable` (mismo
+--    título, misma categoría) y no la puede llamar nadie: `__tests__/wishlist/category-sql-parity.test.ts`
+--    compara esta lista con la del cliente y falla si se separan.
+--    Va primero porque el relleno la usa, y se queda después (no se borra): es la que la prueba de
+--    paridad puede ejecutar.
+-- 2. `public.wishlist_items.category text not null default 'other'` con un CHECK de las 12 claves,
+--    su comentario y el relleno de los deseos existentes, **todo dentro del bloque que sólo entra si
+--    la columna no está** (T9b1b, avisos R3-001/R4-001 y A2 de L92):
+--      · repetir el fichero no reescribe ninguna fila, así que un «Otro regalo» elegido a mano —aunque
+--        su título adivine otra cosa— se queda como está;
+--      · el relleno sólo escribe las filas cuya adivinanza **no** es `other`, de modo que ni siquiera la
+--        primera ejecución toca las que ya son «Otro regalo».
 --    Se guarda la clave estable en inglés (`tech`, `music`, …, `other`), como `priority`: el nombre en
 --    castellano y el icono viven en `lib/wishlist/category.ts` y se pueden cambiar sin migrar datos
 --    (decisión del agente en S25). El defecto `other` es «Otro regalo»: siempre hay una categoría,
 --    nunca vacía, y el deseo sin adivinar no se queda sin icono (S24).
--- 2. `private.guess_wish_category(text)` adivina la categoría de un título con **la misma regla y la
---    misma lista de palabras** que `guessCategory` del cliente: minúsculas, sin acentos (la base no
---    tiene la extensión `unaccent`, así que se usa `translate()`), cada palabra vota a la raíz más
---    larga que la empieza, gana la categoría con más palabras y los empates los resuelve el orden de
---    §9.1. Es `immutable` (mismo título, misma categoría) y no la puede llamar nadie:
---    `__tests__/wishlist/category-sql-parity.test.ts` compara esta lista con la del cliente y falla
---    si se separan.
--- 3. Relleno de los deseos existentes: una sola `update` que adivina por el título (S25, «adivinarla
---    por el título en la migración»). La columna nace con `other` en todas las filas, así que sólo se
---    tocan las que siguen en el defecto: **volver a correr la migración no pisa una categoría que
---    alguien haya elegido a mano** (T9b2) ni escribe dos veces lo mismo. La `update` no dispara el
---    aviso `wish_received` (ese trigger sólo mira `received_at`) ni cambia `priority`, `links` ni
---    ninguna otra columna.
--- 4. Nada más cambia: la categoría es un detalle del deseo, así que sólo la escribe su dueño
---    (política UPDATE «Propietarios pueden actualizar sus deseos»; la prueba lo fija).
--- La función se queda (no se borra tras el relleno): es la que mantiene el relleno reproducible y la
--- que la prueba de paridad puede ejecutar. Sus permisos quedan revocados para `public`, `anon` y
--- `authenticated`; nadie la llama desde PostgREST.
+--    El relleno no dispara el aviso `wish_received` (ese trigger sólo mira `received_at`) ni cambia
+--    `priority`, `links` ni ninguna otra columna.
+-- 3. Nada más cambia: la categoría es un detalle del deseo, así que sólo la escribe su dueño (política
+--    UPDATE «Propietarios pueden actualizar sus deseos»; la prueba lo fija).
+-- 4. La idempotencia se comprueba **sólo por nombre**: el bloque 2 mira si la columna existe en
+--    `information_schema.columns` y, si está, no hace nada — no compara su tipo, su defecto ni sus
+--    restricciones, así que una columna `category` creada a mano con otra forma se respeta tal cual.
+-- Sus permisos quedan revocados para `public`, `anon` y `authenticated`; nadie la llama desde PostgREST.
 
--- 1. La columna: texto, doce valores y «other» por defecto. Nunca nula.
-alter table public.wishlist_items
-  add column if not exists category text not null default 'other';
-
-comment on column public.wishlist_items.category is
-  'Clave de categoría (sistema-nuevo.md §9.1): tech, music, experiences, home, food, sport, books, clothes, shoes, games, beauty, other. Nunca nula; sin adivinar, other.';
-
--- El CHECK de las 12 claves, idempotente para que la migración se pueda repetir.
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conrelid = 'public.wishlist_items'::regclass
-      and conname = 'wishlist_items_category_check'
-  ) then
-    alter table public.wishlist_items
-      add constraint wishlist_items_category_check
-      check (category in ('tech', 'music', 'experiences', 'home', 'food', 'sport', 'books', 'clothes', 'shoes', 'games', 'beauty', 'other'));
-  end if;
-end $$;
-
--- 2. La adivinanza, con la lista de palabras del cliente (`lib/wishlist/category.ts`) y el orden de
+-- 1. La adivinanza, con la lista de palabras del cliente (`lib/wishlist/category.ts`) y el orden de
 --    §9.1 como número (`ord`) para desempatar.
 create or replace function private.guess_wish_category(p_title text)
 returns text
@@ -191,12 +174,18 @@ as $fn$
       ('beauty', 11, 'labial'),
       ('beauty', 11, 'mascarilla')
   ),
-  -- El título en minúsculas y sin acentos, como `normalizeForGuess` en el cliente.
+  -- El título normalizado exactamente como `normalizeForGuess` en el cliente: NFD, fuera las marcas
+  -- combinantes (así «mo» + U+0301 + «vil» y «móvil» dan lo mismo, y la eñe se lee como ene) y
+  -- minúsculas con la collation «C» explícita, que después de quitar las marcas sólo tiene que bajar
+  -- ASCII: `lower()` a secas depende de `lc_ctype` y en «C» no bajaría «Á».
   normalised as (
-    select translate(
-      lower(coalesce(p_title, '')),
-      'áàäâãéèëêíìïîóòöôõúùüûñç',
-      'aaaaaeeeeiiiiooooouuuunc'
+    select lower(
+      regexp_replace(
+        normalize(coalesce(p_title, ''), NFD),
+        U&'[\0300-\036f]',
+        '',
+        'g'
+      ) collate "C"
     ) as t
   ),
   -- Las palabras del título, sin vacías y sin repetir (una vez cada una, no una por mención).
@@ -230,7 +219,33 @@ $fn$;
 
 revoke all on function private.guess_wish_category(text) from public, anon, authenticated;
 
--- 3. El relleno: sólo las filas que siguen en el defecto.
-update public.wishlist_items
-set category = private.guess_wish_category(title)
-where category = 'other';
+-- 2. La columna, su CHECK, su comentario y el relleno: sólo en la ejecución que la crea. La guarda
+--    mira el nombre y nada más (punto 4 de la cabecera).
+do $$
+begin
+  if not exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'wishlist_items'
+      and column_name = 'category'
+  ) then
+    -- Texto, doce valores y «other» por defecto. Nunca nula.
+    alter table public.wishlist_items
+      add column category text not null default 'other';
+
+    alter table public.wishlist_items
+      add constraint wishlist_items_category_check
+      check (category in ('tech', 'music', 'experiences', 'home', 'food', 'sport', 'books', 'clothes', 'shoes', 'games', 'beauty', 'other'));
+
+    comment on column public.wishlist_items.category is
+      'Clave de categoría (sistema-nuevo.md §9.1): tech, music, experiences, home, food, sport, books, clothes, shoes, games, beauty, other. Nunca nula; sin adivinar, other.';
+
+    -- El relleno de los deseos que ya existían (S25, «adivinarla por el título en la migración»): sólo
+    -- las filas cuya adivinanza da una categoría de verdad, nunca las que se quedan en «other».
+    update public.wishlist_items
+    set category = private.guess_wish_category(title)
+    where category = 'other'
+      and private.guess_wish_category(title) <> 'other';
+  end if;
+end $$;

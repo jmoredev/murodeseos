@@ -8,6 +8,7 @@ import {
     categoryMeta,
     guessCategory,
     isWishCategory,
+    normalizeForGuess,
     type WishCategory,
 } from '@/lib/wishlist/category';
 
@@ -195,6 +196,19 @@ describe('las palabras que adivinan la categoría', () => {
         expect(guessCategory('Cámara')).toBe('tech');
         expect(guessCategory('JERSÉIS de lana')).toBe('clothes');
         expect(guessCategory('Champú')).toBe('beauty');
+    });
+
+    it('normaliza igual que la base: NFD, sin marcas y minúsculas (R4-002, A3)', () => {
+        // El título puede llegar descompuesto desde otra app o un teclado: 'mo' + U+0301 + 'vil'.
+        expect(normalizeForGuess('mo\u0301vil')).toBe('movil');
+        expect(guessCategory('mo\u0301vil')).toBe('tech');
+        // La mayúscula acentuada baja a minúscula aunque la collation de la base sea «C».
+        expect(normalizeForGuess('CÁMARA DE FOTOS')).toBe('camara de fotos');
+        expect(guessCategory('CÁMARA DE FOTOS')).toBe('tech');
+        // La eñe se lee como ene, aquí y en el NFD de la base.
+        expect(normalizeForGuess('Muñeca')).toBe('muneca');
+        expect(guessCategory('Muñeca')).toBe('games');
+        // Son las mismas cadenas que fija el bloque F de `supabase/tests/rls/t9b1_wish_category.sql`.
     });
 
     it('devuelve «Otro regalo» cuando nada encaja, también con el título vacío', () => {
