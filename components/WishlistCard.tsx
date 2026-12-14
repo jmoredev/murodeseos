@@ -5,6 +5,7 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { WishLinkChip } from './WishLinkChip';
 import { formatPrice } from '@/lib/format-price';
 import { ReservationState } from '@/lib/wish-reservation';
+import type { WishCategory } from '@/lib/wishlist/category';
 
 export type Priority = 'low' | 'medium' | 'high';
 
@@ -27,6 +28,12 @@ export interface GiftItem {
      * fecha = está en **Recibidos** y los grupos ya no lo ven (S23, S24).
      */
     receivedAt?: string;
+    /**
+     * La categoría del deseo (`wishlist_items.category`, T9b1 · S23, S24): una de las 12 claves de
+     * `lib/wishlist/category.ts`, nunca nula en la base y `other` («Otro regalo») cuando no se
+     * adivinó. T9b1 sólo trae el dato: la banda de la tarjeta y el selector del formulario son T9b2.
+     */
+    category?: WishCategory;
 }
 
 interface WishlistCardProps {
