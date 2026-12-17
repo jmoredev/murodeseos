@@ -1,11 +1,13 @@
 -- T10b1 · S26 — Vista previa de una invitación antes del acceso: sólo el nombre del grupo y
 -- el nombre de quien invita si sigue siendo miembro actual del grupo.
 --
--- `public.get_group_invite_preview(p_code, p_inviter)` vive en `public` para que PostgREST la
+-- `public.get_group_invite_preview(p_code, p_tag)` vive en `public` para que PostgREST la
 -- exponga como RPC. Devuelve como mucho una fila con dos columnas:
 --   * `group_name`: el nombre del grupo cuyo `id` coincide con el código;
---   * `inviter_name`: el `display_name` de `p_inviter` sólo si hoy tiene fila en
---     `group_members` para ese grupo; si `p_inviter` es nulo, no es miembro o salió, es nulo.
+--   * `inviter_name`: el `display_name` de la membresía actual de ese grupo cuya
+--     `invite_tag` coincide exactamente con `p_tag`; si no hay coincidencia, es nulo.
+-- Cada membresía lleva una etiqueta aleatoria `invite_tag` (no su uuid, que es público):
+-- así tener el código no permite probar uuids ajenos para enumerar a los miembros.
 -- No devuelve ids, ni conteos, ni correos, ni avatares, ni al creador del grupo. Un código
 -- desconocido (o nulo) devuelve cero filas, no un error.
 --
@@ -26,11 +28,43 @@
 -- `authenticated` y `service_role` antes de concederlo (los privilegios por defecto de las
 -- funciones de `public` lo darían también a `service_role`).
 --
--- Reejecutable: `create or replace` y los mismos GRANT.
+-- Reejecutable: `if not exists`, `create or replace`, `drop ... if exists` y los mismos GRANT.
+
+alter table public.group_members
+  add column if not exists invite_tag text not null
+  default pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
+
+create unique index if not exists group_members_invite_tag_key
+  on public.group_members (invite_tag);
+
+create or replace function private.prevent_group_member_invite_tag_change()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('service_role', 'postgres', 'supabase_admin')
+     or new.invite_tag is not distinct from old.invite_tag then
+    return new;
+  end if;
+
+  raise exception 'La etiqueta de invitación de un miembro no se puede cambiar'
+    using errcode = '42501';
+end;
+$$;
+
+revoke all on function private.prevent_group_member_invite_tag_change() from public;
+
+drop trigger if exists group_members_prevent_invite_tag_change on public.group_members;
+
+create trigger group_members_prevent_invite_tag_change
+  before update of invite_tag on public.group_members
+  for each row
+  execute function private.prevent_group_member_invite_tag_change();
 
 create or replace function public.get_group_invite_preview(
   p_code text,
-  p_inviter uuid default null
+  p_tag text default null
 )
 returns table (group_name text, inviter_name text)
 language sql
@@ -44,15 +78,19 @@ as $$
   from public.groups as g
   left join public.group_members as gm
     on gm.group_id = g.id
-   and gm.user_id = p_inviter
+   and gm.invite_tag = p_tag
   left join public.profiles as p
     on p.id = gm.user_id
-  where g.id = pg_catalog.upper(pg_catalog.btrim(p_code, E' \t\r\n\f\v'))
+  where g.id = pg_catalog.upper(pg_catalog.btrim(
+    p_code, E' \t\r\n\f' || pg_catalog.chr(11)
+  ))
   limit 1;
 $$;
 
-revoke all on function public.get_group_invite_preview(text, uuid)
+revoke all on function public.get_group_invite_preview(text, text)
   from public, anon, authenticated, service_role;
 
-grant execute on function public.get_group_invite_preview(text, uuid)
+grant execute on function public.get_group_invite_preview(text, text)
   to anon, authenticated;
+
+drop function if exists public.get_group_invite_preview(text, uuid);
