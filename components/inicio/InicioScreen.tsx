@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { AuthAlert } from '@/components/auth/AuthAlert';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -127,6 +127,24 @@ export function InicioScreen({
             cancelled = true;
         };
     }, [userId, hoy, reload]);
+
+    /**
+     * Releer al volver a la pantalla (R3-002 de `review-a4d43e7dffa70055`). Inicio sigue montado en la
+     * pila mientras se añade un deseo, una fecha o una talla; sin esto, al volver el conteo, el saludo o
+     * las tarjetas-recordatorio se quedarían viejos. Mismo patrón que `GroupsTab`: el **primer** foco es
+     * el del montaje (la carga de arriba ya está en marcha) y la recarga no repinta el esqueleto, así
+     * que lo que había sigue a la vista mientras llega lo nuevo.
+     */
+    const primerFoco = useRef(true);
+    useFocusEffect(
+        useCallback(() => {
+            if (primerFoco.current) {
+                primerFoco.current = false;
+                return;
+            }
+            setReload((cuenta) => cuenta + 1);
+        }, []),
+    );
 
     const reintentar = () => {
         setError(false);
