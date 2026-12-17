@@ -1,6 +1,6 @@
 ---
 title: Usuario E2E para Tests Automáticos
-owner: TBD
+owner: "@jmoredev"
 sources:
   - scripts/setup-e2e-user.ts
   - scripts/seed-complete-database.ts

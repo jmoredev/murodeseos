@@ -1,6 +1,6 @@
 ---
 title: Guía de Desarrollo - Muro de Deseos
-owner: TBD
+owner: "@jmoredev"
 sources:
   - package.json
   - app.json

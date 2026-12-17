@@ -1,6 +1,6 @@
 ---
 title: Design System Document
-owner: TBD
+owner: "@jmoredev"
 sources:
   - design/rediseno-muro/sistema-nuevo.md
   - tailwind.config.cjs
