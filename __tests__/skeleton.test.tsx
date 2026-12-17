@@ -108,7 +108,7 @@ describe('Skeleton', () => {
         expect(estilo(container.querySelector('[data-testid="fila"]')!).gap).toBe('12px');
     });
 
-    it('T3a/T4a/T6a: el perfil, Mi lista y «Personas» ya lo conectan', () => {
+    it('T3a/T4a/T6a/T10a: el perfil, Mi lista, «Personas» e Inicio ya lo conectan', () => {
         // S11: «el esqueleto de T2a se conecta en la carga del perfil». El perfil lo monta desde su
         // propio componente de carga (`ProfileSkeleton`), que es quien importa las piezas.
         expect(leer('components/ProfileTab.tsx')).toMatch(/profile\/ProfileSkeleton/);
@@ -123,5 +123,10 @@ describe('Skeleton', () => {
         expect(leer('components/GroupsTab.tsx')).toMatch(/people\/PersonasSkeleton/);
         expect(leer('components/GroupsTab.tsx')).not.toMatch(/ui\/Skeleton/);
         expect(leer('components/people/PersonasSkeleton.tsx')).toMatch(/ui\/Skeleton/);
+
+        // T10a lo conecta en la carga de Inicio (S9, S26), con su propia pieza y su frase exacta.
+        expect(leer('components/inicio/InicioScreen.tsx')).toMatch(/inicio\/InicioSkeleton/);
+        expect(leer('components/inicio/InicioScreen.tsx')).not.toMatch(/ui\/Skeleton/);
+        expect(leer('components/inicio/InicioSkeleton.tsx')).toMatch(/ui\/Skeleton/);
     });
 });
