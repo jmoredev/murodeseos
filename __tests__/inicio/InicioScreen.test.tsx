@@ -19,8 +19,14 @@ import type { PersonasData } from '@/lib/people/load';
  */
 
 const routerMocks = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+/** El último callback de foco registrado: `volverAEnfocar()` simula volver a la pantalla. */
+const foco = vi.hoisted(() => ({ callback: null as null | (() => void) }));
 vi.mock('expo-router', () => ({
     useRouter: () => routerMocks,
+    useFocusEffect: (callback: () => void) => {
+        foco.callback = callback;
+        React.useEffect(callback, [callback]);
+    },
     usePathname: () => '/',
     useLocalSearchParams: () => ({}),
 }));
@@ -330,6 +336,20 @@ describe('Inicio · vacíos, esqueleto y error', () => {
         expect(screen.getByRole('status')).toHaveTextContent(
             'Cargando tu inicio: la próxima celebración, tus personas y tu lista de deseos.',
         );
+    });
+
+    it('vuelve a cargar al volver a la pantalla, pero no dos veces al abrirla (R3-002)', async () => {
+        pintar();
+        await screen.findByText('Javier celebra su santo');
+        // El primer foco es el del montaje: la carga ya está en marcha y no se pide dos veces.
+        expect(loadMock).toHaveBeenCalledTimes(1);
+
+        // Volver desde «Añadir un deseo», «Añadir fecha» o «Guardar talla» relee Inicio…
+        act(() => foco.callback?.());
+        await waitFor(() => expect(loadMock).toHaveBeenCalledTimes(2));
+        // …sin volver a pintar el esqueleto: lo que había sigue a la vista mientras llega lo nuevo.
+        expect(screen.getByText('Javier celebra su santo')).toBeInTheDocument();
+        expect(screen.queryByText(/Cargando tu inicio/)).toBeNull();
     });
 
     it('un fallo de carga se dice y se puede reintentar', async () => {
