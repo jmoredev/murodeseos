@@ -1,3 +1,24 @@
+---
+title: Guía de Desarrollo - Muro de Deseos
+owner: TBD
+sources:
+  - package.json
+  - app.json
+  - tsconfig.json
+  - vitest.config.ts
+  - vitest.setup.ts
+  - playwright.config.ts
+  - .github/workflows/**
+  - public/**
+  - scripts/**
+  - supabase/tests/rls/**
+  - app/**
+  - components/**
+  - lib/**
+verified: e49a61b
+status: current
+---
+
 # Guía de Desarrollo - Muro de Deseos
 
 > **Última revisión de contenido:** 2026-10-01

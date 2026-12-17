@@ -1,3 +1,16 @@
+---
+title: Design System Document
+owner: TBD
+sources:
+  - design/rediseno-muro/sistema-nuevo.md
+  - tailwind.config.cjs
+  - app/global.css
+  - app/**
+  - components/**
+verified: e49a61b
+status: current
+---
+
 # Design System Document
 
 > **El sistema visual vigente es `design/rediseno-muro/sistema-nuevo.md`** (rediseño «Personas primero»,
