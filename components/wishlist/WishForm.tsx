@@ -14,17 +14,24 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { ProfileSelect } from '@/components/profile/ProfileSelect';
 import { MyWishCard, WishHearts } from '@/components/wishlist/MyWishCard';
+import { CategoryPicker } from '@/components/wishlist/CategoryPicker';
+import { CategoryTile } from '@/components/wishlist/CategoryIcon';
 import { WishPhotoField } from '@/components/wishlist/WishPhotoField';
 import type { GiftItem, Priority } from '@/components/WishlistCard';
 import { parsePriceInput } from '@/lib/format-price';
 import { useKeyboardInset } from '@/lib/use-keyboard-inset';
+import { categoryMeta, type WishCategory } from '@/lib/wishlist/category';
 import { priorityHearts, priorityWords, visibilityLine } from '@/lib/wishlist/my-list';
 import {
     MAX_WISH_LINKS,
+    WISH_CATEGORY_CHANGE,
+    WISH_CATEGORY_LABEL,
     WISH_PRICE_HINT,
     WISH_TITLE_LABEL,
     groupVisibilityWord,
     visibilityHint,
+    wishCategoryHelp,
+    wishCategorySelectLabel,
     wishFormCanAddLink,
     wishFormLinkHost,
     wishFormLinksForSave,
@@ -56,8 +63,10 @@ import {
  *   sólo pinta uno, y la vista previa de escritorio lo dice con palabras.
  * - **«Borrar este deseo»** sólo al editar, al final y separado: no se puede borrar lo que aún no
  *   existe. La confirmación la pone la pantalla (`ConfirmModal`, T4a).
- *
- * La categoría no está aquí a propósito: entra en T9, con su columna.
+ * - **La categoría** (T9b2 · S24, S25) va **entre el título y el precio**, como en el artboard: la
+ *   etiqueta «Categoría», el nombre y «Cambiar», que abre las doce (`CategoryPicker`). La línea de
+ *   ayuda («Elegida a partir del título») la decide `wishCategoryHelp`: la pantalla le pasa si el
+ *   usuario tocó el selector en esta sesión, porque la regla del título la lleva ella.
  */
 
 /** Las monedas del formulario. La última **borra** la moneda (`NULL`), que es distinto de EUR. */
@@ -84,6 +93,8 @@ export interface WishFormFields {
     excludedGroupIds: string[];
     /** La foto del deseo: la que ya tenía, la que trajo la extracción o la que se acaba de poner. */
     imageUrl?: string;
+    /** Una de las 12 claves de §9.1; nunca vacía (S24: «Otro regalo» por defecto). */
+    category: WishCategory;
 }
 
 export interface WishFormProps {
@@ -99,6 +110,10 @@ export interface WishFormProps {
     groups: readonly WishFormGroup[];
     /** Dominio del que se rellenó el deseo; `null` = nada se acaba de leer. */
     prefilledFrom: string | null;
+    /** El usuario eligió la categoría con «Cambiar» en esta sesión: el título ya no la adivina. */
+    categoryPicked: boolean;
+    /** La categoría elegida en la hoja de las doce. */
+    onPickCategory: (category: WishCategory) => void;
     saving: boolean;
     /** Hay una foto subiendo: guardar espera a que termine (S14). */
     uploading: boolean;
@@ -232,6 +247,8 @@ export function WishForm({
     priceError,
     groups,
     prefilledFrom,
+    categoryPicked,
+    onPickCategory,
     saving,
     uploading,
     onPickImageFromGallery,
@@ -248,6 +265,9 @@ export function WishForm({
     // (entonces no lo ve nadie excluido) y aun así el usuario está eligiendo a quién dejar fuera.
     // Se deriva al abrir, y al volver a «Todos mis grupos» se limpian las exclusiones.
     const [soloAlgunos, setSoloAlgunos] = useState(() => fields.excludedGroupIds.length > 0);
+    // La hoja de las doce categorías es un estado de la **vista**: se abre con «Cambiar» y se cierra
+    // al elegir (o al cerrarla sin elegir).
+    const [categoriaAbierta, setCategoriaAbierta] = useState(false);
 
     const esNuevo = mode === 'new';
     const titulo = esNuevo ? 'Nuevo deseo' : 'Editar deseo';
@@ -266,6 +286,15 @@ export function WishForm({
     // repetidos y como mucho cinco, la misma regla que aplica el guardado.
     const enlacesGuardados = wishFormLinksForSave(enlacesEscritos);
     const puedeAnadirEnlace = wishFormCanAddLink(filasDeEnlace);
+
+    // La categoría de ahora y su línea de ayuda (S25): la clave la manda `categoryMeta` y la ayuda
+    // dice si la adivinó el título —sólo cuando no la eligió el usuario y no es «Otro regalo»—.
+    const categoria = categoryMeta(fields.category);
+    const ayuda = wishCategoryHelp({
+        title: fields.title,
+        category: categoria.key,
+        picked: categoryPicked,
+    });
 
     const escribirEnlace = (index: number, text: string) => {
         const siguiente = [...filasDeEnlace];
@@ -307,6 +336,7 @@ export function WishForm({
         notes: fields.notes,
         priority: fields.priority,
         excludedGroupIds: fields.excludedGroupIds,
+        category: fields.category,
     };
 
     const campos = (
@@ -322,6 +352,49 @@ export function WishForm({
                     style={{ fontSize: 17 }}
                     className={CAMPO}
                 />
+            </View>
+
+            <View>
+                <Etiqueta>{WISH_CATEGORY_LABEL}</Etiqueta>
+                {/* La categoría, entre el título y el precio (S25). Tocar la fila entera —el nombre,
+                    la ayuda o «Cambiar»— abre las doce: un solo trabajo, un solo toque. */}
+                <Pressable
+                    testID="wish-category-select"
+                    onPress={() => setCategoriaAbierta(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel={wishCategorySelectLabel({ name: categoria.name, help: ayuda })}
+                    className="min-h-[56px] flex-row items-center gap-2.5 rounded-[14px] border-2 border-border-control bg-surface-container-lowest px-2.5 py-1.5 active:bg-primary-soft"
+                >
+                    <CategoryTile category={fields.category} size={40} />
+                    <View className="min-w-0 flex-1">
+                        <Text
+                            testID="wish-category-name"
+                            className="text-[17px] font-display-extrabold leading-[1.25] text-ink"
+                        >
+                            {categoria.name}
+                        </Text>
+                        {ayuda ? (
+                            <Text
+                                testID="wish-category-help"
+                                className="text-[16px] leading-[1.25] font-sans text-ink-2"
+                            >
+                                {ayuda}
+                            </Text>
+                        ) : null}
+                    </View>
+                    <View className="shrink-0 flex-row items-center gap-0.5">
+                        <Text className="text-[17px] font-sans-bold text-primary-dark underline">
+                            {WISH_CATEGORY_CHANGE}
+                        </Text>
+                        <AppIcon
+                            name="chevron-right"
+                            size={18}
+                            className="text-primary-dark"
+                            accessibilityElementsHidden
+                            importantForAccessibility="no"
+                        />
+                    </View>
+                </Pressable>
             </View>
 
             <View>
@@ -613,184 +686,195 @@ export function WishForm({
         ) : null;
 
     return (
-        <Modal
-            visible={visible}
-            animationType={isDesktop ? 'fade' : 'slide'}
-            transparent={isDesktop}
-            presentationStyle="fullScreen"
-            onRequestClose={onClose}
-        >
-            <View
-                className={`flex-1 ${
-                    isDesktop ? 'items-center justify-center bg-ink/40 px-4' : 'bg-surface'
-                }`}
+        <>
+            <Modal
+                visible={visible}
+                animationType={isDesktop ? 'fade' : 'slide'}
+                transparent={isDesktop}
+                presentationStyle="fullScreen"
+                onRequestClose={onClose}
             >
-                {isDesktop ? (
-                    <Pressable
-                        className="absolute inset-0"
-                        onPress={onClose}
-                        accessibilityElementsHidden
-                        importantForAccessibility="no"
-                    />
-                ) : null}
-
-                <KeyboardAvoidingView
-                    enabled={!isDesktop}
-                    behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-                    className={
-                        isDesktop
-                            ? 'w-full max-w-[880px]'
-                            : 'w-full min-w-0 flex-1'
-                    }
+                <View
+                    className={`flex-1 ${
+                        isDesktop ? 'items-center justify-center bg-ink/40 px-4' : 'bg-surface'
+                    }`}
                 >
-                    <View
-                        className={`bg-surface-container-lowest ${
-                            isDesktop
-                                ? 'max-h-[85vh] min-h-0 w-full flex-col overflow-hidden rounded-[24px] shadow-sh-dialog'
-                                : 'h-full w-full'
-                        }`}
-                        style={isDesktop ? { maxHeight: '85dvh' as never } : undefined}
-                    >
-                        {isDesktop ? (
-                            <View className="flex-row items-center justify-between gap-4 border-b border-border px-6 py-3.5">
-                                <Text
-                                    accessibilityRole="header"
-                                    className="min-w-0 flex-1 text-[26px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink"
-                                >
-                                    {titulo}
-                                </Text>
-                                <Pressable
-                                    onPress={onClose}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Cerrar formulario"
-                                    className="h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest active:bg-hover-control"
-                                >
-                                    <AppIcon name="x" size={22} className="text-ink" />
-                                </Pressable>
-                            </View>
-                        ) : (
-                            // La pantalla del formulario es completa (el `Modal` no es transparente
-                            // en móvil), así que la cabecera respeta el hueco del sistema.
-                            <View
-                                className="flex-row items-center gap-2 px-4"
-                                style={{ paddingTop: insets.top + 8 }}
-                            >
-                                <Pressable
-                                    onPress={onClose}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Cerrar formulario"
-                                    className="min-h-[44px] flex-row items-center gap-1 rounded-full pr-2 active:opacity-80"
-                                >
-                                    <AppIcon name="arrow-left" size={20} className="text-ink" />
-                                    <Text className="text-[17px] font-sans-bold text-ink">Atrás</Text>
-                                </Pressable>
-                                <Text
-                                    accessibilityRole="header"
-                                    className="min-w-0 flex-1 text-[25px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink"
-                                >
-                                    {titulo}
-                                </Text>
-                            </View>
-                        )}
+                    {isDesktop ? (
+                        <Pressable
+                            className="absolute inset-0"
+                            onPress={onClose}
+                            accessibilityElementsHidden
+                            importantForAccessibility="no"
+                        />
+                    ) : null}
 
-                        {isDesktop ? (
-                            <View className="min-h-0 flex-1 flex-row gap-6 px-6 pt-3.5">
+                    <KeyboardAvoidingView
+                        enabled={!isDesktop}
+                        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                        className={
+                            isDesktop
+                                ? 'w-full max-w-[880px]'
+                                : 'w-full min-w-0 flex-1'
+                        }
+                    >
+                        <View
+                            className={`bg-surface-container-lowest ${
+                                isDesktop
+                                    ? 'max-h-[85vh] min-h-0 w-full flex-col overflow-hidden rounded-[24px] shadow-sh-dialog'
+                                    : 'h-full w-full'
+                            }`}
+                            style={isDesktop ? { maxHeight: '85dvh' as never } : undefined}
+                        >
+                            {isDesktop ? (
+                                <View className="flex-row items-center justify-between gap-4 border-b border-border px-6 py-3.5">
+                                    <Text
+                                        accessibilityRole="header"
+                                        className="min-w-0 flex-1 text-[26px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink"
+                                    >
+                                        {titulo}
+                                    </Text>
+                                    <Pressable
+                                        onPress={onClose}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Cerrar formulario"
+                                        className="h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest active:bg-hover-control"
+                                    >
+                                        <AppIcon name="x" size={22} className="text-ink" />
+                                    </Pressable>
+                                </View>
+                            ) : (
+                                // La pantalla del formulario es completa (el `Modal` no es transparente
+                                // en móvil), así que la cabecera respeta el hueco del sistema.
+                                <View
+                                    className="flex-row items-center gap-2 px-4"
+                                    style={{ paddingTop: insets.top + 8 }}
+                                >
+                                    <Pressable
+                                        onPress={onClose}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Cerrar formulario"
+                                        className="min-h-[44px] flex-row items-center gap-1 rounded-full pr-2 active:opacity-80"
+                                    >
+                                        <AppIcon name="arrow-left" size={20} className="text-ink" />
+                                        <Text className="text-[17px] font-sans-bold text-ink">Atrás</Text>
+                                    </Pressable>
+                                    <Text
+                                        accessibilityRole="header"
+                                        className="min-w-0 flex-1 text-[25px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink"
+                                    >
+                                        {titulo}
+                                    </Text>
+                                </View>
+                            )}
+
+                            {isDesktop ? (
+                                <View className="min-h-0 flex-1 flex-row gap-6 px-6 pt-3.5">
+                                    <ScrollView
+                                        className="min-h-0 min-w-0 flex-1"
+                                        keyboardShouldPersistTaps="handled"
+                                        contentContainerStyle={{ paddingBottom: 16 }}
+                                        showsVerticalScrollIndicator
+                                    >
+                                        {avisoRellenado}
+                                        {campos}
+                                    </ScrollView>
+
+                                    <View className="w-[300px] shrink-0 pb-2">
+                                        <Text className="text-[20px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink">
+                                            Así lo verán tus grupos
+                                        </Text>
+                                        <Text className="mt-1 text-[16px] leading-[1.3] text-ink-2">
+                                            La misma tarjeta que en la lista de un grupo.
+                                        </Text>
+                                        <Text className="mb-1.5 mt-3 text-[16px] font-sans-bold text-primary-dark">
+                                            Vista previa
+                                        </Text>
+                                        {/* La línea del ojo, como en la tarjeta de la lista (S15, A4). */}
+                                        <MyWishCard
+                                            item={previa}
+                                            visibility={visibilityLine(fields.excludedGroupIds, groups)}
+                                        />
+                                        {enlacesGuardados.length >= 2 ? (
+                                            <Text
+                                                testID="wish-preview-links-note"
+                                                className="mt-2.5 text-[16px] leading-[1.35] text-ink-2"
+                                            >
+                                                En la tarjeta se ve un solo icono de enlace; al abrir el deseo se ven
+                                                los {enlacesGuardados.length} enlaces.
+                                            </Text>
+                                        ) : null}
+                                    </View>
+                                </View>
+                            ) : (
                                 <ScrollView
-                                    className="min-h-0 min-w-0 flex-1"
+                                    testID="wish-form-scroll"
+                                    className="min-h-0 flex-1"
                                     keyboardShouldPersistTaps="handled"
-                                    contentContainerStyle={{ paddingBottom: 16 }}
-                                    showsVerticalScrollIndicator
+                                    // La barra fija crece con el teclado (`keyboardInset`); el hueco final
+                                    // crece lo mismo para que no tape los últimos campos (S15, R3-003).
+                                    contentContainerStyle={{
+                                        paddingHorizontal: 16,
+                                        paddingBottom: 120 + keyboardInset,
+                                        paddingTop: 8,
+                                    }}
                                 >
                                     {avisoRellenado}
                                     {campos}
                                 </ScrollView>
+                            )}
 
-                                <View className="w-[300px] shrink-0 pb-2">
-                                    <Text className="text-[20px] font-display-extrabold leading-[1.2] tracking-[-0.01em] text-ink">
-                                        Así lo verán tus grupos
-                                    </Text>
-                                    <Text className="mt-1 text-[16px] leading-[1.3] text-ink-2">
-                                        La misma tarjeta que en la lista de un grupo.
-                                    </Text>
-                                    <Text className="mb-1.5 mt-3 text-[16px] font-sans-bold text-primary-dark">
-                                        Vista previa
-                                    </Text>
-                                    {/* La línea del ojo, como en la tarjeta de la lista (S15, A4). */}
-                                    <MyWishCard
-                                        item={previa}
-                                        visibility={visibilityLine(fields.excludedGroupIds, groups)}
-                                    />
-                                    {enlacesGuardados.length >= 2 ? (
-                                        <Text
-                                            testID="wish-preview-links-note"
-                                            className="mt-2.5 text-[16px] leading-[1.35] text-ink-2"
-                                        >
-                                            En la tarjeta se ve un solo icono de enlace; al abrir el deseo se ven
-                                            los {enlacesGuardados.length} enlaces.
-                                        </Text>
-                                    ) : null}
+                            {isDesktop ? (
+                                <View className="flex-row items-center justify-end gap-3 border-t border-border px-6 py-3">
+                                    <Pressable
+                                        onPress={onClose}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Cancelar"
+                                        className="min-h-[48px] justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest px-5 active:bg-hover-control"
+                                    >
+                                        <Text className="text-[17px] font-sans-bold text-ink">Cancelar</Text>
+                                    </Pressable>
+                                    <PrimaryButton
+                                        onPress={onSave}
+                                        disabled={saving || uploading}
+                                        accessibilityLabel={etiquetaGuardar}
+                                        testID="wish-form-save"
+                                        className="px-5"
+                                        textClassName="text-[17px] font-sans-bold text-on-primary"
+                                    >
+                                        {textoGuardar}
+                                    </PrimaryButton>
                                 </View>
-                            </View>
-                        ) : (
-                            <ScrollView
-                                testID="wish-form-scroll"
-                                className="min-h-0 flex-1"
-                                keyboardShouldPersistTaps="handled"
-                                // La barra fija crece con el teclado (`keyboardInset`); el hueco final
-                                // crece lo mismo para que no tape los últimos campos (S15, R3-003).
-                                contentContainerStyle={{
-                                    paddingHorizontal: 16,
-                                    paddingBottom: 120 + keyboardInset,
-                                    paddingTop: 8,
-                                }}
-                            >
-                                {avisoRellenado}
-                                {campos}
-                            </ScrollView>
-                        )}
+                            ) : (
+                                <View
+                                    testID="wish-form-bar"
+                                    className="absolute inset-x-0 bottom-0 border-t border-border bg-surface-container-lowest px-4 pt-3 shadow-sh-bar"
+                                    style={{ paddingBottom: 12 + insets.bottom + keyboardInset }}
+                                >
+                                    <PrimaryButton
+                                        onPress={onSave}
+                                        disabled={saving || uploading}
+                                        accessibilityLabel={etiquetaGuardar}
+                                        testID="wish-form-save"
+                                        className="rounded-full"
+                                        textClassName="text-[17px] font-sans-bold text-on-primary"
+                                    >
+                                        {textoGuardar}
+                                    </PrimaryButton>
+                                </View>
+                            )}
+                        </View>
+                    </KeyboardAvoidingView>
+                </View>
+            </Modal>
 
-                        {isDesktop ? (
-                            <View className="flex-row items-center justify-end gap-3 border-t border-border px-6 py-3">
-                                <Pressable
-                                    onPress={onClose}
-                                    accessibilityRole="button"
-                                    accessibilityLabel="Cancelar"
-                                    className="min-h-[48px] justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest px-5 active:bg-hover-control"
-                                >
-                                    <Text className="text-[17px] font-sans-bold text-ink">Cancelar</Text>
-                                </Pressable>
-                                <PrimaryButton
-                                    onPress={onSave}
-                                    disabled={saving || uploading}
-                                    accessibilityLabel={etiquetaGuardar}
-                                    testID="wish-form-save"
-                                    className="px-5"
-                                    textClassName="text-[17px] font-sans-bold text-on-primary"
-                                >
-                                    {textoGuardar}
-                                </PrimaryButton>
-                            </View>
-                        ) : (
-                            <View
-                                testID="wish-form-bar"
-                                className="absolute inset-x-0 bottom-0 border-t border-border bg-surface-container-lowest px-4 pt-3 shadow-sh-bar"
-                                style={{ paddingBottom: 12 + insets.bottom + keyboardInset }}
-                            >
-                                <PrimaryButton
-                                    onPress={onSave}
-                                    disabled={saving || uploading}
-                                    accessibilityLabel={etiquetaGuardar}
-                                    testID="wish-form-save"
-                                    className="rounded-full"
-                                    textClassName="text-[17px] font-sans-bold text-on-primary"
-                                >
-                                    {textoGuardar}
-                                </PrimaryButton>
-                            </View>
-                        )}
-                    </View>
-                </KeyboardAvoidingView>
-            </View>
-        </Modal>
+        {/* La hoja de las doce (T9b2 · S25) va **fuera** del modal del formulario, como la de
+            reservar va fuera de la del detalle: una capa encima de otra, con su propio atrás. */}
+        <CategoryPicker
+            visible={categoriaAbierta}
+            value={fields.category}
+            onClose={() => setCategoriaAbierta(false)}
+            onSelect={onPickCategory}
+        />
+        </>
     );
 }

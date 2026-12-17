@@ -1,8 +1,10 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { CategoryTile } from '@/components/wishlist/CategoryIcon';
 import type { GiftItem } from '@/components/WishlistCard';
 import { formatPrice } from '@/lib/format-price';
+import { categoryMeta } from '@/lib/wishlist/category';
 import {
     PERSON_HEADING,
     PERSON_SIZES_EMPTY,
@@ -21,7 +23,9 @@ import { joinSpanish } from '@/lib/wishlist/my-list';
  *   emoji del perfil, que es un dato y no chrome, así que va oculto al lector de pantalla; el
  *   nombre es el texto.
  * - «Otros deseos de X»: sale **siempre que haya otros deseos** (S16), no sólo cuando al deseo
- *   abierto le falta el enlace o la nota. Cada fila dice su precio; la categoría llegará con T9.
+ *   abierto le falta el enlace o la nota. Cada fila lleva el tile de su categoría —con los colores de
+ *   su familia— y «precio · categoría» («42,00 € · Juegos y juguetes», «Sin precio · Tecnología»),
+ *   como el artboard 08 (T9b2 · S24, S25).
  */
 
 export interface WishDetailPersonCardProps {
@@ -128,29 +132,34 @@ export function WishDetailSiblings({ personName, siblings, onOpenSibling }: Wish
             </Text>
 
             <View className="gap-2">
-                {siblings.map((deseo) => (
-                    <Pressable
-                        key={deseo.id}
-                        testID={`wish-detail-sibling-${deseo.id}`}
-                        onPress={() => onOpenSibling?.(deseo)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Abrir ${deseo.title}`}
-                        className="min-h-[48px] flex-row items-center gap-2.5 rounded-[14px] border-[1.5px] border-border-strong bg-surface-container-lowest px-3 py-2.5 active:bg-hover-control"
-                    >
-                        <View className="h-11 w-11 items-center justify-center rounded-[12px] bg-sand">
-                            <AppIcon name="gift" size={24} className="text-sand-ink" />
-                        </View>
-                        <View className="min-w-0 flex-1">
-                            <Text className="text-[17px] font-sans-bold leading-[1.25] text-ink">
-                                {deseo.title}
-                            </Text>
-                            <Text className="text-[16px] leading-[1.3] text-ink-2">
-                                {formatPrice(deseo.price, deseo.currency) ?? 'Sin precio'}
-                            </Text>
-                        </View>
-                        <AppIcon name="chevron-right" size={18} className="shrink-0 text-primary-dark" />
-                    </Pressable>
-                ))}
+                {siblings.map((deseo) => {
+                    const categoria = categoryMeta(deseo.category);
+                    const precio = formatPrice(deseo.price, deseo.currency) ?? 'Sin precio';
+
+                    return (
+                        <Pressable
+                            key={deseo.id}
+                            testID={`wish-detail-sibling-${deseo.id}`}
+                            onPress={() => onOpenSibling?.(deseo)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Abrir ${deseo.title}. ${precio} · ${categoria.name}.`}
+                            className="min-h-[48px] flex-row items-center gap-2.5 rounded-[14px] border-[1.5px] border-border-strong bg-surface-container-lowest px-3 py-2.5 active:bg-hover-control"
+                        >
+                            <CategoryTile category={deseo.category} size={44} />
+                            <View className="min-w-0 flex-1">
+                                <Text className="text-[17px] font-sans-bold leading-[1.25] text-ink">
+                                    {deseo.title}
+                                </Text>
+                                {/* «42,00 € · Juegos y juguetes» (08 · P6): el nombre escrito es lo
+                                    que hace que la categoría no dependa del color ni del dibujo. */}
+                                <Text className="text-[16px] leading-[1.3] text-ink-2">
+                                    {`${precio} · ${categoria.name}`}
+                                </Text>
+                            </View>
+                            <AppIcon name="chevron-right" size={18} className="shrink-0 text-primary-dark" />
+                        </Pressable>
+                    );
+                })}
             </View>
         </View>
     );

@@ -52,7 +52,7 @@ const tablasLeidas: string[] = [];
  * Lo que devuelve la lista del amigo. Es una variable y no una constante porque un deseo que su
  * dueño marca recibido **deja de estar** en la siguiente lectura (T9a2 · S24).
  */
-let filasDelDueno = [DESEO];
+let filasDelDueno: Record<string, unknown>[] = [DESEO];
 
 const rpc = vi.fn();
 
@@ -503,5 +503,35 @@ describe('el deseo que ya es recibido (P0001, T9a2 · S24)', () => {
 
         // Sin consultas nuevas a la tabla de reservas (S16).
         expect(tablasLeidas).not.toContain('wishlist_reservations');
+    });
+});
+
+/**
+ * T9b3 · R3-001: la categoría del deseo llega hasta la línea de la hoja «¿Lo regalas tú?».
+ *
+ * La pantalla pasa el deseo entero a `reserveSheetWish`, así que lo que esta prueba fija es la
+ * costura: que la fila que la pantalla mapea trae su `category` y que la hoja lee la línea del
+ * artboard 08 («42,00 € · Juegos y juguetes», «Sin precio · Tecnología»). Sin e2e: es la prueba de
+ * pantalla más barata que lo demuestra.
+ */
+describe('la línea de la hoja de reserva lleva la categoría (T9b3 · R3-001)', () => {
+    it('con precio: «42,00 € · Juegos y juguetes»', async () => {
+        filasDelDueno = [{ ...DESEO, price_numeric: 42, currency: 'EUR', category: 'games' }];
+        const tarjeta = await abrirLista();
+
+        fireEvent.click(within(tarjeta).getByTestId('wish-reserve-button'));
+
+        const linea = await screen.findByTestId('reserve-sheet-wish');
+        expect(linea).toHaveTextContent(/42,00\s€ · Juegos y juguetes/);
+    });
+
+    it('sin precio: «Sin precio · Tecnología»', async () => {
+        filasDelDueno = [{ ...DESEO, price_numeric: null, currency: null, category: 'tech' }];
+        const tarjeta = await abrirLista();
+
+        fireEvent.click(within(tarjeta).getByTestId('wish-reserve-button'));
+
+        const linea = await screen.findByTestId('reserve-sheet-wish');
+        expect(linea).toHaveTextContent(/Sin precio · Tecnología/);
     });
 });

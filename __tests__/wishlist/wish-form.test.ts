@@ -4,6 +4,12 @@ import {
     WISH_PRICE_ERROR,
     groupVisibilityWord,
     prefilledDomain,
+    WISH_CATEGORY_CHANGE,
+    WISH_CATEGORY_GUESSED_HELP,
+    WISH_CATEGORY_LABEL,
+    categoryAfterTitleChange,
+    wishCategoryHelp,
+    wishCategorySelectLabel,
     visibilityHint,
     wishFormCanAddLink,
     wishFormLinkHost,
@@ -83,5 +89,126 @@ describe('aviso de rellenado (artboard 06)', () => {
 describe('el error del precio', () => {
     it('dice qué escribir y usa la coma decimal española', () => {
         expect(WISH_PRICE_ERROR).toBe('Escribe solo el número, por ejemplo 25,90.');
+    });
+});
+
+describe('el selector de categoría (T9b2 · S23, S24, S25)', () => {
+    it('dice las palabras del artboard: «Categoría», «Cambiar» y la ayuda de la adivinanza', () => {
+        expect(WISH_CATEGORY_LABEL).toBe('Categoría');
+        expect(WISH_CATEGORY_CHANGE).toBe('Cambiar');
+        expect(WISH_CATEGORY_GUESSED_HELP).toBe('Elegida a partir del título');
+    });
+
+    // T9b3 · R2-002: el nombre accesible tiene que anunciar la acción, no sólo describir el campo.
+    describe('el nombre accesible del selector (T9b3 · R2-002)', () => {
+        it('anuncia «Cambiar» y el nombre de la categoría', () => {
+            const etiqueta = wishCategorySelectLabel({ name: 'Calzado', help: null });
+
+            expect(etiqueta).toContain('Cambiar');
+            expect(etiqueta).toContain('Calzado');
+        });
+
+        it('y suma la ayuda cuando la adivinó el título', () => {
+            const etiqueta = wishCategorySelectLabel({
+                name: 'Calzado',
+                help: WISH_CATEGORY_GUESSED_HELP,
+            });
+
+            expect(etiqueta).toContain('Cambiar');
+            expect(etiqueta).toContain(WISH_CATEGORY_GUESSED_HELP);
+        });
+    });
+
+    describe('mientras el selector no se toca, el título adivina (deseo nuevo)', () => {
+        const nuevo = (title: string) =>
+            categoryAfterTitleChange({
+                title,
+                initialTitle: '',
+                initialCategory: 'other',
+                picked: false,
+                chosen: 'other',
+            });
+
+        it('adivina al escribir el título', () => {
+            expect(nuevo('Zapatillas de running')).toBe('shoes');
+            expect(nuevo('Cafetera italiana de 6 tazas')).toBe('home');
+        });
+
+        it('y vuelve a «Otro regalo» si el título se queda sin nada que encaje', () => {
+            expect(nuevo('Una cosa muy rara')).toBe('other');
+            expect(nuevo('')).toBe('other');
+        });
+    });
+
+    it('con el selector tocado manda lo elegido, diga lo que diga el título', () => {
+        expect(
+            categoryAfterTitleChange({
+                title: 'Zapatillas de running',
+                initialTitle: '',
+                initialCategory: 'other',
+                picked: true,
+                chosen: 'books',
+            }),
+        ).toBe('books');
+    });
+
+    describe('al editar, la categoría guardada se conserva', () => {
+        it('con el título intacto se queda la que estaba, aunque el título adivine otra', () => {
+            // «Otro regalo» elegido a mano en T9b1b sobre un título que adivinaría «Calzado».
+            expect(
+                categoryAfterTitleChange({
+                    title: 'Zapatillas de running',
+                    initialTitle: 'Zapatillas de running',
+                    initialCategory: 'other',
+                    picked: false,
+                    chosen: 'other',
+                }),
+            ).toBe('other');
+        });
+
+        it('si el título cambia, el título vuelve a adivinar', () => {
+            expect(
+                categoryAfterTitleChange({
+                    title: 'Cafetera italiana',
+                    initialTitle: 'Zapatillas de running',
+                    initialCategory: 'shoes',
+                    picked: false,
+                    chosen: 'shoes',
+                }),
+            ).toBe('home');
+        });
+
+        it('y deja de adivinar en cuanto se toca el selector', () => {
+            expect(
+                categoryAfterTitleChange({
+                    title: 'Cafetera italiana',
+                    initialTitle: 'Zapatillas de running',
+                    initialCategory: 'shoes',
+                    picked: true,
+                    chosen: 'games',
+                }),
+            ).toBe('games');
+        });
+    });
+
+    describe('la ayuda dice de dónde salió la categoría (S25)', () => {
+        it('«Elegida a partir del título» cuando la dijo el título', () => {
+            expect(
+                wishCategoryHelp({ title: 'Auriculares Sony', category: 'tech', picked: false }),
+            ).toBe(WISH_CATEGORY_GUESSED_HELP);
+        });
+
+        it('sin línea cuando la eligió el usuario', () => {
+            expect(wishCategoryHelp({ title: 'Auriculares Sony', category: 'tech', picked: true })).toBeNull();
+        });
+
+        it('sin línea cuando es «Otro regalo», que no adivina nunca', () => {
+            expect(wishCategoryHelp({ title: 'Auriculares Sony', category: 'other', picked: false })).toBeNull();
+            expect(wishCategoryHelp({ title: 'Una cosa rara', category: 'other', picked: false })).toBeNull();
+        });
+
+        it('sin línea cuando la guardada no es la que dice el título', () => {
+            expect(wishCategoryHelp({ title: 'Zapatillas', category: 'books', picked: false })).toBeNull();
+        });
     });
 });

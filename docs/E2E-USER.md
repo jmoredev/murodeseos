@@ -1,3 +1,16 @@
+---
+title: Usuario E2E para Tests Automáticos
+owner: TBD
+sources:
+  - scripts/setup-e2e-user.ts
+  - scripts/seed-complete-database.ts
+  - playwright.config.ts
+  - e2e/auth.setup.ts
+  - package.json
+verified: cae8f5a
+status: stale
+---
+
 # Usuario E2E para Tests Automáticos
 
 ## 📋 Información General

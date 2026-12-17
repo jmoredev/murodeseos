@@ -5,6 +5,8 @@ import { AppIcon } from '@/components/ui/AppIcon';
 import { WishLinkChip } from './WishLinkChip';
 import { formatPrice } from '@/lib/format-price';
 import { ReservationState } from '@/lib/wish-reservation';
+import type { WishCategory } from '@/lib/wishlist/category';
+import { categoryMeta } from '@/lib/wishlist/category';
 
 export type Priority = 'low' | 'medium' | 'high';
 
@@ -27,6 +29,12 @@ export interface GiftItem {
      * fecha = está en **Recibidos** y los grupos ya no lo ven (S23, S24).
      */
     receivedAt?: string;
+    /**
+     * La categoría del deseo (`wishlist_items.category`, T9b1 · S23, S24): una de las 12 claves de
+     * `lib/wishlist/category.ts`, nunca nula en la base y `other` («Otro regalo») cuando no se
+     * adivinó. La tarjeta la escribe bajo el precio (T9b2).
+     */
+    category?: WishCategory;
 }
 
 interface WishlistCardProps {
@@ -66,6 +74,9 @@ export function WishlistCard({
     // mano, así que un precio en dólares se pintaba como si fuera euros (T7). Sin moneda no hay
     // símbolo: se pinta el número pelado, que es el contrato del formateador.
     const priceText = formatPrice(item.price, item.currency);
+    // La categoría del deseo, con su nombre: la tarjeta de una lista ajena la escribe para que el
+    // color y el dibujo no sean el único portador del dato (§9.2).
+    const categoria = categoryMeta(item.category);
 
     const a11yReservation = isOwner
         ? undefined
@@ -185,17 +196,28 @@ export function WishlistCard({
                         recortar el precio. La garantía anti-desborde se mantiene
                         envolviendo, no encogiendo el dato. */}
                     <View className="flex-row flex-wrap items-center justify-between gap-2">
-                        <View
-                            testID={`wish-price-${item.id}`}
-                            className={`shrink-0 px-3 py-1.5 rounded-xl ${
-                                item.price ? 'bg-price/12' : 'bg-surface-container-low'
-                            }`}
-                        >
-                            <Text
-                                numberOfLines={1}
-                                className={`text-sm font-sans-bold ${item.price ? 'text-price' : 'text-on-surface/70'}`}
+                        {/* El precio y, debajo, su categoría: la columna de la banda de §10.5, con
+                            la forma que admite esta tarjeta (la de las listas ajenas). */}
+                        <View className="shrink-0">
+                            <View
+                                testID={`wish-price-${item.id}`}
+                                className={`shrink-0 px-3 py-1.5 rounded-xl ${
+                                    item.price ? 'bg-price/12' : 'bg-surface-container-low'
+                                }`}
                             >
-                                {priceText ?? 'Sin precio'}
+                                <Text
+                                    numberOfLines={1}
+                                    className={`text-sm font-sans-bold ${item.price ? 'text-price' : 'text-on-surface/70'}`}
+                                >
+                                    {priceText ?? 'Sin precio'}
+                                </Text>
+                            </View>
+                            <Text
+                                testID={`wish-category-${item.id}`}
+                                numberOfLines={1}
+                                className="mt-1 text-xs text-on-surface/70 font-sans-bold"
+                            >
+                                {categoria.name}
                             </Text>
                         </View>
 

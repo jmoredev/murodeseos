@@ -18,6 +18,7 @@
  */
 
 import { formatPrice } from '@/lib/format-price';
+import { categoryMeta } from '@/lib/wishlist/category';
 import type { ReservationState } from '@/lib/wish-reservation';
 
 /** La acción de la barra fija cuando el deseo está libre (08 · P1). */
@@ -130,13 +131,22 @@ export interface ReserveSheetWish {
 }
 
 /**
+ * La línea del deseo dentro de la hoja: el título y, debajo, su precio y su categoría (08 · P2).
+ *
  * El precio se pinta con la moneda real del deseo, y uno de `0` es un precio: `formatPrice` ya
- * resuelve las dos cosas. La categoría de la línea del artboard llega con T9.
+ * resuelve las dos cosas. La categoría llegó con T9b2: el artboard escribe «34,95 € · Hogar y
+ * cocina», y el nombre es lo que hace que el dato no dependa del dibujo ni del color (§9.2).
  */
 export function reserveSheetWish(item: {
     title: string;
     price?: number | null;
     currency?: string | null;
+    /** La clave de `wishlist_items.category`; vacía o rara se lee como «Otro regalo». */
+    category?: string | null;
 }): ReserveSheetWish {
-    return { title: item.title, detail: formatPrice(item.price, item.currency) ?? 'Sin precio' };
+    const precio = formatPrice(item.price, item.currency) ?? 'Sin precio';
+    return {
+        title: item.title,
+        detail: `${precio} · ${categoryMeta(item.category).name}`,
+    };
 }

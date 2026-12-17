@@ -118,15 +118,30 @@ describe('la hoja «¿Lo regalas tú?» (08 · P2)', () => {
         expect(RESERVE_SHEET_CANCEL).toBe('Ahora no');
     });
 
-    it('la línea del deseo lleva el título y el precio con su moneda', () => {
-        const wish = reserveSheetWish({ title: 'Cafetera italiana', price: 34.95, currency: 'EUR' });
+    it('la línea del deseo lleva el título, el precio con su moneda y la categoría, como el artboard 08', () => {
+        const wish = reserveSheetWish({
+            title: 'Cafetera italiana',
+            price: 34.95,
+            currency: 'EUR',
+            category: 'home',
+        });
 
         expect(wish.title).toBe('Cafetera italiana');
-        expect(wish.detail).toMatch(/^34,95\s€$/);
+        // T9b2 · S25: «34,95 € · Hogar y cocina». El dato se lee, no se deduce del dibujo.
+        expect(wish.detail).toMatch(/^34,95\s€ · Hogar y cocina$/);
     });
 
     it('sin precio la línea lo dice, no queda vacía', () => {
-        expect(reserveSheetWish({ title: 'Cafetera italiana', price: null }).detail).toBe('Sin precio');
+        // Sin precio se dice el precio ausente… y la categoría, que no depende de él.
+        expect(reserveSheetWish({ title: 'Cafetera italiana', price: null }).detail).toBe(
+            'Sin precio · Otro regalo',
+        );
+    });
+
+    it('una categoría que no es de las doce se lee como «Otro regalo»', () => {
+        expect(
+            reserveSheetWish({ title: 'X', price: null, category: 'inventada' }).detail,
+        ).toBe('Sin precio · Otro regalo');
     });
 });
 

@@ -18,6 +18,7 @@ import {
     reserveSheetWish,
 } from '@/lib/wishlist/reservation';
 import { toCurrencyCode, toPriceNumber } from '@/lib/format-price';
+import { categoryMeta } from '@/lib/wishlist/category';
 import { loadPersonGroups, type WishDetailGroup } from '@/lib/wishlist/detail';
 import { ProfileInfoSection } from '@/components/ProfileInfoSection';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
@@ -234,6 +235,10 @@ function PersonPage({ targetUserId }: { targetUserId: string }) {
                     reservationState: reservationStates.has(item.id)
                         ? (reservationStates.get(item.id) ? 'reserved_by_me' : 'reserved_by_other') as ReservationState
                         : (degraded ? 'unknown' : 'available') as ReservationState,
+                    // La categoría (T9b2 · S24, S25): la ven también los amigos, en la tarjeta, en la
+                    // banda del detalle y en las filas de «Otros deseos». Una fila sin ella se lee
+                    // como «Otro regalo».
+                    category: categoryMeta(item.category).key,
                 }));
 
                 setItems(mappedItems);

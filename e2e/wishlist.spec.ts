@@ -215,6 +215,54 @@ test.describe('Funcionalidad de Lista de Deseos', () => {
         await expect(page.getByTestId(`wishlist-card-${body2.id}`)).toHaveCount(0);
     });
 
+    test('la categoría se adivina del título, se cambia con «Cambiar» y se guarda', async ({ page }) => {
+        // T9b2 · S23, S24, S25: el título adivina la categoría y la banda de la tarjeta la escribe
+        // con su nombre; «Cambiar» abre las doce y lo elegido es lo que queda guardado.
+        const titulo = `Zapatillas de running ${Date.now()}`;
+
+        await abrirFormularioDeDeseo(page);
+        await page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO).fill(titulo);
+
+        // En el formulario, entre el título y el precio: la adivinanza y su ayuda (S25).
+        const selector = page.getByTestId('wish-category-select');
+        await expect(selector).toContainText('Calzado');
+        await expect(page.getByTestId('wish-category-help')).toHaveText('Elegida a partir del título');
+
+        const responsePromise = page.waitForResponse(r =>
+            r.request().method() === 'POST' &&
+            r.url().includes('wishlist_items') &&
+            r.status() === 201
+        );
+        await botonGuardarDelDeseo(page, 'nuevo').click();
+        const body = await (await responsePromise).json();
+        if (body.id) createdIds.add(body.id);
+
+        // La clave viaja a la base, no el nombre en castellano.
+        expect(body.category).toBe('shoes');
+
+        // Y la banda de la tarjeta dice la categoría adivinada.
+        const categoriaDeLaTarjeta = page
+            .getByTestId(`wishlist-card-${body.id}`)
+            .getByTestId(`wish-card-category-${body.id}`);
+        await expect(categoriaDeLaTarjeta).toHaveText('Calzado');
+
+        // Se cambia con «Cambiar»: las doce se abren como opciones grandes y se elige «Libros».
+        await page.getByLabel(`Editar: ${titulo}`).click();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible();
+        await page.getByTestId('wish-category-select').click();
+        await expect(page.getByRole('radiogroup', { name: 'Categoría del deseo' })).toBeVisible();
+        await page.getByTestId('wish-category-option-books').click();
+
+        // Elegida a mano: la ayuda de la adivinanza desaparece (S25).
+        await expect(page.getByTestId('wish-category-select')).toContainText('Libros');
+        await expect(page.getByTestId('wish-category-help')).toHaveCount(0);
+
+        await botonGuardarDelDeseo(page, 'editar').click();
+        await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).not.toBeVisible();
+
+        await expect(categoriaDeLaTarjeta).toHaveText('Libros');
+    });
+
     test('debe validar las entradas del formulario', async ({ page }) => {
         await abrirFormularioDeDeseo(page);
         await botonGuardarDelDeseo(page, 'nuevo').click();

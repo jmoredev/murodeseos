@@ -13,6 +13,10 @@
  * pinta es lo de este fichero, mientras el tour está en marcha. Aquí se guardan los miembros con la
  * forma que el detalle del grupo consume y la lista de una miembro con un deseo ya reservado.
  *
+ * Cada deseo de ejemplo lleva la categoría que su título adivina (`guessCategory`, la misma regla de
+ * la base, T9b2 · S24): la tarjeta del tour pinta la banda de su categoría, y un dato de ejemplo que
+ * se quedara en «Otro regalo» enseñaría en el tour algo que la app no hace.
+ *
  * Los tipos son los de verdad —`GiftItem` y `Group`, los que ya consumen las listas—, no copias que
  * sólo se parecen: si la forma de un deseo o de un grupo cambia, esto deja de compilar en vez de
  * mentir. Y los identificadores llevan el prefijo `tour-` para que quien los vea en un log o en una
@@ -34,6 +38,7 @@ export const DEMO_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-wish-1',
         title: 'Auriculares con cancelación de ruido',
+        category: 'tech',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 89.95,
@@ -44,6 +49,7 @@ export const DEMO_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-wish-2',
         title: 'Cafetera italiana de 6 tazas',
+        category: 'home',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 24.9,
@@ -54,6 +60,7 @@ export const DEMO_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-wish-3',
         title: 'Mochila de senderismo de 30 litros',
+        category: 'sport',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 59.99,
@@ -135,6 +142,7 @@ export const DEMO_MEMBER_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-member-wish-1',
         title: 'Sartén de hierro de 24 cm',
+        category: 'home',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 34.5,
@@ -146,6 +154,7 @@ export const DEMO_MEMBER_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-member-wish-2',
         title: 'Suscripción a una revista de viajes',
+        category: 'experiences',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 45,
@@ -157,6 +166,7 @@ export const DEMO_MEMBER_WISHES: readonly GiftItem[] = [
     {
         id: 'tour-member-wish-3',
         title: 'Bicicleta de paseo',
+        category: 'sport',
         links: [],
         imageUrl: IMAGEN_DE_MUESTRA,
         price: 320,

@@ -15,6 +15,8 @@ import { PrimaryButton } from './ui/PrimaryButton';
 import { AppIcon } from '@/components/ui/AppIcon';
 import { formatPrice } from '@/lib/format-price';
 import { WishHearts } from './wishlist/MyWishCard';
+import { CategoryIcon } from './wishlist/CategoryIcon';
+import { categoryMeta } from '@/lib/wishlist/category';
 import { WishDetailPersonCard, WishDetailSiblings } from './wishlist/WishDetailPerson';
 import { WishDetailPhoto, WishPhotoViewer } from './wishlist/WishDetailPhoto';
 import { WishDetailStores } from './wishlist/WishDetailStores';
@@ -37,8 +39,13 @@ import { alreadyHaveLabel } from '@/lib/wishlist/received';
  * decisión del propietario mantiene la forma—, con el contenido del artboard:
  *
  * - **Cabecera de contexto**: «De la lista de X» y qué fecha se acerca, con los días que faltan.
- * - **La ficha**: banda con el **icono** (nunca la foto, S14), precio, título, la ilusión con
- *   corazones y palabras en tercera persona, la nota entera y cada tienda con su dominio.
+ * - **La ficha**: banda con el **icono de su categoría** y el precio, el título (`wish-detail-title`),
+ *   la ilusión con corazones y **palabras en tercera persona** («Le gustaría», «Le hace mucha
+ *   ilusión»: `wishPriorityWords`), la nota **entera** —no recortada— y cada tienda en su fila con el
+ *   **dominio entero y la URL** sin esquema (`WishDetailStores`, nombre accesible «Abrir en la
+ *   tienda (amazon.es): …»). La banda toma el fondo de la familia de la categoría y escribe su
+ *   nombre debajo del precio, igual para el deseo propio y para el ajeno (T9b2 · S25: los amigos
+ *   también la ven).
  * - **La foto, dentro y ampliable** (S16): la miniatura es un botón que abre la foto a tamaño
  *   completo, y se cierra con su botón, con atrás y con Escape.
  * - **«Para quién es»**, **«Otros deseos de X»** y, en su caso, la línea del deseo sin enlace ni
@@ -134,6 +141,10 @@ export function WishDetailModal({
     // veracidad sobre el número.
     const priceText = formatPrice(item.price, item.currency);
 
+    // La categoría da el fondo y el trazo de la banda y su nombre (T9b2 · S24, S25). Una clave
+    // desconocida se lee como «Otro regalo».
+    const categoria = categoryMeta(item.category);
+
     const reservationState = item.reservationState ?? 'available';
     const isReservedByMe = !isOwner && reservationState === 'reserved_by_me';
 
@@ -200,18 +211,29 @@ export function WishDetailModal({
         <View className="rounded-[22px] border border-border bg-surface-container-lowest p-3 shadow-sh-1">
             <View
                 testID={`wish-detail-band-${item.id}`}
-                className="h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] bg-primary-soft px-3"
+                className={`h-16 flex-row items-center justify-between gap-2.5 rounded-[14px] px-3 ${categoria.background}`}
             >
-                {/* La foto del producto no va en la banda (S14/S16): aquí siempre el icono. Su
-                    icono de categoría llegará con T9. */}
-                <AppIcon name="gift" size={36} className="text-primary-dark" />
-                <Text
-                    testID={`wish-detail-price-${item.id}`}
-                    numberOfLines={1}
-                    className="shrink-0 text-[18px] font-display-extrabold tracking-tight text-ink"
-                >
-                    {priceText ?? 'Sin precio'}
-                </Text>
+                {/* La foto del producto no va en la banda (S14/S16): aquí va el icono de su
+                    categoría, con el trazo de su familia. */}
+                <CategoryIcon category={item.category} size={36} />
+                <View className="min-w-0 shrink items-end">
+                    <Text
+                        testID={`wish-detail-price-${item.id}`}
+                        numberOfLines={1}
+                        className="text-[18px] font-display-extrabold tracking-tight text-ink"
+                    >
+                        {priceText ?? 'Sin precio'}
+                    </Text>
+                    {/* El nombre de la categoría, debajo del precio (§10.5). El color y el dibujo
+                        nunca van solos (§9.2), y el amigo la ve igual que el dueño (S25). */}
+                    <Text
+                        testID={`wish-detail-category-${item.id}`}
+                        numberOfLines={1}
+                        className="mt-[3px] text-[16px] font-sans-bold text-ink-2"
+                    >
+                        {categoria.name}
+                    </Text>
+                </View>
             </View>
 
             <Text
