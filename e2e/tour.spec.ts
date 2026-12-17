@@ -386,6 +386,8 @@ test.describe('Tour de primer inicio', () => {
             // S4: saltar en la primera página no deja datos de ejemplo a medias.
             await cerrarNovedades(page);
             await expect(page.getByTestId('tour-demo-wishes')).toHaveCount(0);
+            // La portada es Inicio (T10a): la lista vacía se comprueba en Mi lista.
+            await abrirPestana(page, 'Mi lista');
             await expect(
                 page.getByText('Tu lista está vacía').filter({ visible: true }),
             ).toBeVisible({ timeout: 20000 });
@@ -396,8 +398,9 @@ test.describe('Tour de primer inicio', () => {
             // se espera a que la portada esté montada y del todo cargada (su lista vacía) y se da
             // un margen acotado antes de afirmar que la tarjeta no apareció.
             await page.reload();
+            // Tras recargar se aterriza en Inicio (T10a): su bloque vacío dice que ya cargó.
             await expect(
-                page.getByText('Tu lista está vacía').filter({ visible: true }),
+                page.getByText('Añade tu primer deseo').filter({ visible: true }),
             ).toBeVisible({ timeout: 30000 });
             await page.waitForTimeout(2000);
             await expect(tarjeta).toHaveCount(0);
@@ -451,6 +454,8 @@ test.describe('Tour de primer inicio', () => {
 
             await cerrarNovedades(page);
             await expect(page.getByTestId('tour-demo-wishes')).toHaveCount(0);
+            // La portada es Inicio (T10a): la lista vacía se comprueba en Mi lista.
+            await abrirPestana(page, 'Mi lista');
             await expect(
                 page.getByText('Tu lista está vacía').filter({ visible: true }),
             ).toBeVisible({ timeout: 20000 });
