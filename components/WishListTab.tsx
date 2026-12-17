@@ -130,6 +130,18 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
      */
     const [categoriaElegida, setCategoriaElegida] = useState(false);
     /**
+     * La misma marca, en **ref** (T9b3 · R2-001): el pegado de la extracción responde cuando la
+     * petición vuelve, a un cierre que se creó al montar la pestaña. Leer el estado ahí devolvería
+     * «no tocado» para siempre y una extracción pisaría la categoría elegida mientras viajaba; la
+     * ref dice lo que pasa ahora.
+     */
+    const categoriaElegidaRef = useRef(false);
+    /** La única puerta de la marca: estado para pintar, ref para decidir. */
+    const marcarCategoriaElegida = (elegida: boolean) => {
+        categoriaElegidaRef.current = elegida;
+        setCategoriaElegida(elegida);
+    };
+    /**
      * El título y la categoría con los que se abrió el formulario. Son la referencia de «no lo ha
      * tocado» para la categoría: con el título intacto manda la guardada, y si cambia vuelve a
      * adivinar `guessCategory` (T9b2 · S25). Vive en una ref porque se escribe al abrir, no en cada
@@ -235,7 +247,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setEditingItem(null);
         // El selector de categoría arranca sin tocar: el título (el del borrador, si lo trae)
         // adivina la categoría desde el primer render (T9b2 · S25).
-        setCategoriaElegida(false);
+        marcarCategoriaElegida(false);
         categoriaInicialRef.current = {
             title: draft.title ?? '',
             category: guessCategory(draft.title ?? ''),
@@ -347,11 +359,18 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     notes: merged.notes ?? '',
                     imageUrl: merged.imageUrl ?? '',
                     links: merged.links ?? [],
-                    // La extracción puede cambiar el título: si el selector sigue sin tocar, la
-                    // categoría se vuelve a adivinar (T9b2 · S25).
-                    category: categoriaElegida
-                        ? current.category
-                        : guessCategory(merged.title ?? ''),
+                    // La extracción puede cambiar el título, y la categoría se decide con la
+                    // **misma regla que el tecleo** (T9b3 · R2-001): `categoryAfterTitleChange`.
+                    // Con el selector tocado manda lo elegido; con el título intacto, la categoría
+                    // con la que se abrió (un «Otro regalo» a mano no se pisa); si el título
+                    // cambió, la vuelve a adivinar el título (T9b2 · S25).
+                    category: categoryAfterTitleChange({
+                        title: merged.title ?? '',
+                        initialTitle: categoriaInicialRef.current.title,
+                        initialCategory: categoriaInicialRef.current.category,
+                        picked: categoriaElegidaRef.current,
+                        chosen: categoryMeta(current.category).key,
+                    }),
                 };
             });
 
@@ -492,7 +511,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
         setFormData({ ...item });
         // Al editar, la guardada se conserva y el selector arranca sin tocar: si el usuario cambia
         // el título, la categoría vuelve a adivinarse (decisión del agente en S25).
-        setCategoriaElegida(false);
+        marcarCategoriaElegida(false);
         categoriaInicialRef.current = {
             title: item.title,
             category: categoryMeta(item.category).key,
@@ -618,8 +637,10 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                     notes: data.notes,
                     priority: data.priority as Priority,
                     createdAt: data.created_at ?? undefined,
-                    // La categoría guardada: la que devuelve la fila, con «Otro regalo» si no viene.
-                    category: categoryMeta(data.category).key,
+                    // La categoría guardada: la que devuelve la fila; si no la devuelve, la que se
+                    // envió (T9b3 · R3-002), como `excludedGroupIds`. Leerla de la respuesta sin
+                    // respaldo dejaba la tarjeta recién creada en «Otro regalo».
+                    category: categoryMeta(data?.category ?? itemData.category).key,
                     // Sin esto la tarjeta nueva no dice quién la ve hasta recargar: la línea del ojo
                     // sale de aquí. Manda la fila guardada; si no lo devuelve, lo que se envió.
                     excludedGroupIds: data.excluded_group_ids ?? itemData.excluded_group_ids,
@@ -951,7 +972,7 @@ export function WishListTab({ userId, demoData }: WishListTabProps) {
                 })}
                 categoryPicked={categoriaElegida}
                 onPickCategory={(category) => {
-                    setCategoriaElegida(true);
+                    marcarCategoriaElegida(true);
                     setFormData((prev) => ({ ...prev, category }));
                 }}
                 priceInput={priceInput}

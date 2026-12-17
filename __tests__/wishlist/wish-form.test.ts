@@ -9,6 +9,7 @@ import {
     WISH_CATEGORY_LABEL,
     categoryAfterTitleChange,
     wishCategoryHelp,
+    wishCategorySelectLabel,
     visibilityHint,
     wishFormCanAddLink,
     wishFormLinkHost,
@@ -96,6 +97,26 @@ describe('el selector de categoría (T9b2 · S23, S24, S25)', () => {
         expect(WISH_CATEGORY_LABEL).toBe('Categoría');
         expect(WISH_CATEGORY_CHANGE).toBe('Cambiar');
         expect(WISH_CATEGORY_GUESSED_HELP).toBe('Elegida a partir del título');
+    });
+
+    // T9b3 · R2-002: el nombre accesible tiene que anunciar la acción, no sólo describir el campo.
+    describe('el nombre accesible del selector (T9b3 · R2-002)', () => {
+        it('anuncia «Cambiar» y el nombre de la categoría', () => {
+            const etiqueta = wishCategorySelectLabel({ name: 'Calzado', help: null });
+
+            expect(etiqueta).toContain('Cambiar');
+            expect(etiqueta).toContain('Calzado');
+        });
+
+        it('y suma la ayuda cuando la adivinó el título', () => {
+            const etiqueta = wishCategorySelectLabel({
+                name: 'Calzado',
+                help: WISH_CATEGORY_GUESSED_HELP,
+            });
+
+            expect(etiqueta).toContain('Cambiar');
+            expect(etiqueta).toContain(WISH_CATEGORY_GUESSED_HELP);
+        });
     });
 
     describe('mientras el selector no se toca, el título adivina (deseo nuevo)', () => {

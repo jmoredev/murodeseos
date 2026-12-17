@@ -31,6 +31,7 @@ import {
     groupVisibilityWord,
     visibilityHint,
     wishCategoryHelp,
+    wishCategorySelectLabel,
     wishFormCanAddLink,
     wishFormLinkHost,
     wishFormLinksForSave,
@@ -361,9 +362,7 @@ export function WishForm({
                     testID="wish-category-select"
                     onPress={() => setCategoriaAbierta(true)}
                     accessibilityRole="button"
-                    accessibilityLabel={
-                        ayuda ? `Categoría: ${categoria.name}. ${ayuda}` : `Categoría: ${categoria.name}`
-                    }
+                    accessibilityLabel={wishCategorySelectLabel({ name: categoria.name, help: ayuda })}
                     className="min-h-[56px] flex-row items-center gap-2.5 rounded-[14px] border-2 border-border-control bg-surface-container-lowest px-2.5 py-1.5 active:bg-primary-soft"
                 >
                     <CategoryTile category={fields.category} size={40} />

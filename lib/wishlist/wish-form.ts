@@ -121,6 +121,19 @@ export const WISH_CATEGORY_CHANGE = 'Cambiar';
 export const WISH_CATEGORY_GUESSED_HELP = 'Elegida a partir del título';
 
 /**
+ * El nombre accesible del selector (T9b3 · R2-002).
+ *
+ * Anuncia **la acción y el sujeto**, como el resto de botones de la app («Editar: <título>»,
+ * «Abrir en la tienda (host): <título>»): «Cambiar la categoría: Calzado». Decir sólo «Categoría:
+ * Calzado» describía el campo y dejaba sin anunciar lo único que la fila hace. La ayuda de la
+ * adivinanza se suma cuando existe, porque es lo que se lee en la fila.
+ */
+export function wishCategorySelectLabel({ name, help }: { name: string; help: string | null }): string {
+    const accion = `${WISH_CATEGORY_CHANGE} la categoría: ${name}`;
+    return help ? `${accion}. ${help}` : accion;
+}
+
+/**
  * La categoría que se pinta después de cambiar el título.
  *
  * - Con el selector tocado, manda lo elegido: adivinar encima de una decisión del usuario sería
