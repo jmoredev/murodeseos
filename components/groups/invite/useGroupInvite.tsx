@@ -36,6 +36,8 @@ export interface UseGroupInviteResult {
     open: (target: GroupInvite) => void;
     /** La hoja y su brindis, ya montados: se pintan una sola vez. */
     sheets: React.ReactNode;
+    /** El mismo brindis de las hojas, para quien copia el código antes de abrirla (Inicio, T10a). */
+    notify: (message: string) => void;
 }
 
 export function useGroupInvite(): UseGroupInviteResult {
@@ -68,5 +70,5 @@ export function useGroupInvite(): UseGroupInviteResult {
         </>
     );
 
-    return { open, sheets };
+    return { open, sheets, notify: showToast };
 }

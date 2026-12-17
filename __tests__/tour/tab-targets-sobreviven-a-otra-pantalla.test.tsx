@@ -32,7 +32,10 @@ import type { TargetRegistry } from '@/lib/tour/targets';
 const RAIZ_PORTADA = 'la portada';
 const RAIZ_DETALLE = 'el detalle del grupo';
 
-const IDS = ['tab-deseos', 'tab-grupos', 'notificaciones', 'tab-perfil'] as const;
+const IDS_ESCRITORIO = ['tab-deseos', 'tab-grupos', 'notificaciones', 'tab-perfil'] as const;
+// En móvil Perfil ya no es pestaña (T10a, S26): `tab-perfil` vive en el saludo de Inicio y en el
+// chip de cuenta del escritorio; la barra de la portada conserva los otros tres (S7).
+const IDS_MOVIL = ['tab-deseos', 'tab-grupos', 'notificaciones'] as const;
 
 // `ResponsiveLayout` pregunta las dos cuentas de avisos y abre un canal de realtime al montar. Aquí no
 // se prueba nada de eso —ya tiene su propia prueba—, así que se sustituye por dobles locales para que
@@ -100,6 +103,7 @@ function Portada() {
             activeTab="wishlist"
             setActiveTab={vi.fn()}
             onSignOut={vi.fn()}
+            account={{ name: 'Lucía', avatar: '🌻' }}
             objetivosPestanas={{ deseos, grupos, avisos, perfil }}
         >
             <div>{RAIZ_PORTADA}</div>
@@ -122,12 +126,12 @@ function Detalle() {
 }
 
 /** Se mide lo que hay registrado ahora mismo: es lo que el velo usa para dibujar el hueco. */
-async function medirLosTres(registro: TargetRegistry, momento: string) {
+async function medirLosTres(registro: TargetRegistry, momento: string, ids: readonly string[]) {
     await act(async () => {
         await registro.refresh();
     });
 
-    for (const id of IDS) {
+    for (const id of ids) {
         expect(registro.measure(id), `«${id}» quedó sin medida ${momento}`).not.toBeNull();
     }
 }
@@ -138,6 +142,7 @@ describe.each([
 ])('ResponsiveLayout: los objetivos de la portada sobreviven a otra pantalla ($forma)', ({ ancho }) => {
     it('siguen medibles cuando se desmonta la pantalla que pintaba el mismo layout', async () => {
         anchoDeVentana(ancho);
+        const ids = ancho > 768 ? IDS_ESCRITORIO : IDS_MOVIL;
 
         const registroRef: { current: TargetRegistry | null } = { current: null };
 
@@ -158,11 +163,11 @@ describe.each([
                 <Detalle />
             </TourTargetProvider>
         );
-        await medirLosTres(registroRef.current!, 'mientras la otra pantalla está montada');
+        await medirLosTres(registroRef.current!, 'mientras la otra pantalla está montada', ids);
 
         // Y vuelve con un `back`: ésta es la baja que se llevaba por delante el alta de la portada.
         rerender(conPortada);
 
-        await medirLosTres(registroRef.current!, 'después de desmontar la otra pantalla');
+        await medirLosTres(registroRef.current!, 'después de desmontar la otra pantalla', ids);
     });
 });

@@ -11,9 +11,9 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         const publicTitle = `Regalo Público ${Date.now()}`;
         const secretTitle = `Regalo Secreto ${Date.now()}`;
 
-        // 1. Usuario E2E crea regalos
-        await page.goto('/');
-        await expect(page).toHaveURL('/');
+        // 1. Usuario E2E crea regalos (T10a: la portada aterriza en Inicio; la lista se pide con su `?tab=`)
+        await page.goto('/?tab=wishlist');
+        await expect(page).toHaveURL(/tab=wishlist/);
 
         // Crear Regalo Público
         // El «+» pasa primero por la pantalla del enlace; el helper elige «No tengo enlace».
@@ -117,7 +117,9 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
             await page.waitForURL('/', { timeout: 15000 });
         }
 
-        // Asegurar que el dashboard base está cargado antes de navegar
+        // Asegurar que el dashboard base está cargado antes de navegar (T10a: tras el acceso se
+        // aterriza en Inicio, así que se pide la lista por su `?tab=wishlist` de siempre).
+        await page.goto('/?tab=wishlist');
         // La cabecera de Mi lista, por su papel de encabezado: la pestaña del dock y la de la tablist
         // se llaman igual desde T8 (S20, L77), y ahí se espera a la pantalla, no a una etiqueta.
         await expect(page.getByRole('heading', { name: 'Mi lista', exact: true })).toBeVisible({ timeout: 20000 });

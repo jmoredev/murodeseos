@@ -4,10 +4,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { signOut } from '@/lib/sign-out';
-import { parseTabParam, type Tab } from '@/lib/tabs';
+import { DEFAULT_TAB, parseTabParam, type Tab } from '@/lib/tabs';
 import { GroupsTab } from '@/components/GroupsTab';
 import { WishListTab } from '@/components/WishListTab';
 import { ProfileTab } from '@/components/ProfileTab';
+import { InicioScreen } from '@/components/inicio/InicioScreen';
 import { AvisosTab } from '@/components/avisos/AvisosTab';
 import { ResponsiveLayout } from '@/components/ResponsiveLayout';
 import WhatsNewModal from '@/components/WhatsNewModal';
@@ -37,12 +38,14 @@ export default function LandingPage() {
     const [profileCheckDone, setProfileCheckDone] = useState<{ userId: string | null }>({
         userId: null,
     });
+    /** Nombre y dibujo de la cuenta para el chip de escritorio y el saludo de Inicio. */
+    const [account, setAccount] = useState<{ name: string; avatar: string } | null>(null);
     const sessionUserId: string | null = user?.id ?? null;
     // El estado guarda la pestaña elegida *y* el parámetro con el que se eligió: si el
     // parámetro cambia, manda el parámetro; si no, manda la elección del usuario. Así
     // no hace falta un efecto que sincronice estado.
     const [tabState, setTabState] = useState<{ tab: Tab; param: Tab | null }>({
-        tab: paramTab ?? 'wishlist',
+        tab: paramTab ?? DEFAULT_TAB,
         param: paramTab,
     });
 
@@ -106,12 +109,19 @@ export default function LandingPage() {
                 const { data: profile, error } = await Promise.race([
                     supabase
                         .from('profiles')
-                        .select('display_name')
+                        .select('display_name, avatar_url')
                         .eq('id', sessionUserId)
                         .maybeSingle(),
                     timeout,
                 ]);
                 if (cancelled) return;
+
+                if (!error && profile) {
+                    setAccount({
+                        name: (profile.display_name ?? '').trim(),
+                        avatar: profile.avatar_url ?? '',
+                    });
+                }
 
                 // Only redirect when the row exists and the name is empty or
                 // whitespace: an absent row (or a failed fetch) is intentional
@@ -133,6 +143,7 @@ export default function LandingPage() {
             // completed-check marker so that signing back in as the SAME user
             // re-runs the check instead of trusting the stale result.
             setProfileCheckDone({ userId: null });
+            setAccount(null);
         };
     }, [sessionUserId, router]);
 
@@ -201,6 +212,7 @@ export default function LandingPage() {
                     activeTab={activeTab}
                     setActiveTab={setActiveTab}
                     onSignOut={signOut}
+                    account={account}
                     objetivosPestanas={{
                         deseos: objetivoDeseos,
                         grupos: objetivoGrupos,
@@ -208,6 +220,15 @@ export default function LandingPage() {
                         perfil: objetivoPerfil,
                     }}
                 >
+                    {activeTab === 'inicio' && (
+                        <InicioScreen
+                            userId={user.id}
+                            account={account}
+                            objetivoPerfil={objetivoPerfil}
+                            onOpenProfile={() => setActiveTab('profile')}
+                            onOpenTab={setActiveTab}
+                        />
+                    )}
                     {activeTab === 'wishlist' && (
                         <WishListTab
                             userId={user.id}

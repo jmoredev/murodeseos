@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseTabParam, TABS } from '@/lib/tabs';
+import { DEFAULT_TAB, parseTabParam, TABS } from '@/lib/tabs';
 
 describe('parseTabParam', () => {
     it('acepta cada una de las pestañas reales', () => {
@@ -10,6 +10,12 @@ describe('parseTabParam', () => {
 
     it('acepta `avisos`, la cuarta pestaña (S20, S21)', () => {
         expect(parseTabParam('avisos')).toBe('avisos');
+    });
+
+    it('acepta `inicio` y es la pestaña por defecto (T10a, S26)', () => {
+        expect(TABS).toContain('inicio');
+        expect(parseTabParam('inicio')).toBe('inicio');
+        expect(DEFAULT_TAB).toBe('inicio');
     });
 
     it('los `?tab=` de antes del rediseño siguen valiendo (S7)', () => {

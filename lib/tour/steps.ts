@@ -139,7 +139,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     {
         id: 'perfil',
         targetId: 'tab-perfil',
-        tab: 'profile',
+        // T10a: Perfil deja de ser pestaña (S26); la parada sigue en la portada y señala su entrada
+        // —el saludo en el móvil, el chip de cuenta en el escritorio—, conservando su id (S7).
+        tab: 'inicio',
         pages: [
             'En Perfil eliges tu nombre público, tu avatar y tus tallas, para que tus grupos sepan qué regalarte.',
         ],

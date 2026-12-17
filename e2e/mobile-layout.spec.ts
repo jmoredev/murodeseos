@@ -430,7 +430,10 @@ async function abrirVistaGrupos(page: Page) {
 /**
  * Anchor waits: the same stability observables the existing specs use.
  */
-async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?tab=profile') {
+async function waitAppShellLoaded(
+    page: Page,
+    route: '/' | '/?tab=inicio' | '/?tab=wishlist' | '/?tab=groups' | '/?tab=profile',
+) {
     await page.goto(route);
 
     if (route === '/?tab=groups') {
@@ -443,10 +446,13 @@ async function waitAppShellLoaded(page: Page, route: '/' | '/?tab=groups' | '/?t
         return;
     }
 
+    // T10a: la portada aterriza en Inicio; «Mi lista» se pide con su `?tab=wishlist` de siempre.
     const anchor =
         route === '/?tab=profile'
             ? page.getByText('Elige qué quieres cambiar.') // el índice del perfil es visible directamente
-            : page.getByLabel('Añadir un deseo');
+            : route === '/?tab=wishlist'
+              ? page.getByLabel('Añadir un deseo')
+              : page.getByRole('heading', { name: 'Tu lista de deseos' });
     await expect(anchor).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/Cargando/i)).not.toBeVisible();
 }
@@ -486,6 +492,9 @@ async function abrirPestanaAvisos(page: Page): Promise<void> {
 test.describe('Diseño móvil a 360px', () => {
     test('no horizontal overflow on the main in-app routes at 360px', async ({ page }) => {
         await waitAppShellLoaded(page, '/');
+        await expectNoHorizontalOverflow(page, '/ (Inicio)');
+
+        await waitAppShellLoaded(page, '/?tab=wishlist');
         await expectNoHorizontalOverflow(page, '/?tab=wishlist');
 
         await waitAppShellLoaded(page, '/?tab=groups');
@@ -514,6 +523,9 @@ test.describe('Diseño móvil a 360px', () => {
 
     test('interactive tap targets are at least 24px on the main in-app routes', async ({ page }) => {
         await waitAppShellLoaded(page, '/');
+        await expectTapTargetsAtLeast24(page, '/ (Inicio)');
+
+        await waitAppShellLoaded(page, '/?tab=wishlist');
         await expectTapTargetsAtLeast24(page, '/?tab=wishlist');
 
         await waitAppShellLoaded(page, '/?tab=groups');
@@ -536,16 +548,16 @@ test.describe('Diseño móvil a 360px', () => {
 
     test('primary actions are at least 44px, including the wish form save', async ({ page }) => {
         const dockTabs = [
+            'Inicio',
             'Mi lista',
             'Personas',
             // T8c: la cuarta pestaña. El nombre accesible lleva el número de sin leer cuando lo hay
             // («Avisos, 2 sin leer»), así que `getByRole` casa por subcadena.
             'Avisos',
-            'Perfil',
         ];
 
         // Home: dock tabs + wish FAB + wish form save button.
-        await waitAppShellLoaded(page, '/');
+        await waitAppShellLoaded(page, '/?tab=wishlist');
         for (const label of dockTabs) {
             await expectPrimaryActionAtLeast44('/?tab=wishlist', label, page.getByRole('button', { name: label }));
         }
@@ -571,7 +583,7 @@ test.describe('Diseño móvil a 360px', () => {
         // 1) /?tab=wishlist: open the wish form via the FAB (same flow
         //    wishlist.spec.ts uses) and scan the form's inputs. El helper recorre el paso nuevo
         //    por `/wishlist/add` («No tengo enlace») y deja el formulario abierto.
-        await waitAppShellLoaded(page, '/');
+        await waitAppShellLoaded(page, '/?tab=wishlist');
         await abrirFormularioDeDeseo(page);
         await expect(page.getByPlaceholder(CAMPO_TITULO_DEL_DESEO)).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/?tab=wishlist (formulario abierto)');
@@ -857,12 +869,13 @@ test.describe('Diseño móvil a 360px', () => {
  */
 test.describe('Pestaña Avisos a 360px (T8c)', () => {
     test('el dock tiene las cuatro pestañas y la de Avisos abre la pantalla', async ({ page }) => {
-        await page.goto('/');
-        await expect(page.getByLabel('Añadir un deseo')).toBeVisible({ timeout: 15000 });
+        // T10a: la portada aterriza en Inicio; las cuatro pestañas del dock son las de S26.
+        await page.goto('/?tab=inicio');
+        await expect(page.getByRole('heading', { name: 'Tu lista de deseos' })).toBeVisible({ timeout: 15000 });
 
         // Las cuatro, a la vez, con su etiqueta: la etiqueta visible es corta y la accesible lleva el
         // número cuando lo hay.
-        for (const nombre of [/^Mi lista$/, /^Personas$/, /^Avisos(,|$)/, /^Perfil$/]) {
+        for (const nombre of [/^Inicio$/, /^Mi lista$/, /^Personas$/, /^Avisos(,|$)/]) {
             await expect(
                 page.getByRole('button', { name: nombre }).filter({ visible: true }).first(),
                 `falta la pestaña ${String(nombre)} en el dock`,
@@ -893,5 +906,22 @@ test.describe('Pestaña Avisos a 360px (T8c)', () => {
             '/?tab=avisos no pinta la pantalla de Avisos.',
         ).toBeVisible({ timeout: 15000 });
         await expectNoHorizontalOverflow(page, '/?tab=avisos (dirección)');
+    });
+});
+
+/**
+ * Inicio y la navegación de la portada (02 · T10a · S26).
+ *
+ * La portada aterriza en Inicio, con sus bloques; «Mi lista» sigue a un toque en el dock y en la
+ * tablist, y `/?tab=wishlist` sigue abriendo la lista (S7). Un caso: aterrizaje y una navegación.
+ */
+test.describe('Inicio (T10a)', () => {
+    test('aterriza en Inicio y «Mi lista» lleva a la lista', async ({ page }) => {
+        await page.goto('/');
+        await expect(page.getByRole('heading', { name: 'Tu lista de deseos' })).toBeVisible({ timeout: 15000 });
+        await expect(page.getByRole('heading', { name: 'Tus grupos' })).toBeVisible();
+
+        await page.getByRole('button', { name: 'Mi lista', exact: true }).click();
+        await expect(page.getByRole('heading', { name: 'Mi lista', exact: true })).toBeVisible({ timeout: 15000 });
     });
 });

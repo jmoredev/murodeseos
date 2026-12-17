@@ -18,7 +18,7 @@ import { TourOverlay } from './TourOverlay';
 import { useTourTargetRegistry } from './TourTargetProvider';
 
 /** La portada, con o sin pestaña pedida: `/`, `/?tab=groups`… */
-const PORTADA = /^\/?(?:\?tab=(wishlist|groups|profile))?$/;
+const PORTADA = /^\/?(?:\?tab=(inicio|wishlist|groups|avisos|profile))?$/;
 
 /**
  * ¿Esta ruta es la portada? Es lo que separa «volver» de «abrir otra pantalla»: la portada ya está

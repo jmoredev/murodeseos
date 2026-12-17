@@ -29,8 +29,12 @@ type Hallazgo = {
 const PANTALLAS: { nombre: string; preparar: (page: import('@playwright/test').Page) => Promise<void> }[] = [
     {
         nombre: 'deseos',
-        preparar: async () => {
-            /* la pantalla inicial ya es la lista de deseos */
+        preparar: async (page) => {
+            // T10a: la portada aterriza en Inicio; la lista de deseos se abre desde su pestaña.
+            const tab = page.getByLabel('Mi lista', { exact: true }).first();
+            await tab.waitFor({ state: 'visible', timeout: 15000 });
+            await tab.click();
+            await page.waitForTimeout(400);
         },
     },
     {
@@ -49,15 +53,9 @@ const PANTALLAS: { nombre: string; preparar: (page: import('@playwright/test').P
     {
         nombre: 'perfil',
         preparar: async (page) => {
-            // Las pestañas de este layout son `accessibilityRole="button"`, no `role="tab"`: buscar
-            // por rol no encontraba nada y el informe auditaba la pantalla anterior. Se busca por la
-            // etiqueta accesible, que existe igual en la barra de escritorio y en la flotante móvil.
-            // T3a/T8: el perfil es el índice de 10 y la pestaña se llama «Perfil» en las dos formas
-            // del armazón (S20, L77). Se busca por la etiqueta accesible, que existe igual en la
-            // barra de escritorio y en la flotante móvil.
-            const tab = page.getByLabel('Perfil', { exact: true }).first();
-            await tab.waitFor({ state: 'visible', timeout: 15000 });
-            await tab.click();
+            // T10a: Perfil ya no es pestaña (S26); su pantalla sigue disponible en `?tab=profile`.
+            await page.goto('/?tab=profile');
+            await page.getByText('Elige qué quieres cambiar.').first().waitFor({ state: 'visible', timeout: 15000 });
             await page.waitForTimeout(400);
         },
     },

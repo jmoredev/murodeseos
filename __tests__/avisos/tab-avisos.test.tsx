@@ -53,6 +53,10 @@ vi.mock('@/components/ProfileTab', () => ({
     ProfileTab: ({ userId }: { userId: string }) => <div>Perfil de {userId}</div>,
 }));
 
+vi.mock('@/components/inicio/InicioScreen', () => ({
+    InicioScreen: ({ userId }: { userId: string }) => <div>Inicio de {userId}</div>,
+}));
+
 vi.mock('@/components/avisos/AvisosScreen', () => ({
     AvisosScreen: ({ userId }: { userId: string }) => <div>Avisos de {userId}</div>,
 }));
@@ -76,13 +80,15 @@ describe('la portada: `?tab=avisos` (S20, S21)', () => {
         expect(screen.queryByText(/Mi lista de/)).toBeNull();
         expect(screen.queryByText(/Personas de/)).toBeNull();
         expect(screen.queryByText(/Perfil de/)).toBeNull();
+        expect(screen.queryByText(/Inicio de/)).toBeNull();
     });
 
     it.each([
+        ['inicio', 'Inicio de u-1'],
         ['wishlist', 'Mi lista de u-1'],
         ['groups', 'Personas de u-1'],
         ['profile', 'Perfil de u-1'],
-    ])('los `?tab=` de siempre siguen abriendo lo suyo: %s (S7)', async (tab, texto) => {
+    ])('cada `?tab=` abre lo suyo: %s (S7, S26)', async (tab, texto) => {
         params.tab = tab;
 
         render(<LandingPage />);
@@ -91,11 +97,20 @@ describe('la portada: `?tab=avisos` (S20, S21)', () => {
         expect(screen.queryByText(/Avisos de/)).toBeNull();
     });
 
-    it('sin parámetro (o con uno desconocido) sigue abriendo Mi lista', async () => {
+    it('sin parámetro (o con uno desconocido) aterriza en Inicio (S26)', async () => {
         params.tab = 'basura';
 
         render(<LandingPage />);
 
-        expect(await screen.findByText('Mi lista de u-1')).toBeInTheDocument();
+        expect(await screen.findByText('Inicio de u-1')).toBeInTheDocument();
+        expect(screen.queryByText(/Mi lista de/)).toBeNull();
+    });
+
+    it('`?tab=profile` sigue mostrando la pantalla de Perfil (S7)', async () => {
+        params.tab = 'profile';
+
+        render(<LandingPage />);
+
+        expect(await screen.findByText('Perfil de u-1')).toBeInTheDocument();
     });
 });
