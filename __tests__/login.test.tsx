@@ -234,8 +234,19 @@ describe('acceso · sin conexión (11 · P5)', () => {
         expect(alerta).toHaveTextContent(
             'No hemos podido conectar. Comprueba tu conexión e inténtalo otra vez: lo que has escrito sigue aquí.',
         );
-        expect(screen.getByTestId('login-button')).toHaveTextContent('Volver a intentarlo');
+        const boton = screen.getByTestId('login-button');
+        expect(boton).toHaveTextContent('Volver a intentarlo');
         expect(screen.getByTestId('email-input')).toHaveValue('lucia.martin@gmail.com');
+
+        // La alerta y el fin del estado ocupado salen en el mismo commit, pero
+        // Pressable (react-native-web) aplica su `disabled` en un efecto pasivo.
+        // `await waitFor` va envuelto en act y vacía esos efectos antes del
+        // reintento; sin él, en un runner lento el clic llegaba con el manejador
+        // aún deshabilitado y se perdía (T9d, CI 50005328647).
+        await waitFor(() => {
+            expect(screen.getByTestId('login-form')).toHaveAttribute('aria-busy', 'false');
+            expect(boton).not.toHaveAttribute('aria-disabled', 'true');
+        });
 
         // Y el botón vuelve a responder: el segundo intento entra.
         fireEvent.click(screen.getByTestId('login-button'));
