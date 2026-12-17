@@ -148,7 +148,7 @@ describe('TOUR_STEPS: el guion', () => {
             'groups',
             '/groups/join',
             'groups',
-            'profile',
+            'inicio',
             'avisos',
         ]);
     });

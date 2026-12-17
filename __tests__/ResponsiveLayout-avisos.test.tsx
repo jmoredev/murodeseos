@@ -82,9 +82,11 @@ afterEach(() => {
 function Arnes({
     onRefresh,
     onCambiarPestana = vi.fn(),
+    account,
 }: {
     onRefresh?: (refresh: () => void) => void;
-    onCambiarPestana?: (tab: 'wishlist' | 'groups' | 'avisos' | 'profile') => void;
+    onCambiarPestana?: (tab: 'inicio' | 'wishlist' | 'groups' | 'avisos' | 'profile') => void;
+    account?: { name: string; avatar: string };
 }) {
     return (
         <ResponsiveLayout
@@ -92,6 +94,7 @@ function Arnes({
             activeTab="wishlist"
             setActiveTab={onCambiarPestana}
             onSignOut={vi.fn()}
+            account={account}
         >
             <Consumidor onRefresh={onRefresh} />
             <div>contenido</div>
@@ -134,7 +137,7 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en escritorio (09 · D
         expect(screen.queryByTestId('avisos-badge')).toBeNull();
     });
 
-    it('va en el orden Mi lista · Personas · Avisos · Perfil (S20)', async () => {
+    it('va en el orden Inicio · Mi lista · Personas · Avisos (T10a, S26)', async () => {
         anchoDeVentana(1280);
 
         render(<Arnes />);
@@ -142,11 +145,13 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en escritorio (09 · D
         await screen.findByRole('tab', { name: 'Avisos' });
 
         expect(screen.getAllByRole('tab').map((tab) => tab.getAttribute('aria-label'))).toEqual([
+            'Inicio',
             'Mi lista',
             'Personas',
             'Avisos',
-            'Perfil',
         ]);
+        // Perfil deja de ser pestaña (S26): se abre desde el saludo y el chip de cuenta.
+        expect(screen.queryByRole('tab', { name: 'Perfil' })).toBeNull();
     });
 
     it('tocar la pestaña la elige', async () => {
@@ -185,7 +190,7 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en el dock del móvil 
         expect(screen.queryByRole('tablist')).toBeNull();
     });
 
-    it('el dock tiene cuatro botones, en el orden de S20', async () => {
+    it('el dock tiene cuatro botones, en el orden Inicio · Mi lista · Personas · Avisos', async () => {
         anchoDeVentana(375);
 
         render(<Arnes />);
@@ -193,11 +198,12 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en el dock del móvil 
         await screen.findByRole('button', { name: 'Avisos' });
 
         expect(screen.getAllByRole('button').map((boton) => boton.getAttribute('aria-label'))).toEqual([
+            'Inicio',
             'Mi lista',
             'Personas',
             'Avisos',
-            'Perfil',
         ]);
+        expect(screen.queryByRole('button', { name: 'Perfil' })).toBeNull();
     });
 
     it('sin nada sin leer no hay píldora', async () => {
@@ -232,7 +238,7 @@ describe('ResponsiveLayout: la cuarta pestaña «Avisos» en el dock del móvil 
 });
 
 describe('ResponsiveLayout: las cuatro pestañas dicen lo mismo que se oye (S20, L77)', () => {
-    const ETIQUETAS = ['Mi lista', 'Personas', 'Avisos', 'Perfil'];
+    const ETIQUETAS = ['Inicio', 'Mi lista', 'Personas', 'Avisos'];
 
     it.each(ETIQUETAS)('en la tablist de escritorio, «%s» se ve y se anuncia igual', async (etiqueta) => {
         anchoDeVentana(1280);
@@ -255,7 +261,7 @@ describe('ResponsiveLayout: las cuatro pestañas dicen lo mismo que se oye (S20,
         const escritorio = render(<Arnes />);
 
         await screen.findByRole('tab', { name: 'Avisos' });
-        for (const viejo of ['Mis deseos', 'Mi perfil']) {
+        for (const viejo of ['Mis deseos', 'Mi perfil', 'Perfil']) {
             expect(screen.queryByRole('tab', { name: viejo })).toBeNull();
         }
         escritorio.unmount();
@@ -264,9 +270,51 @@ describe('ResponsiveLayout: las cuatro pestañas dicen lo mismo que se oye (S20,
         render(<Arnes />);
 
         await screen.findByRole('button', { name: 'Avisos' });
-        for (const viejo of ['Deseos', 'Mis deseos', 'Mi perfil']) {
+        for (const viejo of ['Deseos', 'Mis deseos', 'Mi perfil', 'Perfil']) {
             expect(screen.queryByRole('button', { name: viejo })).toBeNull();
         }
+    });
+});
+
+describe('ResponsiveLayout: Inicio y Perfil (T10a, S26)', () => {
+    it('tocar Inicio elige la pestaña inicio en las dos formas', async () => {
+        anchoDeVentana(1280);
+        const onCambiarPestana = vi.fn();
+        const escritorio = render(<Arnes onCambiarPestana={onCambiarPestana} />);
+
+        fireEvent.click(await screen.findByRole('tab', { name: 'Inicio' }));
+        expect(onCambiarPestana).toHaveBeenCalledWith('inicio');
+        escritorio.unmount();
+
+        anchoDeVentana(375);
+        render(<Arnes onCambiarPestana={onCambiarPestana} />);
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Inicio' }));
+        expect(onCambiarPestana).toHaveBeenCalledTimes(2);
+    });
+
+    it('el chip de cuenta del escritorio (avatar y nombre) abre Perfil', async () => {
+        anchoDeVentana(1280);
+        const onCambiarPestana = vi.fn();
+
+        render(<Arnes onCambiarPestana={onCambiarPestana} account={{ name: 'Lucía', avatar: '🌻' }} />);
+
+        const chip = await screen.findByTestId('account-chip');
+        expect(chip).toHaveTextContent('🌻');
+        expect(chip).toHaveTextContent('Lucía');
+        expect(chip).toHaveAccessibleName(/Lucía/);
+
+        fireEvent.click(chip);
+        expect(onCambiarPestana).toHaveBeenCalledWith('profile');
+    });
+
+    it('en móvil no hay chip de cuenta: Perfil se abre desde el saludo de Inicio', async () => {
+        anchoDeVentana(375);
+
+        render(<Arnes account={{ name: 'Lucía', avatar: '🌻' }} />);
+
+        await screen.findByRole('button', { name: 'Avisos' });
+        expect(screen.queryByTestId('account-chip')).toBeNull();
     });
 });
 
@@ -322,6 +370,7 @@ describe('ResponsiveLayout: el objetivo del tour «notificaciones» vive en la p
                 activeTab="wishlist"
                 setActiveTab={vi.fn()}
                 onSignOut={vi.fn()}
+                account={{ name: 'Lucía', avatar: '🌻' }}
                 objetivosPestanas={{ deseos, grupos, avisos, perfil }}
             >
                 <div>la portada</div>

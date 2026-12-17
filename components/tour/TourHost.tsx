@@ -40,7 +40,7 @@ import { TourRunner } from './TourRunner';
 const SESION_MAX_MS = 12_000;
 
 /** La pestaña pedida en la portada (`/?tab=groups`), si la ruta la lleva. */
-const PESTANA_EN_RUTA = /[?&]tab=(wishlist|groups|profile)/;
+const PESTANA_EN_RUTA = /[?&]tab=(inicio|wishlist|groups|avisos|profile)/;
 
 const ESTILOS = StyleSheet.create({
     /** El contenedor de la página: ocupa lo mismo que ocupaba la página sin envolverla. */
