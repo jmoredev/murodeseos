@@ -32,6 +32,43 @@ export const JOIN_DESKTOP_HINT = '6 letras y números. El código te lo pasa qui
 /** Lo que dice la tarjeta si se pulsa su botón con el campo vacío: no se manda nada. */
 export const JOIN_DESKTOP_EMPTY_NOTICE = 'Escribe el código de 6 caracteres que te han pasado.';
 
+/**
+ * La invitación antes del acceso (11 · P6 y 02 · nota 6, T10b2 · S26). La franja del acceso va
+ * encima del formulario en móvil y en escritorio; la bienvenida es la de abrir el enlace sin sesión.
+ * Cuando el RPC no conoce al invitador se dice «Te han invitado a «<grupo>»», sin nombre.
+ */
+export function inviteBannerTitle(groupName: string): string {
+    return `Al entrar te unirás a «${groupName}»`;
+}
+
+export function inviteBannerBody(inviterName: string | null): string {
+    return inviterName
+        ? `${inviterName} te ha invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.`
+        : 'Te han invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.';
+}
+
+export function inviteFormLabel(groupName: string): string {
+    return `Iniciar sesión y unirse a ${groupName}`;
+}
+
+export const INVITE_LOGIN_SUBTITLE = 'Entra con tu cuenta y el grupo se añade solo.';
+export const INVITE_LOGIN_SUBMIT = 'Iniciar sesión y unirme';
+export const INVITE_SIGNUP_ACTION = 'Crear mi cuenta y unirme';
+
+export function invitedWelcomeTitle(groupName: string, inviterName: string | null): string {
+    return inviterName
+        ? `${inviterName} te ha invitado a «${groupName}»`
+        : `Te han invitado a «${groupName}»`;
+}
+
+export const INVITED_WELCOME_BODY =
+    'Crea tu cuenta o inicia sesión y entrarás directamente al grupo.';
+export const INVITED_LOGIN_ACTION = 'Ya tengo cuenta · Iniciar sesión';
+
+export const INVITE_RETRY_ACTION = 'Volver a intentarlo';
+export const INVITE_HOME_ACTION = 'Ir a Inicio';
+export const INVITE_PREVIEW_ERROR = 'No se ha podido cargar la invitación. Inténtalo de nuevo.';
+
 /** Lo que dura un código de grupo: 6 caracteres, los que dice la pista del artboard. */
 export const JOIN_CODE_LENGTH = 6;
 
