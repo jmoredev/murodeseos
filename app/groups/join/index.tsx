@@ -55,6 +55,27 @@ function firstText(value: string | string[] | undefined): string {
     return firstParam(value) ?? '';
 }
 
+function isNoSessionError(err: unknown): boolean {
+    const e = err as { name?: string; code?: string; message?: string } | null;
+    return (
+        e?.name === 'AuthSessionMissingError' ||
+        e?.code === 'AuthSessionMissing' ||
+        /auth session missing/i.test(e?.message ?? '')
+    );
+}
+
+async function readSession(): Promise<{ failed?: unknown; userId?: string | null }> {
+    try {
+        const { data, error } = await supabase.auth.getUser();
+        if (error && !isNoSessionError(error)) return { failed: error };
+        return { userId: data?.user?.id ?? null };
+    } catch (err) {
+        if (isNoSessionError(err)) return { userId: null };
+        console.error('No se pudo leer la sesión en /groups/join:', err);
+        return { failed: err };
+    }
+}
+
 export default function JoinGroupPage() {
     const router = useRouter();
     // Objetivo de la parada que explica el código de invitación (S3, S7): la tarjeta que contiene el
@@ -67,6 +88,8 @@ export default function JoinGroupPage() {
 
     const [code, setCode] = useState(codeParam);
     const [userId, setUserId] = useState<string | null | undefined>(undefined);
+    const [sessionFailed, setSessionFailed] = useState(false);
+    const [sessionRetry, setSessionRetry] = useState(0);
     const [previewRetry, setPreviewRetry] = useState(0);
     const [joinRetry, setJoinRetry] = useState(0);
     const [previewStored, setPreviewStored] = useState<{ key: string; state: PreviewState } | null>(
@@ -80,27 +103,16 @@ export default function JoinGroupPage() {
     const [unknownCode, setUnknownCode] = useState(false);
     const manualBusyRef = useRef(false);
 
-    // Sesión: un fallo al leerla no se pinta como error de la invitación; se sigue como sin sesión.
+    // Sesión: un fallo real al leerla ofrece reintento; sólo «sin sesión» lleva a la bienvenida.
     useEffect(() => {
         let cancelled = false;
-
-        const check = async () => {
-            try {
-                const resultado = await supabase.auth.getUser();
-                const user = resultado?.data?.user ?? null;
-                if (!cancelled) setUserId(user ? user.id : null);
-            } catch (err) {
-                console.error('No se pudo leer la sesión en /groups/join:', err);
-                if (!cancelled) setUserId(null);
-            }
-        };
-
-        void check();
-
-        return () => {
-            cancelled = true;
-        };
-    }, []);
+        void readSession().then((session) => {
+            if (cancelled) return;
+            setSessionFailed(Boolean(session.failed));
+            setUserId(session.failed ? undefined : (session.userId ?? null));
+        });
+        return () => { cancelled = true; };
+    }, [sessionRetry]);
 
     // La vista previa sólo hace falta sin sesión y con código: antes del acceso no se une a nadie.
     const previewKey =
@@ -196,6 +208,13 @@ export default function JoinGroupPage() {
           ? joinStored.state
           : { status: 'joining' };
 
+    const retrySession = () => {
+        setSessionFailed(false);
+        setPreviewRetry((n) => n + 1);
+        setJoinRetry((n) => n + 1);
+        setSessionRetry((n) => n + 1);
+    };
+
     const volver = () => {
         router.dismissTo('/?tab=groups' as never);
     };
@@ -221,13 +240,11 @@ export default function JoinGroupPage() {
 
         try {
             let currentUserId = userId;
-            if (currentUserId === undefined) {
-                try {
-                    const resultado = await supabase.auth.getUser();
-                    currentUserId = resultado?.data?.user?.id ?? null;
-                } catch {
-                    currentUserId = null;
-                }
+            if (currentUserId === undefined || sessionFailed) {
+                const { failed, userId: next } = await readSession();
+                if (failed) { setError(joinFailureMessage(failed)); return; }
+                currentUserId = next ?? null;
+                setSessionFailed(false);
                 setUserId(currentUserId);
             }
 
@@ -303,7 +320,9 @@ export default function JoinGroupPage() {
     let content: React.ReactNode;
 
     if (hasInviteCode) {
-        if (userId === undefined) {
+        if (sessionFailed) {
+            content = retryView(INVITE_PREVIEW_ERROR, retrySession);
+        } else if (userId === undefined) {
             content = loadingView('Comprobando tu sesión');
         } else if (userId === null) {
             if (previewState.status === 'ready') {

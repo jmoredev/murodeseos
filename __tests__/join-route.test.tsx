@@ -252,3 +252,48 @@ describe('/groups/join · formulario manual (S7)', () => {
         expect(joinGroupMock).not.toHaveBeenCalled();
     });
 });
+
+describe('/groups/join · sesión ilegible', () => {
+    it('si getUser falla, «Volver a intentarlo» reintenta y une una sola vez', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(supabase.auth.getUser).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        conSesion('u1');
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        joinGroupMock.mockResolvedValue({ group: { id: 'K7P2QX' } } as never);
+        render(<JoinGroupPage />);
+        expect(await screen.findByText('No se ha podido cargar la invitación. Inténtalo de nuevo.')).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText('Volver a intentarlo'));
+        await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/groups/K7P2QX'));
+        expect(joinGroupMock).toHaveBeenCalledTimes(1);
+        expect(joinGroupMock).toHaveBeenCalledWith({ groupCode: 'K7P2QX', userId: 'u1' });
+        log.mockRestore();
+    });
+    it('si getUser devuelve un error de red no enseña la bienvenida de invitado', async () => {
+        vi.mocked(supabase.auth.getUser).mockResolvedValue({ data: { user: null }, error: new Error('Failed to fetch') } as never);
+        params.actual = { code: 'K7P2QX' };
+        vistaPrevia('Familia Martín', 'Lucía');
+        render(<JoinGroupPage />);
+        expect(await screen.findByText('No se ha podido cargar la invitación. Inténtalo de nuevo.')).toBeInTheDocument();
+        expect(screen.queryByText(/te ha invitado/)).toBeNull();
+    });
+    it('si getUser no devuelve usuario ni error enseña la bienvenida de invitado', async () => {
+        params.actual = { code: 'K7P2QX' };
+        vistaPrevia('Familia Martín', 'Lucía');
+        render(<JoinGroupPage />);
+        expect(await screen.findByText('Lucía te ha invitado a «Familia Martín»')).toBeInTheDocument();
+    });
+    it('el formulario manual tras un fallo de sesión vuelve a comprobarla antes de decidir', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        vi.mocked(supabase.auth.getUser).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        conSesion('u1');
+        joinGroupMock.mockResolvedValue({ group: { id: 'K7P2QX' } } as never);
+        render(<JoinGroupPage />);
+        await waitFor(() => expect(supabase.auth.getUser).toHaveBeenCalledTimes(1));
+        fireEvent.change(screen.getByPlaceholderText(/Ej/), { target: { value: 'K7P2QX' } });
+        fireEvent.click(screen.getByLabelText('Unirse al grupo'));
+        await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/groups/K7P2QX'));
+        expect(supabase.auth.getUser).toHaveBeenCalledTimes(2);
+        expect(router.push).not.toHaveBeenCalled();
+        log.mockRestore();
+    });
+});
