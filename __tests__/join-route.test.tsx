@@ -388,6 +388,18 @@ describe('/groups/join · formulario manual (S7)', () => {
         expect(joinGroupMock).toHaveBeenCalledWith({ groupCode: 'K7P2QX', userId: 'u1' });
     });
 
+    it('con sesión y sin código en la URL enseña el formulario manual, nunca la confirmación (R3-001)', async () => {
+        conSesion('u1');
+
+        render(<JoinGroupPage />);
+
+        expect(await screen.findByPlaceholderText(/Ej/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Unirse al grupo')).toBeInTheDocument();
+        expect(screen.queryByTestId('join-confirm')).toBeNull();
+        expect(screen.queryByTestId('join-confirm-signout')).toBeNull();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+    });
+
     it('sin sesión manda al acceso con next de vuelta a la invitación', async () => {
         render(<JoinGroupPage />);
 

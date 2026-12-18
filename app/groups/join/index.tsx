@@ -452,7 +452,9 @@ export default function JoinGroupPage() {
             } else {
                 content = loadingView('Cargando la invitación');
             }
-        } else if (!joinApproved) {
+        } else if (hasInviteCode && !joinApproved) {
+            // La confirmación es sólo para un enlace con código: sin código se pinta el formulario
+            // manual con su objetivo del tour (R3-001 de `review-c7df3f6db2478e5f`).
             const groupName =
                 previewState.status === 'ready' ? previewState.preview.groupName : null;
             content = (
