@@ -1,4 +1,5 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { isUnknownGroupCodeError } from '@/lib/people/join'
 import {
     generateUniqueGroupCode,
     createGroup,
@@ -338,6 +339,31 @@ describe('joinGroup', () => {
         })
 
         expect(capturedCode).toBe('ABC123')  // debe convertirse a mayúsculas
+    })
+
+    it('un código sin grupo (sin filas, PGRST116) sigue siendo «no existe»', async () => {
+        ; (supabase.from as any).mockImplementation(() => ({
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
+        }))
+
+        await expect(joinGroup({ groupCode: 'NOEXIS', userId: 'user-456' }))
+            .rejects.toThrow('Código incorrecto o grupo no encontrado')
+    })
+
+    it('un fallo de red al leer el grupo no se confunde con «no existe»: se puede reintentar (T10b2)', async () => {
+        ; (supabase.from as any).mockImplementation(() => ({
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({ data: null, error: { message: 'TypeError: Failed to fetch' } }),
+        }))
+
+        const fallo = await joinGroup({ groupCode: 'ABC123', userId: 'user-456' }).catch((err) => err)
+
+        expect(fallo).toBeInstanceOf(Error)
+        expect(isUnknownGroupCodeError(fallo)).toBe(false)
+        expect(fallo.message).toBe('No se pudo unir al grupo. Por favor, intenta de nuevo.')
     })
 
     it('detecta si el usuario ya es miembro', async () => {

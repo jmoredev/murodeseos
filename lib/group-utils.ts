@@ -121,7 +121,13 @@ export async function joinGroup(params: {
         .eq('id', normalizedCode)
         .single()
 
-    if (groupError || !group) {
+    // Sólo «no hay fila» (PGRST116) o ningún grupo quiere decir que el código no existe. Cualquier
+    // otro error —la red caída, un fallo del servidor— se puede reintentar y no se dice como
+    // «Ese código no existe», que es un final sin salida (T10b2, verificador).
+    if (groupError && groupError.code !== 'PGRST116') {
+        throw new Error('No se pudo unir al grupo. Por favor, intenta de nuevo.')
+    }
+    if (!group) {
         throw new Error('Código incorrecto o grupo no encontrado')
     }
 
