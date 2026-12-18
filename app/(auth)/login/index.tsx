@@ -11,7 +11,18 @@ import { AuthButton } from '@/components/auth/AuthButton';
 import { AuthColumn, AuthScreen } from '@/components/auth/AuthScreen';
 import { AuthTextField } from '@/components/auth/AuthTextField';
 import { isOfflineError } from '@/components/auth/errors';
+import { InviteBanner } from '@/components/auth/InviteBanner';
 import { SCREEN_SUBTITLE, SCREEN_TITLE } from '@/components/auth/styles';
+import { firstParam, sanitizeNext } from '@/lib/auth/next';
+import { useJoinInvitePreview } from '@/lib/auth/use-join-invite';
+import {
+    INVITE_LOGIN_SUBMIT,
+    INVITE_LOGIN_SUBTITLE,
+    INVITE_SIGNUP_ACTION,
+    inviteBannerBody,
+    inviteBannerTitle,
+    inviteFormLabel,
+} from '@/lib/people/join';
 
 /**
  * Acceso (`design/rediseno-muro/11-acceso.html`): P1 iniciar sesión, P2 error de
@@ -53,6 +64,10 @@ export default function LoginPage() {
     const router = useRouter();
     const params = useLocalSearchParams();
     const isDesktop = useIsDesktop();
+    const next = sanitizeNext(firstParam(params.next));
+    const inviteState = useJoinInvitePreview(next);
+    const invitePreview = inviteState.status === 'ready' ? inviteState.preview : null;
+    const inviteActive = invitePreview !== null;
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -135,7 +150,13 @@ export default function LoginPage() {
                     .single();
 
                 if (!profile || !profile.display_name) {
-                    router.replace('/profile/setup');
+                    if (next) {
+                        router.replace({ pathname: '/profile/setup', params: { next } });
+                    } else {
+                        router.replace('/profile/setup');
+                    }
+                } else if (next) {
+                    router.replace(next as never);
                 } else {
                     router.replace('/');
                 }
@@ -151,6 +172,23 @@ export default function LoginPage() {
     };
 
     const offline = notice?.kind === 'offline';
+    const submitLabel = offline
+        ? 'Volver a intentarlo'
+        : inviteActive
+          ? INVITE_LOGIN_SUBMIT
+          : 'Iniciar sesión';
+    const subtitle = inviteActive ? INVITE_LOGIN_SUBTITLE : 'Entra para ver tu lista y la de tu gente.';
+    const registerLabel = inviteActive ? INVITE_SIGNUP_ACTION : 'Crear mi cuenta';
+    const irARegistro = () => {
+        if (next) router.push({ pathname: '/signup', params: { next } });
+        else router.push('/signup');
+    };
+    const inviteBanner = invitePreview ? (
+        <InviteBanner
+            title={inviteBannerTitle(invitePreview.groupName)}
+            body={inviteBannerBody(invitePreview.inviterName)}
+        />
+    ) : null;
 
     const form = (
         <>
@@ -176,6 +214,11 @@ export default function LoginPage() {
             <View
                 testID="login-form"
                 aria-busy={loading}
+                aria-label={
+                    inviteActive && invitePreview
+                        ? inviteFormLabel(invitePreview.groupName)
+                        : undefined
+                }
                 accessibilityDescribedBy={notice ? 'login-alert' : undefined}
                 className="mt-[18px] gap-4"
             >
@@ -219,10 +262,10 @@ export default function LoginPage() {
 
                 <AuthButton
                     onPress={handleLogin}
-                    label={offline ? 'Volver a intentarlo' : 'Iniciar sesión'}
+                    label={submitLabel}
                     loadingLabel="Iniciando sesión…"
                     loading={loading}
-                    accessibilityLabel={offline ? 'Volver a intentarlo' : 'Iniciar sesión'}
+                    accessibilityLabel={submitLabel}
                     testID="login-button"
                     spinnerTestID="login-spinner"
                 />
@@ -266,8 +309,8 @@ export default function LoginPage() {
                                 ¿Primera vez aquí?
                             </Text>
                             <AuthLink
-                                label="Crear mi cuenta"
-                                onPress={() => router.push('/signup')}
+                                label={registerLabel}
+                                onPress={irARegistro}
                                 testID="register-link"
                             />
                         </View>
@@ -316,12 +359,11 @@ export default function LoginPage() {
                         </View>
 
                         <View className="w-[448px] rounded-[20px] border border-border bg-surface-container-lowest p-[26px] shadow-sh-2">
+                            {inviteBanner}
                             <Text className="text-[28px] font-display-extrabold leading-[1.14] tracking-[-0.02em] text-ink">
                                 Iniciar sesión
                             </Text>
-                            <Text className={SCREEN_SUBTITLE}>
-                                Entra para ver tu lista y la de tu gente.
-                            </Text>
+                            <Text className={SCREEN_SUBTITLE}>{subtitle}</Text>
 
                             {form}
 
@@ -344,8 +386,10 @@ export default function LoginPage() {
 
                 <AuthBrand />
 
+                {inviteBanner}
+
                 <Text className={SCREEN_TITLE}>Iniciar sesión</Text>
-                <Text className={SCREEN_SUBTITLE}>Entra para ver tu lista y la de tu gente.</Text>
+                <Text className={SCREEN_SUBTITLE}>{subtitle}</Text>
 
                 {form}
 
@@ -360,8 +404,8 @@ export default function LoginPage() {
                 <View className="mt-[18px]">
                     <AuthButton
                         variant="secondary"
-                        label="Crear mi cuenta"
-                        onPress={() => router.push('/signup')}
+                        label={registerLabel}
+                        onPress={irARegistro}
                         testID="register-link"
                     />
                 </View>

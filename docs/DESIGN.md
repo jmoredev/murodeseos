@@ -97,6 +97,28 @@ Traditional drop shadows are often messy. This system uses **Ambient Light Physi
   `register-link` / `forgot-password-link` / `new-password-input` / `save-password-button` se conservan, y el correo de la
   recuperación es `forgot-email-input`.
 
+- **Invitación y auto-unión (T10b2, T10b3 · 11 P6, 02 nota 6)**: el enlace de invitación añade `de=<invite_tag>` (la etiqueta
+  aleatoria de la membresía de quien comparte, L117); si no se puede leer, se reparte sin `de` y nunca bloquea compartir,
+  y «Copiar código» sigue siendo sólo el código. El acceso y el alta leen un `next` interno validado por una sola lista
+  blanca (`lib/auth/next.ts`: `/groups/join` con sus parámetros y `/`, rechazando `//`, `/\` y esquemas como `https:` o
+  `javascript:`). Con `next` de invitación pintan encima del formulario, en móvil y en escritorio, la franja P6 —«Al
+  entrar te unirás a «<grupo>»» / «<Nombre> te ha invitado. Después podrás ver los deseos del grupo y reservar sin que lo
+  sepa.»—, el botón «Iniciar sesión y unirme», el enlace «Crear mi cuenta y unirme» y el `aria-label` «Iniciar sesión y
+  unirse a <grupo>»; si el invitador es nulo dicen «Te han invitado» sin nombre. El alta lleva `next` en
+  `emailRedirectTo`, en `/login?registered=true` y al alta de perfil; el acceso y el alta de perfil continúan al `next`
+  después. `/groups/join` sin sesión enseña la bienvenida «<Nombre> te ha invitado a «<grupo>»» (o «Te han invitado a
+  «<grupo>»»), «Crea tu cuenta o inicia sesión y entrarás directamente al grupo.», «Crear mi cuenta y unirme» y «Ya tengo
+  cuenta · Iniciar sesión», con `next` de vuelta a la invitación. Con sesión, une por `joinGroup` una sola vez (también en
+  StrictMode) y aterriza en `/groups/<id>`; ya miembro aterriza igual; código inexistente o grupo borrado → «Ese código no
+  existe» con «Ir a Inicio»; fallo de red → aviso con «Volver a intentarlo» sin perder el código. Si la sesión ya estaba
+  abierta al abrir el enlace, pregunta antes de unir (T10b3): «Vas a unirte a «<grupo>» como <nombre>» (o «a este grupo»
+  si la vista previa no trae nombre; el nombre de la cuenta cae al correo), con «Unirme» y «No soy yo · Cerrar sesión»; el
+  segundo cierra sesión con `lib/sign-out`, conserva `code` y `de` y enseña la bienvenida de invitado. No se pregunta
+  cuando se llega desde el acceso o el alta de esa misma invitación: la ruta deja una marca de un solo uso en
+  `sessionStorage` (`murodeseos:pendingInviteJoin`, nunca en la URL) que se consume al montar con sesión; si el
+  almacenamiento no se puede leer, se pregunta. Sin `?code=` queda el formulario manual y el objetivo del tour
+  `unirse-form` (S7).
+
 ### Buttons
 * **Primary:** fondo `--primary` **teja plano** (#B93D12), `full` roundedness, texto blanco 17 px/700 en `on-primary`, sombra `--sh-cta`. Sin degradado (`sistema-nuevo.md` §10.1).
 * **Secondary:** `surface` + contorno `--border-strong` y texto `--ink`; al pasar, `--hover-control` (§10.2).
@@ -236,7 +258,7 @@ La pestaña de grupos deja de ser una rejilla y pasa a ser **una pestaña, dos v
 * **Sin el menú viejo ni el compartir vacío (T7g3, S19)**: la tarjeta se queda con sus personas. El ⋮ con «Cambiar nombre» / «Eliminar grupo» era de antes de T7d y en el tour nadie podía abrirlo (`isAdmin={false}`), y el ↗ de compartir sólo llamaba a un manejador vacío en los dos montajes: se retiraron el menú, el botón, las props `onShare` / `onRename` / `onDelete`, su estado y sus manejadores. Renombrar y eliminar se hacen desde la hoja «Opciones» de la ficha o de la fila (T7d), y qué enseña la tarjeta del tour lo decide T11.
 
 ### Unirme con un código como hoja (T6b, artboard 07 · P4–P6)
-Decisión del propietario (S17): «Hoja, con los textos del artboard (Recomendado)». La acción «Unirme con un código» **abre una hoja sobre la pestaña** en vez de llevar a `/groups/join` (`components/people/JoinGroupSheet.tsx`, textos y reglas en `lib/people/join.ts`). La ruta de siempre **no cambia**: es la que abren los enlaces de invitación (`/groups/join?code=…`) y sigue funcionando igual (S7).
+Decisión del propietario (S17): «Hoja, con los textos del artboard (Recomendado)». La acción «Unirme con un código» **abre una hoja sobre la pestaña** en vez de llevar a `/groups/join` (`components/people/JoinGroupSheet.tsx`, textos y reglas en `lib/people/join.ts`). La ruta de siempre sigue siendo la de los enlaces de invitación (`/groups/join?code=…`, S7); desde T10b2 auto-une con sesión y sin sesión lleva al acceso con `next`, y desde T10b3 pregunta antes de unir si la sesión ya estaba abierta, y conserva el formulario manual y `unirse-form`.
 * **P4, el formulario vacío**: «Unirme con un código», «Pídeselo a quien te invita y escríbelo aquí.», «Código del grupo», el campo con «Ej.: K7P2QX», «6 letras y números. No importan las mayúsculas.», «Unirme al grupo», «Pegar el código» y «Si te han pasado un enlace, ábrelo: entras al grupo sin escribir nada.». El código se escribe **en mayúsculas y sin espacios** (lo mismo que hace `joinGroup` con `trim().toUpperCase()`), y el botón de unirse no se enciende hasta tener 6 caracteres: el campo vacío no manda nada. Se admiten 7 y 8 caracteres porque `generateUniqueGroupCode` sube a esa longitud si el azar choca, y el campo de `/groups/join` también los acepta.
 * **P5, el código que no existe**: «Ese código no existe» + «Revisa que esté bien copiado: son 6 letras y números. Si sigue sin funcionar, pide el código otra vez.» y, en el sitio de la nota del enlace, «Los códigos no llevan las letras que se confunden: nunca hay O, I ni L.» (la nota 5 del artboard: hoy la app decía «Código incorrecto o grupo no encontrado»). La hoja sigue abierta y conserva lo escrito. Sólo ese fallo se cuenta así: un error de red dice lo que pasó, sin mandar a revisar un código que estaba bien.
 * **P6, ya estás dentro** —al entrar de verdad o al ser ya miembro—: «Ya estás en «Familia Martín»», «Cuatro personas, contigo dentro. Ya ves lo que quieren y nadie repetirá regalo.», las personas del grupo con sus deseos y su fecha («2 deseos · cumpleaños el 21 de mayo», «3 deseos · su santo el 12 de febrero», «1 deseo · sin fechas todavía»), y «Ver el grupo» / «Seguir en Personas». Los deseos son **los que puedes ver** (RLS), como en la lista, y el nombre es el que ves tú (alias incluido).

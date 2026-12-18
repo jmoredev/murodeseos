@@ -1,4 +1,5 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { isUnknownGroupCodeError } from '@/lib/people/join'
 import {
     generateUniqueGroupCode,
     createGroup,
@@ -338,6 +339,31 @@ describe('joinGroup', () => {
         })
 
         expect(capturedCode).toBe('ABC123')  // debe convertirse a mayúsculas
+    })
+
+    it('un código sin grupo (sin filas, PGRST116) sigue siendo «no existe»', async () => {
+        ; (supabase.from as any).mockImplementation(() => ({
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({ data: null, error: { code: 'PGRST116' } }),
+        }))
+
+        await expect(joinGroup({ groupCode: 'NOEXIS', userId: 'user-456' }))
+            .rejects.toThrow('Código incorrecto o grupo no encontrado')
+    })
+
+    it('un fallo de red al leer el grupo no se confunde con «no existe»: se puede reintentar (T10b2)', async () => {
+        ; (supabase.from as any).mockImplementation(() => ({
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({ data: null, error: { message: 'TypeError: Failed to fetch' } }),
+        }))
+
+        const fallo = await joinGroup({ groupCode: 'ABC123', userId: 'user-456' }).catch((err) => err)
+
+        expect(fallo).toBeInstanceOf(Error)
+        expect(isUnknownGroupCodeError(fallo)).toBe(false)
+        expect(fallo.message).toBe('No se pudo unir al grupo. Por favor, intenta de nuevo.')
     })
 
     it('detecta si el usuario ya es miembro', async () => {
@@ -681,6 +707,19 @@ describe('generateShareMessage', () => {
         expect(message).toContain('http://localhost:3000/groups/join?code=XYZ789')
     })
 
+    it('añade de con la etiqueta del invitador cuando se pasa', () => {
+        delete (global as any).window
+            ; (global as any).window = {
+                location: { origin: 'http://localhost:3000', hostname: 'localhost', pathname: '/groups' }
+            }
+
+        const message = generateShareMessage('Grupo Test', 'XYZ789', 'etiqueta123')
+
+        expect(message).toContain(
+            'http://localhost:3000/groups/join?code=XYZ789&de=etiqueta123'
+        )
+    })
+
     it('funciona en entorno sin window (SSR)', () => {
         // @ts-ignore
         delete global.window
@@ -848,5 +887,12 @@ describe('leaveGroup (T7d · S18: salir del grupo)', () => {
 
         await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
         consola.mockRestore()
+    })
+})
+
+describe('generateShareMessage · etiqueta de invitación', () => {
+    it('sin etiqueta no añade de', () => {
+        const message = generateShareMessage('Grupo Test', 'XYZ789', null)
+        expect(message).not.toContain('&de=')
     })
 })

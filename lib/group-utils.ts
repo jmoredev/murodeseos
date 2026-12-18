@@ -1,7 +1,7 @@
 import { supabase } from './supabase'
 import { GroupNotFoundError } from './groups/errors'
 import { canShareNatively } from './groups/group-invite'
-import { getSiteBaseUrl } from './site-url'
+import { buildInviteLink } from './groups/invite-link'
 
 // Caracteres seguros para códigos (sin confusión entre O/0, I/1/l)
 const SAFE_CHARS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
@@ -121,7 +121,13 @@ export async function joinGroup(params: {
         .eq('id', normalizedCode)
         .single()
 
-    if (groupError || !group) {
+    // Sólo «no hay fila» (PGRST116) o ningún grupo quiere decir que el código no existe. Cualquier
+    // otro error —la red caída, un fallo del servidor— se puede reintentar y no se dice como
+    // «Ese código no existe», que es un final sin salida (T10b2, verificador).
+    if (groupError && groupError.code !== 'PGRST116') {
+        throw new Error('No se pudo unir al grupo. Por favor, intenta de nuevo.')
+    }
+    if (!group) {
         throw new Error('Código incorrecto o grupo no encontrado')
     }
 
@@ -167,8 +173,12 @@ export async function joinGroup(params: {
 /**
  * Genera el mensaje de invitación para compartir
  */
-export function generateShareMessage(groupName: string, groupCode: string): string {
-    const deepLink = `${getSiteBaseUrl()}/groups/join?code=${groupCode}`
+export function generateShareMessage(
+    groupName: string,
+    groupCode: string,
+    inviterTag?: string | null,
+): string {
+    const deepLink = buildInviteLink(groupCode, inviterTag)
 
     return `¡Únete a mi grupo de regalos "${groupName}" en Muro de Deseos! 🎁\n\nUsa el código: ${groupCode}\no entra aquí: ${deepLink}`
 }
@@ -199,8 +209,12 @@ function esCancelacionDelSistema(error: unknown): boolean {
  * eso **no es un compartido**: devuelve `'copied'` (R2-002), para que quien llama pueda confirmar
  * la copia con sus palabras en vez de quedarse callado como ante la hoja del sistema.
  */
-export async function shareGroup(groupName: string, groupCode: string): Promise<ShareOutcome> {
-    const message = generateShareMessage(groupName, groupCode)
+export async function shareGroup(
+    groupName: string,
+    groupCode: string,
+    inviterTag?: string | null,
+): Promise<ShareOutcome> {
+    const message = generateShareMessage(groupName, groupCode, inviterTag)
 
     if (canShareNatively()) {
         try {

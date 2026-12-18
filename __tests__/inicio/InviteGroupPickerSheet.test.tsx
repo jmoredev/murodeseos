@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { InviteGroupPickerSheet, type InviteGroupOption } from '@/components/groups/invite/InviteGroupPickerSheet';
+import { supabase } from '@/lib/supabase';
 
 /**
  * La hoja «Invitar a alguien» de Inicio (02 · pantalla 2b · T10a · S18, S26).
@@ -76,5 +77,35 @@ describe('Invitar a alguien desde Inicio · elegir grupo', () => {
 
         await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('UNI88A'));
         expect(await screen.findByText('Código copiado al portapapeles')).toBeInTheDocument();
+    });
+});
+
+
+describe('Invitar desde Inicio · el enlace compartido lleva de (T10b2)', () => {
+    it('la hoja común lee la etiqueta del miembro para el enlace y «Copiar código» sigue siendo sólo el código', async () => {
+        vi.mocked(supabase.auth.getUser).mockResolvedValue({
+            data: { user: { id: 'yo' } },
+            error: null,
+        } as never);
+        const maybeSingle = vi.fn().mockResolvedValue({ data: { invite_tag: 'etiqueta123' }, error: null });
+        const segundoEq = vi.fn(() => ({ maybeSingle }));
+        const primerEq = vi.fn(() => ({ eq: segundoEq }));
+        const select = vi.fn(() => ({ eq: primerEq }));
+        vi.mocked(supabase.from).mockImplementationOnce(() => ({ select }) as never);
+        const escribir = vi.mocked(navigator.clipboard.writeText);
+        escribir.mockResolvedValue(undefined);
+
+        render(<Banco groups={[GRUPOS[0]]} />);
+        const hoja = await screen.findByTestId('invite-group-picker');
+        fireEvent.click(within(hoja).getByRole('button', { name: 'Compartir invitación' }));
+
+        const comun = await screen.findByTestId('group-invite-sheet');
+        fireEvent.click(within(comun).getByLabelText('Copiar enlace'));
+
+        await waitFor(() => {
+            expect(escribir).toHaveBeenCalledWith(
+                expect.stringContaining('/groups/join?code=K7P2QX&de=etiqueta123'),
+            );
+        });
     });
 });

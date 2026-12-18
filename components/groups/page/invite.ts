@@ -8,13 +8,16 @@
  * invitación que se separe con el tiempo.
  */
 
-import { getSiteBaseUrl } from '@/lib/site-url';
+import { buildInviteLink } from '@/lib/groups/invite-link';
 import { shareGroup } from '@/lib/group-utils';
 import { GROUP_PAGE_COPY } from './copy';
 
-/** El enlace que entra al grupo: el mismo que reparte `shareGroup` (04 · nota 4). */
-export function inviteLink(code: string): string {
-    return `${getSiteBaseUrl()}/groups/join?code=${code}`;
+/**
+ * El enlace que entra al grupo: el mismo que reparte `shareGroup` (04 · nota 4), con
+ * `de=<invite_tag>` de quien comparte cuando se conoce (T10b2 · S26, L117).
+ */
+export function inviteLink(code: string, tag?: string | null): string {
+    return buildInviteLink(code, tag);
 }
 
 /**
@@ -51,9 +54,9 @@ export interface InviteCopy {
  * Vive aquí y no en cada pieza porque la tarjeta de escritorio y la hoja común son la misma
  * invitación en dos formas (S18): lo que se copia y lo que se dice no puede separarse.
  */
-export function inviteCopies(code: string): { link: InviteCopy; code: InviteCopy } {
+export function inviteCopies(code: string, tag?: string | null): { link: InviteCopy; code: InviteCopy } {
     return {
-        link: { text: inviteLink(code), done: GROUP_PAGE_COPY.linkCopied },
+        link: { text: inviteLink(code, tag), done: GROUP_PAGE_COPY.linkCopied },
         code: { text: code, done: GROUP_PAGE_COPY.codeCopied },
     };
 }

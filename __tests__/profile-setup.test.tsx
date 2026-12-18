@@ -8,6 +8,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest'
 // El mock global de expo-router crea un router nuevo en cada llamada, así que
 // aquí se sustituye por uno cuyo `replace` se puede observar.
 const routerMocks = vi.hoisted(() => ({ replace: vi.fn() }))
+const searchParams = vi.hoisted(() => ({ current: {} as Record<string, string> }))
 
 vi.mock('expo-router', () => ({
     Link: ({ children }: any) => children,
@@ -15,8 +16,8 @@ vi.mock('expo-router', () => ({
     useFocusEffect: vi.fn(),
     useSegments: () => [],
     usePathname: () => '/',
-    useLocalSearchParams: () => ({}),
-    useGlobalSearchParams: () => ({}),
+    useLocalSearchParams: () => searchParams.current,
+    useGlobalSearchParams: () => searchParams.current,
 }))
 
 const upsert = vi.fn()
@@ -36,6 +37,7 @@ function fillStepOneAndContinue(name = 'Ana López') {
 
 beforeEach(() => {
     vi.clearAllMocks()
+    searchParams.current = {}
     upsert.mockResolvedValue({ error: null })
 })
 
@@ -156,5 +158,33 @@ describe('Alta de usuario nuevo — paso 2 (tallas y estilo)', () => {
 
         expect(screen.getByTestId('setup-name-input')).toHaveValue('Ana López')
         expect(screen.queryByTestId('setup-shirt-input')).not.toBeInTheDocument()
+    })
+})
+
+
+describe('Alta de usuario nuevo — next de invitación (T10b2)', () => {
+    it('al terminar continúa al next interno en vez de a la portada', async () => {
+        searchParams.current = { next: '/groups/join?code=K7P2QX&de=etiqueta123' }
+        renderSetup()
+
+        fillStepOneAndContinue('Ana López')
+        fireEvent.click(screen.getByTestId('setup-save-button'))
+
+        await waitFor(() =>
+            expect(routerMocks.replace).toHaveBeenCalledWith(
+                '/groups/join?code=K7P2QX&de=etiqueta123',
+            ),
+        )
+        expect(routerMocks.replace).not.toHaveBeenCalledWith('/')
+    })
+
+    it('ignora un next externo y vuelve a la portada', async () => {
+        searchParams.current = { next: '//evil.com' }
+        renderSetup()
+
+        fillStepOneAndContinue('Ana López')
+        fireEvent.click(screen.getByTestId('setup-save-button'))
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'))
     })
 })
