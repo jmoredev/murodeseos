@@ -226,10 +226,12 @@ test.describe('Unirse a Grupo', () => {
         await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
-    test('el enlace de invitación con ?code= entra al grupo (T10b2)', async ({ page }) => {
+    test('el enlace de invitación con ?code= entra al grupo (T10b2, T10b3)', async ({ page }) => {
         // El contrato `?code=` sigue siendo el de los enlaces de invitación (S7); con sesión y ya
-        // miembro del grupo E2E, la ruta aterriza directamente en la ficha (S26).
+        // miembro del grupo E2E, la ruta pregunta antes de unir (T10b3 · S26) y aterriza en la
+        // ficha al pulsar «Unirme».
         await page.goto('/groups/join?code=E2E001')
+        await page.getByLabel('Unirme').click()
         await page.waitForURL(/\/groups\/E2E001$/, { timeout: 30000 })
         await expect(page.getByTestId('grupo-nombre')).toHaveText('E2E Test Group', { timeout: 20000 })
         await expect(page.getByTestId('join-sheet')).toHaveCount(0)
@@ -375,6 +377,8 @@ test.describe('Invitación desde enlace sin sesión (T10b2 · S26)', () => {
         await page.getByTestId('password-input').fill(E2E_CONFIG.user.password)
         await page.getByTestId('login-button').click()
 
+        // T10b3: este camino viene del acceso de esta misma invitación (marca en
+        // sessionStorage), así que entra al grupo sin preguntar.
         await page.waitForURL(new RegExp(`/groups/${E2E_CONFIG.group.id}$`), { timeout: 30000 })
         await expect(page.getByTestId('grupo-nombre')).toHaveText(E2E_CONFIG.group.name, {
             timeout: 20000,

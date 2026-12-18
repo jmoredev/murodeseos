@@ -35,6 +35,10 @@ import {
     INVITE_SIGNUP_ACTION,
     INVITED_LOGIN_ACTION,
     INVITED_WELCOME_BODY,
+    CONFIRM_JOIN_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ACTION,
+    confirmJoinTitle,
+    confirmJoinUserName,
     inviteBannerBody,
     inviteBannerTitle,
     inviteFormLabel,
@@ -79,6 +83,28 @@ describe('las palabras del artboard', () => {
         expect(CLIPBOARD_WITHOUT_CODE).toBe(
             'El portapapeles no trae un código de 6 caracteres. Escribe el código a mano.',
         );
+    });
+});
+
+describe('T10b3: confirmar la cuenta antes de unir', () => {
+    it('dice el grupo y el nombre de la cuenta con las palabras exactas de la tarea', () => {
+        expect(confirmJoinTitle('Familia Martín', 'Lucía')).toBe(
+            'Vas a unirte a «Familia Martín» como Lucía',
+        );
+        expect(CONFIRM_JOIN_ACTION).toBe('Unirme');
+        expect(CONFIRM_JOIN_SIGNOUT_ACTION).toBe('No soy yo · Cerrar sesión');
+    });
+
+    it('sin nombre de grupo usa un texto genérico', () => {
+        expect(confirmJoinTitle(null, 'Lucía')).toBe('Vas a unirte a este grupo como Lucía');
+        expect(confirmJoinTitle('   ', 'Lucía')).toBe('Vas a unirte a este grupo como Lucía');
+    });
+
+    it('nombra la cuenta con su nombre y, si falta, con su correo', () => {
+        expect(confirmJoinUserName('Lucía', 'lucia@example.com')).toBe('Lucía');
+        expect(confirmJoinUserName('  ', 'lucia@example.com')).toBe('lucia@example.com');
+        expect(confirmJoinUserName(null, ' lucia@example.com ')).toBe('lucia@example.com');
+        expect(confirmJoinUserName(null, null)).toBe('tu cuenta');
     });
 });
 

@@ -6,7 +6,11 @@ import { supabase } from '@/lib/supabase';
 import { joinGroup } from '@/lib/group-utils';
 import { getInvitePreview, type InvitePreview } from '@/lib/groups/invite-preview';
 import { joinNextPath, firstParam } from '@/lib/auth/next';
+import { consumePendingInviteJoin, markPendingInviteJoin } from '@/lib/auth/pending-invite';
+import { signOut } from '@/lib/sign-out';
 import {
+    CONFIRM_JOIN_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ACTION,
     INVITED_LOGIN_ACTION,
     INVITED_WELCOME_BODY,
     INVITE_HOME_ACTION,
@@ -15,6 +19,8 @@ import {
     INVITE_SIGNUP_ACTION,
     JOIN_ERROR_BODY,
     JOIN_ERROR_TITLE,
+    confirmJoinTitle,
+    confirmJoinUserName,
     invitedWelcomeTitle,
     isUnknownGroupCodeError,
     joinFailureMessage,
@@ -23,11 +29,15 @@ import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { useTourTarget } from '@/components/tour/TourTargetProvider';
 
 /**
- * La ruta de invitación (`/groups/join`, T10b2 · S7, S9, S26).
+ * La ruta de invitación (`/groups/join`, T10b2 y T10b3 · S7, S9, S26).
  *
  * Con `?code=` y sesión, une por `joinGroup` una sola vez (aunque StrictMode repita el efecto) y
  * aterriza en el grupo; ya miembro aterriza igual; un código inexistente dice «Ese código no
  * existe» con «Ir a Inicio»; un fallo de red ofrece «Volver a intentarlo» sin perder el código.
+ * Si la sesión ya estaba abierta al abrir el enlace, pregunta antes de unir («Vas a unirte a
+ * «<grupo>» como <nombre>» con «Unirme» y «No soy yo · Cerrar sesión»); sólo se salta la pregunta
+ * cuando la ruta acaba de mandar al invitado al acceso o al alta de esta misma invitación (marca
+ * de un solo uso en `sessionStorage`, nunca en la URL).
  * Sin sesión no lanza: enseña la bienvenida con la vista previa del RPC y lleva a acceso o alta
  * con un `next` interno que vuelve a esta ruta.
  *
@@ -64,11 +74,36 @@ function isNoSessionError(err: unknown): boolean {
     );
 }
 
-async function readSession(): Promise<{ failed?: unknown; userId?: string | null }> {
+async function readDisplayName(userId: string): Promise<string | null> {
+    try {
+        const { data } = await supabase
+            .from('profiles')
+            .select('display_name')
+            .eq('id', userId)
+            .maybeSingle();
+        const raw = (data as { display_name?: unknown } | null)?.display_name;
+        return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+    } catch {
+        return null;
+    }
+}
+
+async function readSession(): Promise<{
+    failed?: unknown;
+    userId?: string | null;
+    displayName?: string | null;
+    email?: string | null;
+}> {
     try {
         const { data, error } = await supabase.auth.getUser();
         if (error && !isNoSessionError(error)) return { failed: error };
-        return { userId: data?.user?.id ?? null };
+        const user = data?.user;
+        if (!user) return { userId: null };
+        return {
+            userId: user.id,
+            displayName: await readDisplayName(user.id),
+            email: typeof user.email === 'string' ? user.email : null,
+        };
     } catch (err) {
         if (isNoSessionError(err)) return { userId: null };
         console.error('No se pudo leer la sesión en /groups/join:', err);
@@ -88,6 +123,9 @@ export default function JoinGroupPage() {
 
     const [code, setCode] = useState(codeParam);
     const [userId, setUserId] = useState<string | null | undefined>(undefined);
+    const [viewerName, setViewerName] = useState('tu cuenta');
+    const [joinApproved, setJoinApproved] = useState(false);
+    const markerRef = useRef<{ key: string; auto: boolean } | null>(null);
     const [sessionFailed, setSessionFailed] = useState(false);
     const [sessionRetry, setSessionRetry] = useState(0);
     const [previewRetry, setPreviewRetry] = useState(0);
@@ -104,19 +142,43 @@ export default function JoinGroupPage() {
     const manualBusyRef = useRef(false);
 
     // Sesión: un fallo real al leerla ofrece reintento; sólo «sin sesión» lleva a la bienvenida.
+    // Si ya había sesión, la marca de un solo uso decide si se une directo (vuelta del acceso o
+    // del alta de esta invitación) o si se pregunta antes (T10b3).
     useEffect(() => {
         let cancelled = false;
         void readSession().then((session) => {
             if (cancelled) return;
             setSessionFailed(Boolean(session.failed));
-            setUserId(session.failed ? undefined : (session.userId ?? null));
+            if (session.failed) {
+                setUserId(undefined);
+                setJoinApproved(false);
+                return;
+            }
+            const nextUserId = session.userId ?? null;
+            setUserId(nextUserId);
+            setViewerName(confirmJoinUserName(session.displayName, session.email));
+
+            if (typeof nextUserId === 'string' && hasInviteCode) {
+                const key = `${nextUserId}|${codeParam}`;
+                if (!markerRef.current || markerRef.current.key !== key) {
+                    markerRef.current = { key, auto: consumePendingInviteJoin(codeParam) };
+                }
+                setJoinApproved(markerRef.current.auto);
+            } else {
+                setJoinApproved(false);
+            }
         });
         return () => { cancelled = true; };
-    }, [sessionRetry]);
+    }, [sessionRetry, hasInviteCode, codeParam]);
 
-    // La vista previa sólo hace falta sin sesión y con código: antes del acceso no se une a nadie.
+    // La vista previa hace falta sin sesión y con sesión cuando toca preguntar: antes del acceso
+    // no se une a nadie, y en la confirmación da el nombre del grupo.
     const previewKey =
-        userId === null && hasInviteCode ? `${codeParam}|${tagParam ?? ''}|${previewRetry}` : null;
+        hasInviteCode &&
+        userId !== undefined &&
+        (userId === null || !joinApproved)
+            ? `${codeParam}|${tagParam ?? ''}|${previewRetry}`
+            : null;
 
     useEffect(() => {
         if (!previewKey) return undefined;
@@ -149,9 +211,12 @@ export default function JoinGroupPage() {
           : { status: 'loading' };
 
     // El alta automática del enlace con sesión: una sola promesa por código/sesión/reintento, así
-    // que StrictMode puede montar el efecto dos veces sin llamar a `joinGroup` dos veces.
+    // que StrictMode puede montar el efecto dos veces sin llamar a `joinGroup` dos veces. Sólo se
+    // une cuando la cuenta ya está confirmada: marca consumida o «Unirme» pulsado (T10b3).
     const joinKey =
-        typeof userId === 'string' && hasInviteCode ? `${userId}|${codeParam}|${joinRetry}` : null;
+        typeof userId === 'string' && hasInviteCode && joinApproved
+            ? `${userId}|${codeParam}|${joinRetry}`
+            : null;
 
     useEffect(() => {
         if (!joinKey || typeof userId !== 'string' || !hasInviteCode) return undefined;
@@ -225,6 +290,27 @@ export default function JoinGroupPage() {
 
     const nextInvite = hasInviteCode ? joinNextPath(codeParam, tagParam) : null;
 
+    const irAInvitacion = (pathname: '/login' | '/signup') => {
+        if (!nextInvite) return;
+        // La marca es lo único que permite volver con sesión y unirse sin preguntar; va en
+        // sessionStorage y nunca en la URL (T10b3).
+        markPendingInviteJoin(codeParam);
+        router.push({ pathname, params: { next: nextInvite } });
+    };
+
+    const cerrarSesionYVolver = async () => {
+        try {
+            await signOut();
+        } catch (err) {
+            console.error('No se pudo cerrar la sesión en /groups/join:', err);
+            return;
+        }
+        markerRef.current = null;
+        setJoinApproved(false);
+        setSessionFailed(false);
+        setUserId(null);
+    };
+
     const handleManualJoin = async () => {
         if (!code.trim()) {
             setError('Debes introducir un código de grupo');
@@ -249,6 +335,7 @@ export default function JoinGroupPage() {
             }
 
             if (!currentUserId) {
+                markPendingInviteJoin(coded);
                 router.push({
                     pathname: '/login',
                     params: { next: joinNextPath(coded) },
@@ -337,13 +424,7 @@ export default function JoinGroupPage() {
                         </Text>
                         <View className="mt-6 w-full max-w-[360px] gap-3">
                             <PrimaryButton
-                                onPress={() =>
-                                    nextInvite &&
-                                    router.push({
-                                        pathname: '/signup',
-                                        params: { next: nextInvite },
-                                    })
-                                }
+                                onPress={() => irAInvitacion('/signup')}
                                 accessibilityLabel={INVITE_SIGNUP_ACTION}
                                 testID="invite-signup-button"
                                 textClassName="text-on-primary font-sans-bold text-[17px]"
@@ -351,13 +432,7 @@ export default function JoinGroupPage() {
                                 {INVITE_SIGNUP_ACTION}
                             </PrimaryButton>
                             <Pressable
-                                onPress={() =>
-                                    nextInvite &&
-                                    router.push({
-                                        pathname: '/login',
-                                        params: { next: nextInvite },
-                                    })
-                                }
+                                onPress={() => irAInvitacion('/login')}
                                 accessibilityRole="button"
                                 accessibilityLabel={INVITED_LOGIN_ACTION}
                                 testID="invite-login-button"
@@ -377,6 +452,37 @@ export default function JoinGroupPage() {
             } else {
                 content = loadingView('Cargando la invitación');
             }
+        } else if (!joinApproved) {
+            const groupName =
+                previewState.status === 'ready' ? previewState.preview.groupName : null;
+            content = (
+                <View testID="join-confirm" className="items-center px-6 py-10">
+                    <Text className="text-center text-[24px] font-display-extrabold leading-[1.2] text-ink">
+                        {confirmJoinTitle(groupName, viewerName)}
+                    </Text>
+                    <View className="mt-6 w-full max-w-[360px] gap-3">
+                        <PrimaryButton
+                            onPress={() => setJoinApproved(true)}
+                            accessibilityLabel={CONFIRM_JOIN_ACTION}
+                            testID="join-confirm-button"
+                            textClassName="text-on-primary font-sans-bold text-[17px]"
+                        >
+                            {CONFIRM_JOIN_ACTION}
+                        </PrimaryButton>
+                        <Pressable
+                            onPress={() => void cerrarSesionYVolver()}
+                            accessibilityRole="button"
+                            accessibilityLabel={CONFIRM_JOIN_SIGNOUT_ACTION}
+                            testID="join-confirm-signout"
+                            className="min-h-[48px] items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest px-4 py-3 active:opacity-90"
+                        >
+                            <Text className="text-center text-[17px] font-sans-bold text-ink">
+                                {CONFIRM_JOIN_SIGNOUT_ACTION}
+                            </Text>
+                        </Pressable>
+                    </View>
+                </View>
+            );
         } else if (joinState.status === 'not-found') {
             content = notFoundView;
         } else if (joinState.status === 'error') {

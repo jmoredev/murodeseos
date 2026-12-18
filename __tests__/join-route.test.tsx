@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import JoinGroupPage from '@/app/groups/join/index';
 import { joinGroup } from '@/lib/group-utils';
 import { supabase } from '@/lib/supabase';
+import {
+    PENDING_INVITE_JOIN_KEY,
+    markPendingInviteJoin,
+    readPendingInviteJoin,
+} from '@/lib/auth/pending-invite';
 
 /**
  * La ruta de invitación (`/groups/join`, T10b2 · S7, S9, S26).
@@ -35,14 +40,31 @@ vi.mock('expo-router', () => ({
     Link: ({ children }: { children: React.ReactNode }) => children,
 }));
 
+const signOutMock = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock('@/lib/sign-out', () => ({ signOut: signOutMock }));
+
 const joinGroupMock = vi.mocked(joinGroup);
 const rpc = vi.fn();
 
-function conSesion(id = 'u1') {
+function conSesion(id = 'u1', email: string | null = 'lucia@example.com') {
     vi.mocked(supabase.auth.getUser).mockResolvedValue({
-        data: { user: { id } },
+        data: { user: { id, email } },
         error: null,
     } as never);
+}
+
+/** El nombre público de la cuenta, leído de `profiles` como hace el acceso. */
+function perfil(nombre: string | null) {
+    vi.mocked(supabase.from).mockImplementation((() => ({
+        select: () => ({
+            eq: () => ({
+                maybeSingle: async () => ({
+                    data: nombre ? { display_name: nombre } : null,
+                    error: null,
+                }),
+            }),
+        }),
+    })) as never);
 }
 
 function sinSesion() {
@@ -63,7 +85,10 @@ beforeEach(() => {
     vi.clearAllMocks();
     params.actual = {};
     rpc.mockReset();
+    rpc.mockResolvedValue({ data: [], error: null });
     (supabase as any).rpc = rpc;
+    sessionStorage.clear();
+    perfil(null);
     sinSesion();
 });
 
@@ -107,6 +132,21 @@ describe('/groups/join · sin sesión', () => {
             params: { next: '/groups/join?code=K7P2QX&de=etiqueta123' },
         });
         expect(joinGroupMock).not.toHaveBeenCalled();
+    });
+
+    it('al pulsar alta o acceso guarda la marca de esta invitación en sessionStorage (T10b3)', async () => {
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        vistaPrevia('Familia Martín', 'Lucía');
+
+        render(<JoinGroupPage />);
+        await screen.findByText('Lucía te ha invitado a «Familia Martín»');
+
+        fireEvent.click(screen.getByLabelText('Crear mi cuenta y unirme'));
+        expect(readPendingInviteJoin()).toBe('K7P2QX');
+
+        sessionStorage.clear();
+        fireEvent.click(screen.getByLabelText('Ya tengo cuenta · Iniciar sesión'));
+        expect(readPendingInviteJoin()).toBe('K7P2QX');
     });
 
     it('cuando no conoce al invitador dice «Te han invitado a «<grupo>»» sin nombre', async () => {
@@ -154,8 +194,9 @@ describe('/groups/join · sin sesión', () => {
 });
 
 describe('/groups/join · con sesión', () => {
-    it('se une una sola vez (también en StrictMode) y aterriza en el grupo', async () => {
+    it('se une una sola vez (también en StrictMode) y aterriza en el grupo con la marca del acceso', async () => {
         conSesion('u1');
+        markPendingInviteJoin('K7P2QX');
         params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
         joinGroupMock.mockResolvedValue({
             group: { id: 'K7P2QX', name: 'Familia Martín', icon: '🎸' },
@@ -171,9 +212,116 @@ describe('/groups/join · con sesión', () => {
         await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/groups/K7P2QX'));
         expect(joinGroupMock).toHaveBeenCalledTimes(1);
         expect(joinGroupMock).toHaveBeenCalledWith({ groupCode: 'K7P2QX', userId: 'u1' });
+        expect(sessionStorage.getItem(PENDING_INVITE_JOIN_KEY)).toBeNull();
+        expect(screen.queryByLabelText('Unirme')).toBeNull();
     });
 
-    it('si ya es miembro aterriza en el grupo igual', async () => {
+    it('con sesión al montar pregunta antes de unir y sólo une al pulsar «Unirme» (T10b3)', async () => {
+        conSesion('u1', 'lucia@example.com');
+        perfil('Lucía');
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        vistaPrevia('Familia Martín', 'Marta');
+        joinGroupMock.mockResolvedValue({
+            group: { id: 'K7P2QX', name: 'Familia Martín', icon: '🎸' },
+            alreadyMember: false,
+        } as never);
+
+        render(<JoinGroupPage />);
+
+        expect(
+            await screen.findByText('Vas a unirte a «Familia Martín» como Lucía'),
+        ).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByLabelText('Unirme'));
+
+        await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/groups/K7P2QX'));
+        expect(joinGroupMock).toHaveBeenCalledTimes(1);
+        expect(joinGroupMock).toHaveBeenCalledWith({ groupCode: 'K7P2QX', userId: 'u1' });
+    });
+
+    it('sin nombre de perfil usa el correo y, si falta el grupo, el texto genérico (T10b3)', async () => {
+        conSesion('u1', 'lucia@example.com');
+        params.actual = { code: 'K7P2QX' };
+        rpc.mockResolvedValue({ data: [], error: null });
+
+        render(<JoinGroupPage />);
+
+        expect(
+            await screen.findByText('Vas a unirte a este grupo como lucia@example.com'),
+        ).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+    });
+
+    it('una marca de otro código no salta la pregunta (T10b3)', async () => {
+        conSesion('u1');
+        perfil('Lucía');
+        markPendingInviteJoin('OTRO12');
+        params.actual = { code: 'K7P2QX' };
+        vistaPrevia('Familia Martín', 'Marta');
+
+        render(<JoinGroupPage />);
+
+        expect(
+            await screen.findByText('Vas a unirte a «Familia Martín» como Lucía'),
+        ).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+        expect(readPendingInviteJoin()).toBe('OTRO12');
+    });
+
+    it('si sessionStorage lanza al leer, pregunta en vez de unir (T10b3)', async () => {
+        const original = (globalThis as any).sessionStorage;
+        (globalThis as any).sessionStorage = {
+            getItem: () => {
+                throw new Error('SecurityError');
+            },
+            setItem: () => {
+                throw new Error('SecurityError');
+            },
+            removeItem: () => {
+                throw new Error('SecurityError');
+            },
+        };
+        try {
+            conSesion('u1');
+            perfil('Lucía');
+            params.actual = { code: 'K7P2QX' };
+            vistaPrevia('Familia Martín', 'Marta');
+
+            render(<JoinGroupPage />);
+
+            expect(
+                await screen.findByText('Vas a unirte a «Familia Martín» como Lucía'),
+            ).toBeInTheDocument();
+            expect(joinGroupMock).not.toHaveBeenCalled();
+        } finally {
+            (globalThis as any).sessionStorage = original;
+        }
+    });
+
+    it('«No soy yo · Cerrar sesión» cierra la sesión y enseña la bienvenida de invitado con next (T10b3)', async () => {
+        conSesion('u1');
+        perfil('Lucía');
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        vistaPrevia('Familia Martín', 'Marta');
+
+        render(<JoinGroupPage />);
+        await screen.findByText('Vas a unirte a «Familia Martín» como Lucía');
+
+        fireEvent.click(screen.getByLabelText('No soy yo · Cerrar sesión'));
+
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledTimes(1));
+        expect(await screen.findByText('Marta te ha invitado a «Familia Martín»')).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByLabelText('Ya tengo cuenta · Iniciar sesión'));
+        expect(router.push).toHaveBeenCalledWith({
+            pathname: '/login',
+            params: { next: '/groups/join?code=K7P2QX&de=etiqueta123' },
+        });
+    });
+
+    it('si ya es miembro aterriza en el grupo igual tras pulsar «Unirme»', async () => {
         conSesion('u1');
         params.actual = { code: 'K7P2QX' };
         joinGroupMock.mockResolvedValue({
@@ -182,6 +330,7 @@ describe('/groups/join · con sesión', () => {
         } as never);
 
         render(<JoinGroupPage />);
+        fireEvent.click(await screen.findByLabelText('Unirme'));
 
         await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/groups/K7P2QX'));
         expect(joinGroupMock).toHaveBeenCalledTimes(1);
@@ -193,6 +342,7 @@ describe('/groups/join · con sesión', () => {
         joinGroupMock.mockRejectedValue(new Error('Código incorrecto o grupo no encontrado'));
 
         render(<JoinGroupPage />);
+        fireEvent.click(await screen.findByLabelText('Unirme'));
 
         expect(await screen.findByText('Ese código no existe')).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText('Ir a Inicio'));
@@ -210,6 +360,7 @@ describe('/groups/join · con sesión', () => {
             } as never);
 
         render(<JoinGroupPage />);
+        fireEvent.click(await screen.findByLabelText('Unirme'));
 
         expect(await screen.findByText('Failed to fetch')).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText('Volver a intentarlo'));
@@ -250,6 +401,7 @@ describe('/groups/join · formulario manual (S7)', () => {
             }),
         );
         expect(joinGroupMock).not.toHaveBeenCalled();
+        expect(readPendingInviteJoin()).toBe('K7P2QX');
     });
 });
 
@@ -258,6 +410,7 @@ describe('/groups/join · sesión ilegible', () => {
         const log = vi.spyOn(console, 'error').mockImplementation(() => {});
         vi.mocked(supabase.auth.getUser).mockRejectedValueOnce(new TypeError('Failed to fetch'));
         conSesion('u1');
+        markPendingInviteJoin('K7P2QX');
         params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
         joinGroupMock.mockResolvedValue({ group: { id: 'K7P2QX' } } as never);
         render(<JoinGroupPage />);

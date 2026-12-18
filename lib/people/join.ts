@@ -65,6 +65,37 @@ export const INVITED_WELCOME_BODY =
     'Crea tu cuenta o inicia sesión y entrarás directamente al grupo.';
 export const INVITED_LOGIN_ACTION = 'Ya tengo cuenta · Iniciar sesión';
 
+/**
+ * T10b3 (S26): confirmar la cuenta antes de unir cuando ya había sesión al abrir el enlace.
+ * «Vas a unirte a «<grupo>» como <nombre>», con «Unirme» y «No soy yo · Cerrar sesión».
+ */
+export const CONFIRM_JOIN_ACTION = 'Unirme';
+export const CONFIRM_JOIN_SIGNOUT_ACTION = 'No soy yo · Cerrar sesión';
+
+export function confirmJoinTitle(
+    groupName: string | null | undefined,
+    userName: string,
+): string {
+    const group = groupName?.trim();
+
+    return group
+        ? `Vas a unirte a «${group}» como ${userName}`
+        : `Vas a unirte a este grupo como ${userName}`;
+}
+
+export function confirmJoinUserName(
+    displayName: string | null | undefined,
+    email: string | null | undefined,
+): string {
+    const name = displayName?.trim();
+    if (name) return name;
+
+    const mail = email?.trim();
+    if (mail) return mail;
+
+    return 'tu cuenta';
+}
+
 export const INVITE_RETRY_ACTION = 'Volver a intentarlo';
 export const INVITE_HOME_ACTION = 'Ir a Inicio';
 export const INVITE_PREVIEW_ERROR = 'No se ha podido cargar la invitación. Inténtalo de nuevo.';
