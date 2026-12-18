@@ -71,6 +71,8 @@ export const INVITED_LOGIN_ACTION = 'Ya tengo cuenta · Iniciar sesión';
  */
 export const CONFIRM_JOIN_ACTION = 'Unirme';
 export const CONFIRM_JOIN_SIGNOUT_ACTION = 'No soy yo · Cerrar sesión';
+/** R3-002: si `signOut` falla en la confirmación, se dice y la cuenta sigue sin unirse. */
+export const CONFIRM_JOIN_SIGNOUT_ERROR = 'No se pudo cerrar la sesión. Inténtalo de nuevo.';
 
 export function confirmJoinTitle(
     groupName: string | null | undefined,

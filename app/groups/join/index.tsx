@@ -1,16 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { joinGroup } from '@/lib/group-utils';
 import { getInvitePreview, type InvitePreview } from '@/lib/groups/invite-preview';
 import { joinNextPath, firstParam } from '@/lib/auth/next';
-import { consumePendingInviteJoin, markPendingInviteJoin } from '@/lib/auth/pending-invite';
+import { clearPendingInviteJoin, consumePendingInviteJoin, markPendingInviteJoin } from '@/lib/auth/pending-invite';
 import { signOut } from '@/lib/sign-out';
 import {
     CONFIRM_JOIN_ACTION,
     CONFIRM_JOIN_SIGNOUT_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ERROR,
     INVITED_LOGIN_ACTION,
     INVITED_WELCOME_BODY,
     INVITE_HOME_ACTION,
@@ -125,6 +126,8 @@ export default function JoinGroupPage() {
     const [userId, setUserId] = useState<string | null | undefined>(undefined);
     const [viewerName, setViewerName] = useState('tu cuenta');
     const [joinApproved, setJoinApproved] = useState(false);
+    const [signOutBusy, setSignOutBusy] = useState(false);
+    const [signOutError, setSignOutError] = useState(false);
     const markerRef = useRef<{ key: string; auto: boolean } | null>(null);
     const [sessionFailed, setSessionFailed] = useState(false);
     const [sessionRetry, setSessionRetry] = useState(0);
@@ -209,6 +212,19 @@ export default function JoinGroupPage() {
         : previewStored?.key === previewKey
           ? previewStored.state
           : { status: 'loading' };
+
+    // Ver la bienvenida de invitado es la prueba de que el acceso o el alta de esta invitación se
+    // abandonaron: al pintarla (y al recuperar el foco) se borra la marca para que reabrir el enlace
+    // más tarde no una a la sesión actual sin preguntar (R1). Pulsar acceso o alta escribe una nueva.
+    const bienvenidaInvitado =
+        hasInviteCode && !sessionFailed && userId === null && previewState.status === 'ready';
+
+    useFocusEffect(
+        useCallback(() => {
+            if (!bienvenidaInvitado) return;
+            clearPendingInviteJoin();
+        }, [bienvenidaInvitado]),
+    );
 
     // El alta automática del enlace con sesión: una sola promesa por código/sesión/reintento, así
     // que StrictMode puede montar el efecto dos veces sin llamar a `joinGroup` dos veces. Sólo se
@@ -299,12 +315,21 @@ export default function JoinGroupPage() {
     };
 
     const cerrarSesionYVolver = async () => {
+        if (signOutBusy) return;
+        setSignOutBusy(true);
+        setSignOutError(false);
+
         try {
             await signOut();
         } catch (err) {
             console.error('No se pudo cerrar la sesión en /groups/join:', err);
+            // R3-002: se dice en la confirmación, el botón vuelve a estar disponible y no se une.
+            setSignOutError(true);
+            setSignOutBusy(false);
             return;
         }
+
+        setSignOutBusy(false);
         markerRef.current = null;
         setJoinApproved(false);
         setSessionFailed(false);
@@ -473,8 +498,10 @@ export default function JoinGroupPage() {
                         </PrimaryButton>
                         <Pressable
                             onPress={() => void cerrarSesionYVolver()}
+                            disabled={signOutBusy}
                             accessibilityRole="button"
                             accessibilityLabel={CONFIRM_JOIN_SIGNOUT_ACTION}
+                            accessibilityState={{ disabled: signOutBusy }}
                             testID="join-confirm-signout"
                             className="min-h-[48px] items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest px-4 py-3 active:opacity-90"
                         >
@@ -482,6 +509,14 @@ export default function JoinGroupPage() {
                                 {CONFIRM_JOIN_SIGNOUT_ACTION}
                             </Text>
                         </Pressable>
+                        {signOutError ? (
+                            <Text
+                                testID="join-confirm-signout-error"
+                                className="text-center text-[15px] font-sans-medium text-primary"
+                            >
+                                {CONFIRM_JOIN_SIGNOUT_ERROR}
+                            </Text>
+                        ) : null}
                     </View>
                 </View>
             );

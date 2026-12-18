@@ -33,6 +33,9 @@ const router = vi.hoisted(() => ({
 
 vi.mock('expo-router', () => ({
     useRouter: () => router,
+    useFocusEffect: (callback: () => void) => {
+        React.useEffect(callback, [callback]);
+    },
     useNavigation: () => ({ canGoBack: () => false }),
     useLocalSearchParams: () => params.actual,
     useSegments: () => [],
@@ -147,6 +150,18 @@ describe('/groups/join · sin sesión', () => {
         sessionStorage.clear();
         fireEvent.click(screen.getByLabelText('Ya tengo cuenta · Iniciar sesión'));
         expect(readPendingInviteJoin()).toBe('K7P2QX');
+    });
+
+    it('la bienvenida de invitado borra la marca de un acceso abandonado y el acceso escribe una nueva (R1)', async () => {
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        vistaPrevia('Familia Martín', 'Lucía');
+        markPendingInviteJoin('K7P2QX');
+        render(<JoinGroupPage />);
+        await screen.findByText('Lucía te ha invitado a «Familia Martín»');
+        expect(sessionStorage.getItem(PENDING_INVITE_JOIN_KEY)).toBeNull();
+        fireEvent.click(screen.getByLabelText('Ya tengo cuenta · Iniciar sesión'));
+        expect(readPendingInviteJoin()).toBe('K7P2QX');
+        expect(JSON.parse(sessionStorage.getItem(PENDING_INVITE_JOIN_KEY) as string)).toEqual({ code: 'K7P2QX', at: expect.any(Number) });
     });
 
     it('cuando no conoce al invitador dice «Te han invitado a «<grupo>»» sin nombre', async () => {
@@ -269,6 +284,36 @@ describe('/groups/join · con sesión', () => {
         expect(readPendingInviteJoin()).toBe('OTRO12');
     });
 
+    it('una marca de hace más de diez minutos no une: pregunta y la borra (R1)', async () => {
+        conSesion('u1');
+        perfil('Lucía');
+        params.actual = { code: 'K7P2QX' };
+        vistaPrevia('Familia Martín', 'Marta');
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(Date.now() - 11 * 60 * 1000);
+            markPendingInviteJoin('K7P2QX');
+        } finally {
+            vi.useRealTimers();
+        }
+        render(<JoinGroupPage />);
+        expect(await screen.findByText('Vas a unirte a «Familia Martín» como Lucía')).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(PENDING_INVITE_JOIN_KEY)).toBeNull();
+    });
+
+    it('una marca del formato viejo (texto plano) no une: pregunta y la borra (R1)', async () => {
+        conSesion('u1');
+        perfil('Lucía');
+        params.actual = { code: 'K7P2QX' };
+        vistaPrevia('Familia Martín', 'Marta');
+        sessionStorage.setItem(PENDING_INVITE_JOIN_KEY, 'K7P2QX');
+        render(<JoinGroupPage />);
+        expect(await screen.findByText('Vas a unirte a «Familia Martín» como Lucía')).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+        expect(sessionStorage.getItem(PENDING_INVITE_JOIN_KEY)).toBeNull();
+    });
+
     it('si sessionStorage lanza al leer, pregunta en vez de unir (T10b3)', async () => {
         const original = (globalThis as any).sessionStorage;
         (globalThis as any).sessionStorage = {
@@ -319,6 +364,26 @@ describe('/groups/join · con sesión', () => {
             pathname: '/login',
             params: { next: '/groups/join?code=K7P2QX&de=etiqueta123' },
         });
+    });
+
+    it('si cerrar sesión falla lo dice, no une y el botón se puede volver a pulsar (R3-002)', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        conSesion('u1');
+        perfil('Lucía');
+        params.actual = { code: 'K7P2QX', de: 'etiqueta123' };
+        vistaPrevia('Familia Martín', 'Marta');
+        signOutMock.mockRejectedValueOnce(new Error('Failed to fetch'));
+        render(<JoinGroupPage />);
+        await screen.findByText('Vas a unirte a «Familia Martín» como Lucía');
+        fireEvent.click(screen.getByLabelText('No soy yo · Cerrar sesión'));
+        expect(await screen.findByText('No se pudo cerrar la sesión. Inténtalo de nuevo.')).toBeInTheDocument();
+        expect(screen.getByTestId('join-confirm')).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByLabelText('No soy yo · Cerrar sesión'));
+        await waitFor(() => expect(signOutMock).toHaveBeenCalledTimes(2));
+        expect(await screen.findByText('Marta te ha invitado a «Familia Martín»')).toBeInTheDocument();
+        expect(joinGroupMock).not.toHaveBeenCalled();
+        log.mockRestore();
     });
 
     it('si ya es miembro aterriza en el grupo igual tras pulsar «Unirme»', async () => {

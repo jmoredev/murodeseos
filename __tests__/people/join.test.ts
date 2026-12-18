@@ -37,6 +37,7 @@ import {
     INVITED_WELCOME_BODY,
     CONFIRM_JOIN_ACTION,
     CONFIRM_JOIN_SIGNOUT_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ERROR,
     confirmJoinTitle,
     confirmJoinUserName,
     inviteBannerBody,
@@ -105,6 +106,10 @@ describe('T10b3: confirmar la cuenta antes de unir', () => {
         expect(confirmJoinUserName('  ', 'lucia@example.com')).toBe('lucia@example.com');
         expect(confirmJoinUserName(null, ' lucia@example.com ')).toBe('lucia@example.com');
         expect(confirmJoinUserName(null, null)).toBe('tu cuenta');
+    });
+
+    it('si no se puede cerrar la sesión lo dice con las palabras exactas (R3-002)', () => {
+        expect(CONFIRM_JOIN_SIGNOUT_ERROR).toBe('No se pudo cerrar la sesión. Inténtalo de nuevo.');
     });
 });
 
