@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { AppIcon } from '@/components/ui/AppIcon';
+import { readInviteTag } from '@/lib/groups/invite-tag';
 import { GROUP_PAGE_COPY, inviteCodeLabel } from './copy';
 import { copyInvite, inviteCopies, type InviteCopy } from './invite';
 
@@ -33,7 +34,21 @@ export interface InviteCardProps {
 }
 
 export function InviteCard({ groupName, code, onCopied, demo = false }: InviteCardProps) {
-    const copias = inviteCopies(code);
+    // La etiqueta de invitación de tu membresía (T10b2 · L117): el enlace copiado lleva `de=` como
+    // el de la hoja común. Si no se puede leer, se copia el enlace de siempre; nunca bloquea.
+    const [tag, setTag] = useState<string | null>(null);
+    useEffect(() => {
+        if (demo) return undefined;
+        let vigente = true;
+        void readInviteTag(code).then((leida) => {
+            if (vigente) setTag(leida);
+        });
+        return () => {
+            vigente = false;
+        };
+    }, [code, demo]);
+
+    const copias = inviteCopies(code, tag);
 
     const copiar = async (accion: InviteCopy) => {
         if (demo) return;

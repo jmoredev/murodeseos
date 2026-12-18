@@ -681,6 +681,19 @@ describe('generateShareMessage', () => {
         expect(message).toContain('http://localhost:3000/groups/join?code=XYZ789')
     })
 
+    it('añade de con la etiqueta del invitador cuando se pasa', () => {
+        delete (global as any).window
+            ; (global as any).window = {
+                location: { origin: 'http://localhost:3000', hostname: 'localhost', pathname: '/groups' }
+            }
+
+        const message = generateShareMessage('Grupo Test', 'XYZ789', 'etiqueta123')
+
+        expect(message).toContain(
+            'http://localhost:3000/groups/join?code=XYZ789&de=etiqueta123'
+        )
+    })
+
     it('funciona en entorno sin window (SSR)', () => {
         // @ts-ignore
         delete global.window
@@ -848,5 +861,12 @@ describe('leaveGroup (T7d · S18: salir del grupo)', () => {
 
         await expect(leaveGroup('g1', 'yo')).rejects.toThrow('No se ha podido salir del grupo')
         consola.mockRestore()
+    })
+})
+
+describe('generateShareMessage · etiqueta de invitación', () => {
+    it('sin etiqueta no añade de', () => {
+        const message = generateShareMessage('Grupo Test', 'XYZ789', null)
+        expect(message).not.toContain('&de=')
     })
 })

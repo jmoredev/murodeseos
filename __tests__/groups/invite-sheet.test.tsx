@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGroupInvite } from '@/components/groups/invite/useGroupInvite';
 import { InviteSheet } from '@/components/groups/invite/InviteSheet';
+import { supabase } from '@/lib/supabase';
 
 // El compartir es **el de verdad**: la hoja no inventa mensajes, reusa `shareGroup`
 // (`lib/group-utils.ts`). Así lo que se mide es el texto y el enlace que salen de la app.
@@ -294,5 +295,77 @@ describe('una copia y un fallo no van por el mismo canal (R2-001)', () => {
             expect(copiada).toHaveBeenCalledWith('Enlace copiado al portapapeles');
         });
         expect(fallo).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('el enlace de la hoja lleva de=<invite_tag> (L117, T10b2)', () => {
+    function conEtiqueta(tag: string | null) {
+        if (!tag) {
+            vi.mocked(supabase.auth.getUser).mockRejectedValue(new Error('sin sesión'));
+            return;
+        }
+
+        vi.mocked(supabase.auth.getUser).mockResolvedValue({
+            data: { user: { id: 'yo' } },
+            error: null,
+        } as never);
+        const maybeSingle = vi.fn().mockResolvedValue({ data: { invite_tag: tag }, error: null });
+        const segundoEq = vi.fn(() => ({ maybeSingle }));
+        const primerEq = vi.fn(() => ({ eq: segundoEq }));
+        const select = vi.fn(() => ({ eq: primerEq }));
+        vi.mocked(supabase.from).mockImplementationOnce(() => ({ select }) as never);
+    }
+
+    it('«Copiar enlace» añade de cuando la etiqueta se lee y «Copiar código» sigue siendo sólo el código', async () => {
+        const escribir = vi.mocked(navigator.clipboard.writeText);
+        escribir.mockResolvedValue(undefined);
+        conEtiqueta('etiqueta123');
+        abrirLaHoja();
+
+        fireEvent.click(screen.getByLabelText('Copiar enlace'));
+
+        await waitFor(() => {
+            expect(escribir).toHaveBeenCalledWith(
+                expect.stringContaining('/groups/join?code=K7P2QX&de=etiqueta123'),
+            );
+        });
+
+        escribir.mockClear();
+        conEtiqueta('etiqueta123');
+        fireEvent.click(screen.getByLabelText('Copiar código'));
+
+        await waitFor(() => expect(escribir).toHaveBeenCalledWith('K7P2QX'));
+    });
+
+    it('«Compartir…» reparte el enlace con de cuando la etiqueta se lee', async () => {
+        const compartir = vi.mocked(navigator.share);
+        compartir.mockResolvedValue(undefined);
+        conEtiqueta('etiqueta123');
+        abrirLaHoja();
+
+        fireEvent.click(screen.getByLabelText('Compartir…'));
+
+        await waitFor(() => {
+            expect(compartir).toHaveBeenCalledWith({
+                title: 'Únete a Familia Martín',
+                text: expect.stringContaining('/groups/join?code=K7P2QX&de=etiqueta123'),
+            });
+        });
+    });
+
+    it('si la etiqueta no se puede leer comparte igual sin de y sin bloquear', async () => {
+        const escribir = vi.mocked(navigator.clipboard.writeText);
+        escribir.mockResolvedValue(undefined);
+        conEtiqueta(null);
+        abrirLaHoja();
+
+        fireEvent.click(screen.getByLabelText('Copiar enlace'));
+
+        await waitFor(() => {
+            expect(escribir).toHaveBeenCalledWith(expect.stringContaining('/groups/join?code=K7P2QX'));
+        });
+        expect(escribir.mock.calls[0]?.[0]).not.toContain('&de=');
+        expect(await screen.findByText('Enlace copiado al portapapeles')).toBeInTheDocument();
     });
 });
