@@ -23,16 +23,13 @@ export default function SignupPage() {
     const inviteState = useJoinInvitePreview(next);
     const invitePreview = inviteState.status === 'ready' ? inviteState.preview : null;
     const inviteActive = invitePreview !== null;
-    const submitLabel = inviteActive ? INVITE_SIGNUP_ACTION : 'Registrarse';
+    const submitLabel = inviteActive ? INVITE_SIGNUP_ACTION : 'Crear mi cuenta';
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [emailError, setEmailError] = useState('');
-    const [confirmPasswordError, setConfirmPasswordError] = useState('');
     const emailErrorId = 'signup-email-error';
-    const confirmPasswordErrorId = 'signup-confirm-password-error';
     const formStatusId = 'signup-form-status';
 
     const validateEmail = (emailValue: string): boolean => {
@@ -43,15 +40,9 @@ export default function SignupPage() {
     const handleSignup = async () => {
         setError('');
         setEmailError('');
-        setConfirmPasswordError('');
 
         if (!validateEmail(email)) {
             setEmailError('Por favor, introduce un correo electrónico válido');
-            return;
-        }
-
-        if (password !== confirmPassword) {
-            setConfirmPasswordError('Las contraseñas no coinciden');
             return;
         }
 
@@ -125,10 +116,10 @@ export default function SignupPage() {
                 <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20 }}>
                     <View className="w-full max-w-sm mx-auto">
                         <Text className="text-3xl font-display text-on-background text-center tracking-tight">
-                            Crear una cuenta
+                            Crea tu cuenta
                         </Text>
                         <Text className="mt-3 text-sm text-on-surface/70 text-center font-sans">
-                            Únete a Muro de deseos hoy
+                            Con tu cuenta guardas tu lista y la compartes con quien quieras.
                         </Text>
 
                         {invitePreview ? (
@@ -144,7 +135,7 @@ export default function SignupPage() {
                                 accessibilityLiveRegion="polite"
                                 nativeID={formStatusId}
                             >
-                                <Text className="text-primary text-sm font-sans-medium">Error: {error}</Text>
+                                <Text className="text-primary text-sm font-sans-medium">{error}</Text>
                             </View>
                         ) : null}
 
@@ -184,30 +175,13 @@ export default function SignupPage() {
                                     placeholderTextColor="#5C4033"
                                     value={password}
                                     onChangeText={setPassword}
+                                    toggleMode="text"
                                     accessibilityLabel="Contraseña"
                                     testID="password-input"
                                 />
-                            </View>
-
-                            <View>
-                                <Text className="text-sm font-sans-semibold text-on-background mb-2">Confirmar contraseña</Text>
-                                <PasswordInput
-                                    className={`p-4 rounded-full bg-surface-container-highest text-on-background font-sans ${confirmPasswordError ? 'ring-2 ring-primary/30' : ''}`}
-                                    style={{ fontSize: 16 }}
-                                    placeholder="••••••••"
-                                    placeholderTextColor="#5C4033"
-                                    value={confirmPassword}
-                                    onChangeText={setConfirmPassword}
-                                    accessibilityLabel="Confirmar contraseña"
-                                    accessibilityInvalid={!!confirmPasswordError}
-                                    accessibilityDescribedBy={confirmPasswordError ? confirmPasswordErrorId : undefined}
-                                    testID="confirm-password-input"
-                                />
-                                {confirmPasswordError ? (
-                                    <Text nativeID={confirmPasswordErrorId} className="mt-1 text-xs text-primary font-sans-medium">
-                                        {confirmPasswordError}
-                                    </Text>
-                                ) : null}
+                                <Text className="mt-1.5 text-xs text-on-surface/70 font-sans-medium ml-1">
+                                    Elige una que recuerdes. Pulsa «Mostrar» para comprobar que está bien escrita.
+                                </Text>
                             </View>
 
                             <PrimaryButton
@@ -222,7 +196,7 @@ export default function SignupPage() {
                         </View>
 
                         <View className="mt-8">
-                            <Text className="text-center text-on-surface/70 font-sans">¿Ya tienes una cuenta?</Text>
+                            <Text className="text-center text-on-surface/70 font-sans">¿Ya tienes cuenta?</Text>
                             <Pressable
                                 onPress={() =>
                                     next

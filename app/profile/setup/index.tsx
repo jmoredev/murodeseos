@@ -1,59 +1,177 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
-import { DateField } from '@/components/ui/DateField';
+import { AppIcon } from '@/components/ui/AppIcon';
+import { ProfileSelect, type ProfileSelectOption } from '@/components/profile/ProfileSelect';
 import { firstParam, sanitizeNext } from '@/lib/auth/next';
+import { AVATARS } from '@/lib/profile/avatars';
+import {
+    birthYearOptions,
+    daysInMonth,
+    formatProfileDate,
+    MONTH_NAMES,
+    SANTO_YEAR,
+    YEARLESS_BIRTH_YEAR,
+} from '@/lib/profile/dates';
+import { findSaint } from '@/lib/profile/santoral';
 
 /**
- * Alta del usuario nuevo, en dos pasos: primero quién eres, después qué te gusta.
+ * Alta del usuario nuevo, en dos pasos (`02-personas-primero.html` · 1b y 1c, S26/S27):
  *
- * El nombre es el **único** dato obligatorio: es lo que el login y la portada miran
- * para decidir si el usuario ya pasó por aquí (`app/(auth)/login/index.tsx`). Las
- * tallas y el estilo existen para que los demás acierten con el regalo —se muestran
- * en `ProfileInfoSection` al abrir un deseo ajeno—, así que se piden en el mismo
- * alta pero nunca bloquean la entrada: el segundo paso se puede completar o dejar
- * para después desde «Perfil».
+ * - **Paso 1 (identidad)**: dibujo entre los 8 primeros `AVATARS` —al azar si el perfil no tiene
+ *   ninguno—, vista previa «Así te verán» y nombre obligatorio (mínimo 3 caracteres).
+ * - **Paso 2 (fechas)**: cumpleaños con día, mes y año **opcional** (sin año se guarda el año
+ *   marcador `1904`, bisiesto) y santo con día y mes, año fijo `2000` (S11). Si el primer nombre
+ *   está en el santoral propio, se sugiere su primera fecha del año con «Sí, es ese» / «No, otra
+ *   fecha»; «No, otra fecha» descubre y enfoca los selectores manuales.
  *
- * Un solo `upsert` al final: mientras no se guarde, el perfil sigue sin nombre y la
- * app vuelve a este alta, que es justo el estado que se quiere.
+ * El nombre sigue siendo el **único** dato obligatorio. «Guardar y continuar» y «Ahora no» hacen
+ * **un solo `upsert`** con nombre, dibujo y fechas (las fechas a `null` en «Ahora no»); las tallas
+ * y el estilo ya no se piden aquí y **sus columnas no se incluyen** en el upsert, así que un perfil
+ * que ya las tenga no las pierde. Al guardar se continúa al `next` interno de T10b2 si lo hay; si
+ * no, a la portada (T10c2 insertará aquí «Tu primer deseo»).
  */
+
+const SETUP_AVATARS = AVATARS.slice(0, 8);
+
+function avatarAlAzar(): string {
+    const indice = Math.floor(Math.random() * SETUP_AVATARS.length);
+    return SETUP_AVATARS[indice]?.emoji ?? SETUP_AVATARS[0].emoji;
+}
+
+function opcionesDeDia(month: string, year: string): ProfileSelectOption[] {
+    const mes = Number(month) || 1;
+    const anio = Number(year) || YEARLESS_BIRTH_YEAR;
+    const dias = daysInMonth(anio, mes);
+
+    return [
+        { value: '', label: '—' },
+        ...Array.from({ length: dias }, (_, indice) => ({
+            value: String(indice + 1),
+            label: String(indice + 1),
+        })),
+    ];
+}
+
+const OPCIONES_DE_MES: readonly ProfileSelectOption[] = [
+    { value: '', label: '—' },
+    ...MONTH_NAMES.map((nombre, indice) => ({ value: String(indice + 1), label: nombre })),
+];
+
 export default function ProfileSetupPage() {
     const router = useRouter();
     const params = useLocalSearchParams();
     const next = sanitizeNext(firstParam(params.next));
-    const [step, setStep] = useState<'identity' | 'style'>('identity');
+    const [step, setStep] = useState<'identity' | 'dates'>('identity');
     const [displayName, setDisplayName] = useState('');
-    const [selectedAvatar, setSelectedAvatar] = useState('👤');
-    const [birthDate, setBirthDate] = useState('');
-    const [nameDay, setNameDay] = useState('');
-    const [shirtSize, setShirtSize] = useState('');
-    const [pantsSize, setPantsSize] = useState('');
-    const [shoeSize, setShoeSize] = useState('');
-    const [favoriteBrands, setFavoriteBrands] = useState('');
-    const [favoriteColor, setFavoriteColor] = useState('');
+    const [selectedAvatar, setSelectedAvatar] = useState<string>(() => avatarAlAzar());
+    const [birthDay, setBirthDay] = useState('');
+    const [birthMonth, setBirthMonth] = useState('');
+    const [birthYear, setBirthYear] = useState('');
+    const [santoDay, setSantoDay] = useState('');
+    const [santoMonth, setSantoMonth] = useState('');
+    const [santoSuggestionDismissed, setSantoSuggestionDismissed] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const santoDayRef = useRef<any>(null);
+    const focusSantoRef = useRef(false);
 
     useEffect(() => {
-        const checkUser = async () => {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
-                router.replace('/login');
+        let cancelled = false;
+
+        const load = async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (cancelled) return;
+                if (!user) {
+                    router.replace('/login');
+                    return;
+                }
+
+                const { data } = await supabase
+                    .from('profiles')
+                    .select('avatar_url')
+                    .eq('id', user.id)
+                    .maybeSingle();
+                if (cancelled) return;
+
+                const guardado = typeof data?.avatar_url === 'string' ? data.avatar_url.trim() : '';
+                if (guardado) setSelectedAvatar(guardado);
+            } catch (err) {
+                console.error('Error cargando el perfil del alta:', err);
             }
         };
-        checkUser();
+
+        void load();
+
+        return () => {
+            cancelled = true;
+        };
     }, [router]);
 
-    // Las columnas de Postgres esperan NULL, nunca cadena vacía.
-    const orNull = (value: string) => {
-        const trimmed = value.trim();
-        return trimmed === '' ? null : trimmed;
-    };
+    useEffect(() => {
+        if (step !== 'dates' || !focusSantoRef.current) return;
 
-    const isValidDate = (value: string) => value === '' || /^\d{4}-\d{2}-\d{2}$/.test(value);
+        focusSantoRef.current = false;
+        const nodo = santoDayRef.current;
+        if (nodo && typeof nodo.focus === 'function') nodo.focus();
+    }, [step, santoSuggestionDismissed]);
+
+    const nombreRecortado = displayName.trim();
+    const primerNombre = nombreRecortado.split(/\s+/)[0] ?? '';
+    const santoElegido = Boolean(santoDay && santoMonth);
+    const sugerencia =
+        !santoElegido && !santoSuggestionDismissed && primerNombre
+            ? findSaint(nombreRecortado)
+            : null;
+    const sugerenciaTexto = sugerencia
+        ? `Sugerencia: el santo de ${primerNombre} es el ${sugerencia.day} de ${
+              MONTH_NAMES[sugerencia.month - 1]
+          }. ¿Es el tuyo?`
+        : null;
+
+    const opcionesAnio = useMemo<ProfileSelectOption[]>(() => {
+        return [
+            { value: '', label: 'Sin año' },
+            ...birthYearOptions().map((anio) => ({ value: String(anio), label: String(anio) })),
+        ];
+    }, []);
+
+    const opcionesCumpleDia = useMemo(
+        () => opcionesDeDia(birthMonth, birthYear),
+        [birthMonth, birthYear],
+    );
+    const opcionesSantoDia = useMemo(
+        () => opcionesDeDia(santoMonth, String(SANTO_YEAR)),
+        [santoMonth],
+    );
+
+    const cumpleConDiaMes = Boolean(birthDay && birthMonth);
+    const cumpleIncompleto =
+        !cumpleConDiaMes && Boolean(birthDay || birthMonth || birthYear);
+    const santoConDiaMes = Boolean(santoDay && santoMonth);
+    const santoIncompleto = !santoConDiaMes && Boolean(santoDay || santoMonth);
+
+    const cambiarDiaCumple = (valor: string) => setBirthDay(valor);
+    const cambiarMesCumple = (valor: string) => {
+        setBirthMonth(valor);
+        const max = daysInMonth(Number(birthYear) || YEARLESS_BIRTH_YEAR, Number(valor) || 1);
+        if (Number(birthDay) > max) setBirthDay(String(max));
+    };
+    const cambiarAnioCumple = (valor: string) => {
+        setBirthYear(valor);
+        const max = daysInMonth(Number(valor) || YEARLESS_BIRTH_YEAR, Number(birthMonth) || 1);
+        if (Number(birthDay) > max) setBirthDay(String(max));
+    };
+    const cambiarDiaSanto = (valor: string) => setSantoDay(valor);
+    const cambiarMesSanto = (valor: string) => {
+        setSantoMonth(valor);
+        const max = daysInMonth(SANTO_YEAR, Number(valor) || 1);
+        if (Number(santoDay) > max) setSantoDay(String(max));
+    };
 
     const handleContinue = () => {
         if (displayName.trim().length < 3) {
@@ -61,18 +179,28 @@ export default function ProfileSetupPage() {
             return;
         }
 
-        // Guard for the non-web path: the browser date input already guarantees
-        // YYYY-MM-DD on web, but the native fallback is free text.
-        if (!isValidDate(birthDate) || !isValidDate(nameDay)) {
-            setError('Las fechas deben tener el formato AAAA-MM-DD');
+        setError('');
+        setStep('dates');
+    };
+
+    const handleSave = async (omitirFechas: boolean) => {
+        if (loading) return;
+
+        if (displayName.trim().length < 3) {
+            setError('El nombre debe tener al menos 3 caracteres');
             return;
         }
 
-        setError('');
-        setStep('style');
-    };
+        if (!omitirFechas && cumpleIncompleto) {
+            setError('Completa el día y el mes del cumpleaños, o déjalo vacío.');
+            return;
+        }
 
-    const handleSave = async () => {
+        if (!omitirFechas && santoIncompleto) {
+            setError('Completa el día y el mes del santo, o déjalo vacío.');
+            return;
+        }
+
         setLoading(true);
         setError('');
 
@@ -80,252 +208,348 @@ export default function ProfileSetupPage() {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error('No se encontró el usuario');
 
+            const birthDate = !omitirFechas && cumpleConDiaMes
+                ? formatProfileDate({
+                      day: Number(birthDay),
+                      month: Number(birthMonth),
+                      year: Number(birthYear) || YEARLESS_BIRTH_YEAR,
+                  })
+                : null;
+            const nameDay = !omitirFechas && santoConDiaMes
+                ? formatProfileDate({
+                      day: Number(santoDay),
+                      month: Number(santoMonth),
+                      year: SANTO_YEAR,
+                  })
+                : null;
+
             const { error: updateError } = await supabase
                 .from('profiles')
                 .upsert({
                     id: user.id,
                     display_name: displayName.trim(),
                     avatar_url: selectedAvatar,
-                    birth_date: orNull(birthDate),
-                    name_day: orNull(nameDay),
-                    shirt_size: orNull(shirtSize),
-                    pants_size: orNull(pantsSize),
-                    shoe_size: orNull(shoeSize),
-                    favorite_brands: orNull(favoriteBrands),
-                    favorite_color: orNull(favoriteColor),
+                    birth_date: birthDate,
+                    name_day: nameDay,
                     updated_at: new Date().toISOString(),
                 });
 
             if (updateError) throw updateError;
 
+            // T10c2 (1d, «Tu primer deseo») irá aquí como destino intermedio cuando no hay
+            // `next`; de momento se conserva el contrato de T10b2: `next` interno o portada.
             router.replace((next ?? '/') as never);
         } catch (err: any) {
             console.error('Error in profile setup:', err);
-            setError(err.message || 'Error al guardar el perfil');
+            setError(err?.message || 'Error al guardar el perfil');
         } finally {
             setLoading(false);
         }
     };
 
+    const aceptarSanto = () => {
+        if (!sugerencia) return;
+        setSantoDay(String(sugerencia.day));
+        setSantoMonth(String(sugerencia.month));
+    };
+
+    const rechazarSanto = () => {
+        focusSantoRef.current = true;
+        setSantoSuggestionDismissed(true);
+    };
+
     return (
         <SafeAreaView className="flex-1 bg-surface">
-            <ScrollView className="flex-1 p-8" contentContainerStyle={{ justifyContent: 'center', minHeight: '100%' }}>
-                <View className="items-center mb-2">
-                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-[0.2em]">
+            <ScrollView
+                className="flex-1"
+                contentContainerStyle={{
+                    flexGrow: 1,
+                    width: '100%',
+                    maxWidth: 448,
+                    alignSelf: 'center',
+                    paddingHorizontal: 16,
+                    paddingBottom: 28,
+                    paddingTop: 16,
+                }}
+                keyboardShouldPersistTaps="handled"
+            >
+                <View className="flex-row items-center gap-3 py-1">
+                    <View className="flex-1 flex-row gap-1.5">
+                        <View className={`h-2 flex-1 rounded-full ${step === 'identity' || step === 'dates' ? 'bg-primary' : 'bg-border-strong'}`} />
+                        <View className={`h-2 flex-1 rounded-full ${step === 'dates' ? 'bg-primary' : 'bg-border-strong'}`} />
+                    </View>
+                    <Text className="text-[16px] font-sans-bold text-ink-2">
                         {step === 'identity' ? 'Paso 1 de 2' : 'Paso 2 de 2'}
                     </Text>
                 </View>
 
                 {step === 'identity' ? (
-                    <View className="items-center mb-10 pt-4">
-                        <Text className="text-3xl font-display text-on-background text-center tracking-tight">¡Bienvenido!</Text>
-                        <Text className="text-on-surface/70 text-center mt-3 px-4 font-sans">
-                            Antes de empezar, dinos cómo quieres que te vean los demás.
-                        </Text>
-                    </View>
-                ) : (
-                    <View className="items-center mb-10 pt-4">
-                        <Text className="text-3xl font-display text-on-background text-center tracking-tight">
-                            Qué te gusta
-                        </Text>
-                        <Text className="text-on-surface/70 text-center mt-3 px-4 font-sans">
-                            Con esto tus amigos aciertan con el regalo. Es opcional: puedes completarlo cuando quieras
-                            desde «Perfil».
-                        </Text>
-                    </View>
-                )}
-
-                {step === 'identity' ? (
                     <>
-                        <View className="items-center mb-10">
-                            <View className="w-28 h-28 bg-surface-container-low rounded-full items-center justify-center shadow-ambient">
-                                <Text className="text-6xl">{selectedAvatar}</Text>
-                            </View>
-                            <View className="flex-row flex-wrap justify-center gap-3 mt-6 px-4">
-                                {['👤', '😊', '😎', '🤓', '🥳', '😇', '🦸', '👨‍💻'].map((emoji) => (
-                                    <Pressable
-                                        key={emoji}
-                                        onPress={() => setSelectedAvatar(emoji)}
-                                        className={`p-2 rounded-xl ${selectedAvatar === emoji ? 'bg-primary/12 ring-2 ring-primary/30' : 'bg-surface-container-low'}`}
-                                    >
-                                        <Text className="text-2xl">{emoji}</Text>
-                                    </Pressable>
-                                ))}
+                        <Text className="mt-2.5 text-[28px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink">
+                            ¿Cómo te van a ver los demás?
+                        </Text>
+                        <Text className="mt-2 text-[17px] font-sans leading-[1.4] text-ink-2">
+                            Tu familia y tus amigos te verán con este nombre y este dibujo.
+                        </Text>
+
+                        <View
+                            testID="setup-preview"
+                            className="mt-4 items-center rounded-[18px] border border-border bg-surface-container-lowest px-4 py-4 shadow-sh-1"
+                        >
+                            <Text className="text-[16px] font-sans-bold text-primary-dark">
+                                Así te verán
+                            </Text>
+                            <Text testID="setup-preview-avatar" style={{ fontSize: 44, lineHeight: 52 }}>
+                                {selectedAvatar}
+                            </Text>
+                            <Text
+                                testID="setup-preview-name"
+                                className="mt-1 text-[25px] font-sans-bold leading-[1.15] tracking-[-0.015em] text-ink"
+                            >
+                                {displayName.trim() || 'Tu nombre'}
+                            </Text>
+                        </View>
+
+                        <View className="mt-4">
+                            <Text className="mb-2 text-[18px] font-sans-bold leading-[1.25] text-ink">
+                                Elige tu dibujo
+                            </Text>
+                            <View className="flex-row flex-wrap gap-2">
+                                {SETUP_AVATARS.map(({ emoji, name }) => {
+                                    const elegido = emoji === selectedAvatar;
+
+                                    return (
+                                        <Pressable
+                                            key={emoji}
+                                            onPress={() => setSelectedAvatar(emoji)}
+                                            accessibilityRole="radio"
+                                            accessibilityState={{ checked: elegido }}
+                                            aria-checked={elegido}
+                                            accessibilityLabel={elegido ? `${name} · Elegido` : name}
+                                            testID={`setup-avatar-${name}`}
+                                            className={`relative h-[62px] w-[62px] items-center justify-center rounded-2xl border-2 active:opacity-90 ${
+                                                elegido
+                                                    ? 'border-primary bg-selected'
+                                                    : 'border-border-strong bg-surface-container-lowest'
+                                            }`}
+                                        >
+                                            <Text style={{ fontSize: 28, lineHeight: 32 }}>{emoji}</Text>
+                                            {elegido ? (
+                                                <View
+                                                    aria-hidden
+                                                    accessibilityElementsHidden
+                                                    importantForAccessibility="no-hide-descendants"
+                                                    className="absolute -right-2 -top-2 h-6 w-6 items-center justify-center rounded-full bg-primary shadow-sh-1"
+                                                >
+                                                    <AppIcon name="check" size={14} className="text-on-primary" />
+                                                </View>
+                                            ) : null}
+                                        </Pressable>
+                                    );
+                                })}
                             </View>
                         </View>
 
-                        <View className="space-y-6">
-                            <View>
-                                <Text className="text-sm font-sans-semibold text-on-background mb-2">Tu nombre o apodo</Text>
-                                <TextInput
-                                    value={displayName}
-                                    onChangeText={setDisplayName}
-                                    placeholder="Ej: John Doe, El Mago..."
-                                    placeholderTextColor="#5C4033"
-                                    testID="setup-name-input"
-                                    className="bg-surface-container-highest p-4 rounded-full text-on-background text-lg font-sans"
-                                />
-                                <Text className="text-xs text-on-surface/70 mt-2 font-sans-bold uppercase tracking-wider ml-1">
-                                    Mínimo 3 caracteres
-                                </Text>
-                            </View>
-
-                            <DateField
-                                label="Tu cumpleaños (opcional)"
-                                value={birthDate}
-                                onChange={setBirthDate}
+                        <View className="mt-4">
+                            <Text className="mb-1.5 text-[17px] font-sans-bold leading-[1.25] text-ink">
+                                Tu nombre o apodo
+                            </Text>
+                            <TextInput
+                                value={displayName}
+                                onChangeText={(valor) => {
+                                    setDisplayName(valor);
+                                    if (error) setError('');
+                                }}
+                                placeholder="Ej: Lucía"
+                                placeholderTextColor="#5C4033"
+                                autoCapitalize="words"
+                                autoComplete="nickname"
+                                autoCorrect={false}
+                                accessibilityLabel="Tu nombre o apodo"
+                                testID="setup-name-input"
+                                className="h-14 w-full rounded-[14px] border-2 border-border-control bg-surface-container-lowest px-3.5 text-[17px] font-sans text-ink"
                             />
+                            <Text className="mt-1.5 text-[16px] font-sans leading-[1.35] text-ink-2">
+                                Mínimo 3 caracteres.
+                            </Text>
+                        </View>
 
-                            <View>
-                                <DateField
-                                    label="Tu onomástico o día del santo (opcional)"
-                                    value={nameDay}
-                                    onChange={setNameDay}
-                                />
-                                <Text className="text-xs text-on-surface/70 mt-2 font-sans-bold uppercase tracking-wider ml-1">
-                                    Solo importan el día y el mes; el año no se tiene en cuenta
-                                </Text>
+                        {error ? (
+                            <View className="mt-4 rounded-[16px] border-2 border-danger-line bg-danger-soft p-3">
+                                <Text className="text-[16px] font-sans-bold text-danger-dark">{error}</Text>
                             </View>
+                        ) : null}
 
-                            {error ? (
-                                <View className="bg-primary/10 p-4 rounded-xl ring-1 ring-primary/20">
-                                    <Text className="text-primary text-sm text-center font-sans-medium">{error}</Text>
-                                </View>
-                            ) : null}
-
+                        <View className="mt-4">
                             <PrimaryButton
                                 onPress={handleContinue}
                                 testID="setup-continue-button"
-                                textClassName="text-on-primary font-sans-bold text-lg"
-                                accessibilityLabel="Continuar al paso de tallas y estilo"
+                                textClassName="text-on-primary font-sans-bold text-[17px]"
+                                accessibilityLabel="Continuar"
                             >
                                 Continuar
                             </PrimaryButton>
                         </View>
                     </>
                 ) : (
-                    <View className="space-y-6">
-                        <View className="pt-2 pb-6 bg-surface-container-low -mx-2 px-4 rounded-2xl">
-                            <Text className="text-xs font-sans-bold text-primary uppercase tracking-[0.3em] mb-6">Tallas</Text>
-
-                            <View className="flex-row gap-4 mb-4">
-                                <View className="flex-1">
-                                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2 ml-1">
-                                        Camiseta
-                                    </Text>
-                                    <TextInput
-                                        value={shirtSize}
-                                        onChangeText={setShirtSize}
-                                        placeholder="M, L, XL..."
-                                        placeholderTextColor="#5C4033"
-                                        testID="setup-shirt-input"
-                                        className="bg-surface-container-highest p-4 rounded-full text-on-background font-sans"
-                                    />
-                                </View>
-                                <View className="flex-1">
-                                    <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2 ml-1">
-                                        Pantalón
-                                    </Text>
-                                    <TextInput
-                                        value={pantsSize}
-                                        onChangeText={setPantsSize}
-                                        placeholder="42, 32..."
-                                        placeholderTextColor="#5C4033"
-                                        testID="setup-pants-input"
-                                        className="bg-surface-container-highest p-4 rounded-full text-on-background font-sans"
-                                    />
-                                </View>
-                            </View>
-
-                            <View>
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2 ml-1">
-                                    Calzado
-                                </Text>
-                                <TextInput
-                                    value={shoeSize}
-                                    onChangeText={setShoeSize}
-                                    placeholder="Ej: 43..."
-                                    placeholderTextColor="#5C4033"
-                                    testID="setup-shoes-input"
-                                    className="bg-surface-container-highest p-4 rounded-full text-on-background font-sans"
-                                />
-                            </View>
-                        </View>
-
-                        <View className="pb-2">
-                            <Text className="text-xs font-sans-bold text-primary uppercase tracking-[0.3em] mb-6">Estilo</Text>
-
-                            <View className="mb-4">
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2 ml-1">
-                                    Marcas favoritas
-                                </Text>
-                                <TextInput
-                                    value={favoriteBrands}
-                                    onChangeText={setFavoriteBrands}
-                                    placeholder="Nike, Zara..."
-                                    placeholderTextColor="#5C4033"
-                                    testID="setup-brands-input"
-                                    className="bg-surface-container-highest p-4 rounded-full text-on-background font-sans"
-                                />
-                            </View>
-
-                            <View>
-                                <Text className="text-xs font-sans-bold text-on-surface/70 uppercase tracking-widest mb-2 ml-1">
-                                    Color favorito
-                                </Text>
-                                <TextInput
-                                    value={favoriteColor}
-                                    onChangeText={setFavoriteColor}
-                                    placeholder="Azul, verde..."
-                                    placeholderTextColor="#5C4033"
-                                    testID="setup-color-input"
-                                    className="bg-surface-container-highest p-4 rounded-full text-on-background font-sans"
-                                />
-                            </View>
-                        </View>
-
-                        {error ? (
-                            <View className="bg-primary/10 p-4 rounded-xl ring-1 ring-primary/20">
-                                <Text className="text-primary text-sm text-center font-sans-medium">{error}</Text>
-                            </View>
-                        ) : null}
-
-                        <PrimaryButton
-                            onPress={handleSave}
-                            disabled={loading}
-                            testID="setup-save-button"
-                            textClassName="text-on-primary font-sans-bold text-lg"
-                            accessibilityLabel="Empezar a usar Muro de Deseos"
-                        >
-                            {loading ? 'Guardando...' : 'Empezar a usar Muro de Deseos'}
-                        </PrimaryButton>
-
+                    <>
                         <Pressable
-                            onPress={handleSave}
-                            disabled={loading}
-                            accessibilityRole="button"
-                            accessibilityLabel="Completar más tarde"
-                            accessibilityState={{ disabled: loading }}
-                            testID="setup-skip-button"
-                            className={`items-center py-3 ${loading ? 'opacity-50' : ''}`}
-                        >
-                            <Text className="text-on-surface/70 font-sans-bold text-sm underline">Completar más tarde</Text>
-                        </Pressable>
-
-                        <Pressable
-                            onPress={() => setStep('identity')}
+                            onPress={() => {
+                                setError('');
+                                setStep('identity');
+                            }}
                             disabled={loading}
                             accessibilityRole="button"
                             accessibilityLabel="Volver al paso anterior"
                             accessibilityState={{ disabled: loading }}
                             testID="setup-back-button"
-                            className={`items-center py-1 ${loading ? 'opacity-50' : ''}`}
+                            className={`mt-2 min-h-[48px] flex-row items-center gap-1 self-start rounded-[12px] pl-1 pr-3 active:opacity-70 ${loading ? 'opacity-50' : ''}`}
                         >
-                            <Text className="text-on-surface/70 font-sans-bold text-xs uppercase tracking-widest">
-                                Volver
-                            </Text>
+                            <AppIcon name="chevron-left" size={20} className="text-primary-dark" />
+                            <Text className="text-[17px] font-sans-bold text-primary-dark">Atrás</Text>
                         </Pressable>
-                    </View>
+
+                        <Text className="mt-1 text-[28px] font-display-extrabold leading-[1.15] tracking-[-0.02em] text-ink">
+                            ¿Cuándo lo celebras?
+                        </Text>
+                        <Text className="mt-2 text-[17px] font-sans leading-[1.4] text-ink-2">
+                            Así tu familia sabrá cuándo regalarte. El año es opcional.
+                        </Text>
+
+                        <View className="mt-4">
+                            <Text className="mb-2 text-[18px] font-sans-bold leading-[1.25] text-ink">
+                                Tu cumpleaños
+                            </Text>
+                            <View className="flex-row gap-2.5">
+                                <View className="w-[104px]">
+                                    <ProfileSelect
+                                        label="Día"
+                                        value={birthDay}
+                                        options={opcionesCumpleDia}
+                                        onChange={cambiarDiaCumple}
+                                        testID="setup-birth-day"
+                                    />
+                                </View>
+                                <View className="min-w-0 flex-1">
+                                    <ProfileSelect
+                                        label="Mes"
+                                        value={birthMonth}
+                                        options={OPCIONES_DE_MES}
+                                        onChange={cambiarMesCumple}
+                                        testID="setup-birth-month"
+                                    />
+                                </View>
+                                <View className="w-[112px]">
+                                    <ProfileSelect
+                                        label="Año"
+                                        value={birthYear}
+                                        options={opcionesAnio}
+                                        onChange={cambiarAnioCumple}
+                                        testID="setup-birth-year"
+                                    />
+                                </View>
+                            </View>
+                        </View>
+
+                        <View className="mt-4">
+                            <Text className="mb-2 text-[18px] font-sans-bold leading-[1.25] text-ink">
+                                Tu santo (opcional)
+                            </Text>
+
+                            {sugerenciaTexto ? (
+                                <View
+                                    testID="setup-santo-suggestion"
+                                    className="rounded-[16px] border border-border-strong bg-sand p-3.5"
+                                >
+                                    <Text className="text-[17px] font-sans leading-[1.35] text-ink">
+                                        {sugerenciaTexto}
+                                    </Text>
+                                    <View className="mt-3 flex-row gap-2.5">
+                                        <Pressable
+                                            onPress={aceptarSanto}
+                                            accessibilityRole="button"
+                                            accessibilityLabel="Sí, es ese"
+                                            testID="setup-santo-suggestion-yes"
+                                            className="min-h-[48px] flex-1 items-center justify-center rounded-full border-2 border-primary bg-primary-soft px-3 py-2.5 active:opacity-90"
+                                        >
+                                            <Text className="text-[17px] font-sans-bold text-primary-dark">
+                                                Sí, es ese
+                                            </Text>
+                                        </Pressable>
+                                        <Pressable
+                                            onPress={rechazarSanto}
+                                            accessibilityRole="button"
+                                            accessibilityLabel="No, otra fecha"
+                                            testID="setup-santo-suggestion-no"
+                                            className="min-h-[48px] flex-1 items-center justify-center rounded-full border-2 border-border-strong bg-surface-container-lowest px-3 py-2.5 active:opacity-90"
+                                        >
+                                            <Text className="text-[17px] font-sans-bold text-ink">
+                                                No, otra fecha
+                                            </Text>
+                                        </Pressable>
+                                    </View>
+                                </View>
+                            ) : (
+                                <View className="flex-row gap-2.5">
+                                    <View className="w-[104px]">
+                                        <ProfileSelect
+                                            label="Día"
+                                            value={santoDay}
+                                            options={opcionesSantoDia}
+                                            onChange={cambiarDiaSanto}
+                                            testID="setup-santo-day"
+                                            triggerRef={santoDayRef}
+                                        />
+                                    </View>
+                                    <View className="min-w-0 flex-1">
+                                        <ProfileSelect
+                                            label="Mes"
+                                            value={santoMonth}
+                                            options={OPCIONES_DE_MES}
+                                            onChange={cambiarMesSanto}
+                                            testID="setup-santo-month"
+                                        />
+                                    </View>
+                                </View>
+                            )}
+                        </View>
+
+                        {error ? (
+                            <View className="mt-4 rounded-[16px] border-2 border-danger-line bg-danger-soft p-3">
+                                <Text className="text-[16px] font-sans-bold text-danger-dark">{error}</Text>
+                            </View>
+                        ) : null}
+
+                        <View className="mt-4">
+                            <PrimaryButton
+                                onPress={() => void handleSave(false)}
+                                disabled={loading}
+                                testID="setup-save-button"
+                                textClassName="text-on-primary font-sans-bold text-[17px]"
+                                accessibilityLabel="Guardar y continuar"
+                            >
+                                {loading ? 'Guardando...' : 'Guardar y continuar'}
+                            </PrimaryButton>
+
+                            <Pressable
+                                onPress={() => void handleSave(true)}
+                                disabled={loading}
+                                accessibilityRole="button"
+                                accessibilityLabel="Ahora no"
+                                accessibilityState={{ disabled: loading }}
+                                testID="setup-skip-button"
+                                className={`mt-2 min-h-[48px] items-center justify-center rounded-[14px] px-3 py-2 active:opacity-70 ${loading ? 'opacity-50' : ''}`}
+                            >
+                                <Text className="text-[16px] font-sans-bold text-primary-dark underline">
+                                    Ahora no
+                                </Text>
+                            </Pressable>
+
+                            <Text className="mt-1 text-center text-[16px] font-sans leading-[1.35] text-ink-2">
+                                Podrás añadirlas cuando quieras desde tu perfil.
+                            </Text>
+                        </View>
+                    </>
                 )}
             </ScrollView>
         </SafeAreaView>

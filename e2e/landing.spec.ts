@@ -35,7 +35,7 @@ test.describe('Página de Inicio / Redirección de Login', () => {
 
         // Verificar que estamos en la página de signup
         await expect(page).toHaveURL(/\/signup/, { timeout: 15000 })
-        await expect(page.getByText(/crear una cuenta/i)).toBeVisible({ timeout: 15000 })
+        await expect(page.getByText('Crea tu cuenta')).toBeVisible({ timeout: 15000 })
     })
 
     test('debería navegar al login desde el registro', async ({ page }) => {
