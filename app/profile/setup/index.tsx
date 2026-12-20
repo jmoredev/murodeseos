@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, Pressable, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { DateField } from '@/components/ui/DateField';
+import { firstParam, sanitizeNext } from '@/lib/auth/next';
 
 /**
  * Alta del usuario nuevo, en dos pasos: primero quién eres, después qué te gusta.
@@ -21,6 +22,8 @@ import { DateField } from '@/components/ui/DateField';
  */
 export default function ProfileSetupPage() {
     const router = useRouter();
+    const params = useLocalSearchParams();
+    const next = sanitizeNext(firstParam(params.next));
     const [step, setStep] = useState<'identity' | 'style'>('identity');
     const [displayName, setDisplayName] = useState('');
     const [selectedAvatar, setSelectedAvatar] = useState('👤');
@@ -95,7 +98,7 @@ export default function ProfileSetupPage() {
 
             if (updateError) throw updateError;
 
-            router.replace('/');
+            router.replace((next ?? '/') as never);
         } catch (err: any) {
             console.error('Error in profile setup:', err);
             setError(err.message || 'Error al guardar el perfil');

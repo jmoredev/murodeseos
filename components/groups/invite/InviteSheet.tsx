@@ -1,12 +1,14 @@
 import React from 'react';
 import { Text, TextInput } from 'react-native';
 import { canShareNatively } from '@/lib/groups/group-invite';
+import { buildInviteLink } from '@/lib/groups/invite-link';
+import { readInviteTag } from '@/lib/groups/invite-tag';
+import { shareGroup } from '@/lib/group-utils';
 import { useIsDesktop } from '@/lib/use-is-desktop';
 import { GROUP_PAGE_COPY, inviteCodeLabel } from '@/components/groups/page/copy';
 import {
     copyInvite,
     inviteCopies,
-    shareInvite,
     type InviteCopy,
 } from '@/components/groups/page/invite';
 import { SheetActions, SheetButton, SheetFrame } from '../options/SheetFrame';
@@ -74,13 +76,24 @@ export function InviteSheet({ visible, target, onClose, onCopied, onShareFailed 
         onCopied(await copyInvite(accion));
     };
 
+    // El enlace de esta hoja lleva `de=<invite_tag>` de tu membresía si se puede leer; si no,
+    // sale el enlace de siempre y copiar/compartir no se bloquean (T10b2 · L117).
+    const copiarEnlace = async () => {
+        const tag = await readInviteTag(target.code);
+        await copiar({
+            text: buildInviteLink(target.code, tag),
+            done: GROUP_PAGE_COPY.linkCopied,
+        });
+    };
+
     const compartir = async () => {
-        const aviso = await shareInvite(target);
+        const tag = await readInviteTag(target.code);
+        const salida = await shareGroup(target.name, target.code, tag);
 
         // Copiar no es compartir (R2-001, R2-002): cada uno tiene su aviso, y el que no habla
         // —compartido o cancelado— no dice nada.
-        if (aviso?.kind === 'copied') onCopied(aviso.message);
-        else if (aviso) onShareFailed(aviso.message);
+        if (salida === 'copied') onCopied(GROUP_PAGE_COPY.linkCopied);
+        else if (salida === 'failed') onShareFailed(GROUP_PAGE_COPY.shareFailed);
     };
 
     return (
@@ -113,7 +126,7 @@ export function InviteSheet({ visible, target, onClose, onCopied, onShareFailed 
                     label={GROUP_PAGE_COPY.copyLink}
                     primary
                     testID="group-invite-copy-link"
-                    onPress={() => void copiar(copias.link)}
+                    onPress={() => void copiarEnlace()}
                 />
                 <SheetButton
                     label={GROUP_PAGE_COPY.copyCode}

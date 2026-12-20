@@ -1,15 +1,29 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { validateNewPassword } from '@/lib/password';
 import { getSiteBaseUrl } from '@/lib/site-url';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { PasswordInput } from '@/components/ui/PasswordInput';
+import { InviteBanner } from '@/components/auth/InviteBanner';
+import { firstParam, sanitizeNext } from '@/lib/auth/next';
+import { useJoinInvitePreview } from '@/lib/auth/use-join-invite';
+import {
+    INVITE_SIGNUP_ACTION,
+    inviteBannerBody,
+    inviteBannerTitle,
+} from '@/lib/people/join';
 
 export default function SignupPage() {
     const router = useRouter();
+    const params = useLocalSearchParams();
+    const next = sanitizeNext(firstParam(params.next));
+    const inviteState = useJoinInvitePreview(next);
+    const invitePreview = inviteState.status === 'ready' ? inviteState.preview : null;
+    const inviteActive = invitePreview !== null;
+    const submitLabel = inviteActive ? INVITE_SIGNUP_ACTION : 'Registrarse';
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -53,7 +67,10 @@ export default function SignupPage() {
             // Enlace absoluto: el correo lo abre el usuario en su navegador, así que no puede
             // apuntar a la máquina desde la que se registró. `getSiteBaseUrl` usa
             // EXPO_PUBLIC_SITE_URL y, si no está, deriva el sitio actual.
-            const redirectTo = `${getSiteBaseUrl()}/login`;
+            const baseRedirect = `${getSiteBaseUrl()}/login`;
+            const redirectTo = next
+                ? `${baseRedirect}?next=${encodeURIComponent(next)}`
+                : baseRedirect;
 
             const { data: signupData, error: signupError } = await supabase.auth.signUp({
                 email,
@@ -80,11 +97,19 @@ export default function SignupPage() {
             // el correo no hay sesión y se mantiene el camino de siempre: al login con
             // el aviso de cuenta creada.
             if (signupData.session) {
-                router.replace('/profile/setup');
+                if (next) {
+                    router.replace({ pathname: '/profile/setup', params: { next } });
+                } else {
+                    router.replace('/profile/setup');
+                }
                 return;
             }
 
-            router.push({ pathname: '/login', params: { registered: 'true' } });
+            if (next) {
+                router.push({ pathname: '/login', params: { registered: 'true', next } });
+            } else {
+                router.push({ pathname: '/login', params: { registered: 'true' } });
+            }
         } catch {
             setError('Ocurrió un error inesperado. Por favor, intenta de nuevo.');
             setLoading(false);
@@ -105,6 +130,13 @@ export default function SignupPage() {
                         <Text className="mt-3 text-sm text-on-surface/70 text-center font-sans">
                             Únete a Muro de deseos hoy
                         </Text>
+
+                        {invitePreview ? (
+                            <InviteBanner
+                                title={inviteBannerTitle(invitePreview.groupName)}
+                                body={inviteBannerBody(invitePreview.inviterName)}
+                            />
+                        ) : null}
 
                         {error ? (
                             <View
@@ -181,18 +213,22 @@ export default function SignupPage() {
                             <PrimaryButton
                                 onPress={handleSignup}
                                 disabled={loading}
-                                accessibilityLabel="Registrarse"
+                                accessibilityLabel={submitLabel}
                                 testID="signup-button"
                                 textClassName="text-on-primary font-sans-bold text-base"
                             >
-                                {loading ? 'Creando cuenta...' : 'Registrarse'}
+                                {loading ? 'Creando cuenta...' : submitLabel}
                             </PrimaryButton>
                         </View>
 
                         <View className="mt-8">
                             <Text className="text-center text-on-surface/70 font-sans">¿Ya tienes una cuenta?</Text>
                             <Pressable
-                                onPress={() => router.push('/login')}
+                                onPress={() =>
+                                    next
+                                        ? router.push({ pathname: '/login', params: { next } })
+                                        : router.push('/login')
+                                }
                                 accessibilityRole="button"
                                 accessibilityLabel="Inicia sesión"
                                 testID="login-link"

@@ -30,6 +30,20 @@ import {
     JOIN_SHEET_TITLE,
     JOIN_SUBMIT,
     MAX_CODE_LENGTH,
+    INVITE_LOGIN_SUBTITLE,
+    INVITE_LOGIN_SUBMIT,
+    INVITE_SIGNUP_ACTION,
+    INVITED_LOGIN_ACTION,
+    INVITED_WELCOME_BODY,
+    CONFIRM_JOIN_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ACTION,
+    CONFIRM_JOIN_SIGNOUT_ERROR,
+    confirmJoinTitle,
+    confirmJoinUserName,
+    inviteBannerBody,
+    inviteBannerTitle,
+    inviteFormLabel,
+    invitedWelcomeTitle,
 } from '@/lib/people/join';
 
 /**
@@ -70,6 +84,32 @@ describe('las palabras del artboard', () => {
         expect(CLIPBOARD_WITHOUT_CODE).toBe(
             'El portapapeles no trae un código de 6 caracteres. Escribe el código a mano.',
         );
+    });
+});
+
+describe('T10b3: confirmar la cuenta antes de unir', () => {
+    it('dice el grupo y el nombre de la cuenta con las palabras exactas de la tarea', () => {
+        expect(confirmJoinTitle('Familia Martín', 'Lucía')).toBe(
+            'Vas a unirte a «Familia Martín» como Lucía',
+        );
+        expect(CONFIRM_JOIN_ACTION).toBe('Unirme');
+        expect(CONFIRM_JOIN_SIGNOUT_ACTION).toBe('No soy yo · Cerrar sesión');
+    });
+
+    it('sin nombre de grupo usa un texto genérico', () => {
+        expect(confirmJoinTitle(null, 'Lucía')).toBe('Vas a unirte a este grupo como Lucía');
+        expect(confirmJoinTitle('   ', 'Lucía')).toBe('Vas a unirte a este grupo como Lucía');
+    });
+
+    it('nombra la cuenta con su nombre y, si falta, con su correo', () => {
+        expect(confirmJoinUserName('Lucía', 'lucia@example.com')).toBe('Lucía');
+        expect(confirmJoinUserName('  ', 'lucia@example.com')).toBe('lucia@example.com');
+        expect(confirmJoinUserName(null, ' lucia@example.com ')).toBe('lucia@example.com');
+        expect(confirmJoinUserName(null, null)).toBe('tu cuenta');
+    });
+
+    it('si no se puede cerrar la sesión lo dice con las palabras exactas (R3-002)', () => {
+        expect(CONFIRM_JOIN_SIGNOUT_ERROR).toBe('No se pudo cerrar la sesión. Inténtalo de nuevo.');
     });
 });
 
@@ -185,5 +225,35 @@ describe('P6: ya estás dentro', () => {
         );
         expect(memberLine(3, { label: 'Su santo, el 12 de febrero' })).toBe('3 deseos · su santo el 12 de febrero');
         expect(memberLine(1, null)).toBe('1 deseo · sin fechas todavía');
+    });
+});
+
+
+describe('las palabras de la invitación antes del acceso (11 · P6 y 02, T10b2)', () => {
+    it('P6: la franja del acceso', () => {
+        expect(inviteBannerTitle('Familia Martín')).toBe('Al entrar te unirás a «Familia Martín»');
+        expect(inviteBannerBody('Lucía')).toBe(
+            'Lucía te ha invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.',
+        );
+        expect(inviteBannerBody(null)).toBe(
+            'Te han invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.',
+        );
+        expect(inviteFormLabel('Familia Martín')).toBe('Iniciar sesión y unirse a Familia Martín');
+        expect(INVITE_LOGIN_SUBTITLE).toBe('Entra con tu cuenta y el grupo se añade solo.');
+        expect(INVITE_LOGIN_SUBMIT).toBe('Iniciar sesión y unirme');
+        expect(INVITE_SIGNUP_ACTION).toBe('Crear mi cuenta y unirme');
+    });
+
+    it('02: la bienvenida sin sesión, con y sin nombre de quien invita', () => {
+        expect(invitedWelcomeTitle('Familia Martín', 'Lucía')).toBe(
+            'Lucía te ha invitado a «Familia Martín»',
+        );
+        expect(invitedWelcomeTitle('Familia Martín', null)).toBe(
+            'Te han invitado a «Familia Martín»',
+        );
+        expect(INVITED_WELCOME_BODY).toBe(
+            'Crea tu cuenta o inicia sesión y entrarás directamente al grupo.',
+        );
+        expect(INVITED_LOGIN_ACTION).toBe('Ya tengo cuenta · Iniciar sesión');
     });
 });

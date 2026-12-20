@@ -125,8 +125,8 @@ test.describe('Unirse a Grupo', () => {
         // 5. Verificar por navegación/UI estable
         // Evitamos validar el texto exacto del toast porque puede variar entre viewports.
 
-        // Verificar redirección
-        await page.waitForURL(/\/$/, { timeout: 30000 })
+        // T10b2 (S26): al unirse se aterriza en el grupo, no en Inicio.
+        await page.waitForURL(new RegExp(`/groups/${groupCode}$`), { timeout: 30000 })
 
         // Confirmar en DB que la membresía existe para este usuario.
         // En móvil la UI puede tardar en refrescarse, así que validamos primero la fuente de verdad.
@@ -195,8 +195,8 @@ test.describe('Unirse a Grupo', () => {
         // Esperar e intentar click
         await page.getByText(/Unirse al Grupo/i).first().click()
 
-        // 3. Verificar que ya está en la lista (UI estable)
-        await page.waitForURL(/\/$/, { timeout: 30000 })
+        // 3. Ya miembro también aterriza en el grupo (T10b2 · S26)
+        await page.waitForURL(new RegExp(`/groups/${groupCode}$`), { timeout: 30000 })
 
         // Confirmar en DB que el usuario es miembro
         const deadline = Date.now() + 20000
@@ -226,12 +226,14 @@ test.describe('Unirse a Grupo', () => {
         await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
     })
 
-    test('el enlace de invitación prerellena el código (?code=)', async ({ page }) => {
-        // Sonda del verificador de T6b: la ruta de los enlaces sigue igual y no abre la hoja.
+    test('el enlace de invitación con ?code= entra al grupo (T10b2, T10b3)', async ({ page }) => {
+        // El contrato `?code=` sigue siendo el de los enlaces de invitación (S7); con sesión y ya
+        // miembro del grupo E2E, la ruta pregunta antes de unir (T10b3 · S26) y aterriza en la
+        // ficha al pulsar «Unirme».
         await page.goto('/groups/join?code=E2E001')
-        const campo = page.getByPlaceholder(/Ej/).first()
-        await expect(campo).toBeVisible({ timeout: 20000 })
-        await expect(campo).toHaveValue('E2E001')
+        await page.getByLabel('Unirme').click()
+        await page.waitForURL(/\/groups\/E2E001$/, { timeout: 30000 })
+        await expect(page.getByTestId('grupo-nombre')).toHaveText('E2E Test Group', { timeout: 20000 })
         await expect(page.getByTestId('join-sheet')).toHaveCount(0)
     })
 
@@ -244,7 +246,8 @@ test.describe('Unirse a Grupo', () => {
 
         await page.getByText(/Unirse al Grupo/i).first().click()
 
-        await expect(page.getByText('Código incorrecto o grupo no encontrado')).toBeVisible()
+        await expect(page.getByText('Ese código no existe')).toBeVisible()
+        await expect(page.getByLabel('Ir a Inicio')).toBeVisible()
     })
 
     test('desde la pestaña, unirse con un código inexistente dice «Ese código no existe» (T6b, S17)', async ({ page }) => {
@@ -323,5 +326,62 @@ test.describe('Unirse a Grupo', () => {
         // "Volver" usa router.back(), así que validamos la UI más que la URL exacta: la pestaña se
         // llama «Personas» desde T6a y la última vista recordada es «Grupos».
         await expect(page.getByText(/Personas/i).first()).toBeVisible({ timeout: 15000 })
+    })
+})
+
+test.describe('Invitación desde enlace sin sesión (T10b2 · S26)', () => {
+    // Sin cookies ni almacenamiento: se abre el enlace como lo abriría alguien que aún no
+    // tiene cuenta o no ha iniciado sesión.
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test('abre el enlace, enseña la invitación, inicia sesión y aterriza en el grupo', async ({ page }) => {
+        const { data: authData } = await supabase.auth.signInWithPassword({
+            email: E2E_CONFIG.user.email,
+            password: E2E_CONFIG.user.password,
+        })
+        const userId = authData.user?.id
+        if (!userId) throw new Error('No se pudo obtener el usuario E2E para la invitación')
+
+        const { data: membership, error } = await supabaseAdmin
+            .from('group_members')
+            .select('invite_tag')
+            .eq('group_id', E2E_CONFIG.group.id)
+            .eq('user_id', userId)
+            .maybeSingle()
+        if (error || !membership?.invite_tag) {
+            throw new Error(`No se pudo leer la etiqueta de invitación: ${error?.message ?? 'sin fila'}`)
+        }
+
+        const inviteUrl = `/groups/join?code=${E2E_CONFIG.group.id}&de=${membership.invite_tag}`
+        await page.goto(inviteUrl)
+
+        await expect(
+            page.getByText(`${E2E_CONFIG.user.displayName} te ha invitado a «${E2E_CONFIG.group.name}»`),
+        ).toBeVisible({ timeout: 20000 })
+        await expect(
+            page.getByText('Crea tu cuenta o inicia sesión y entrarás directamente al grupo.'),
+        ).toBeVisible()
+
+        await page.getByLabel('Ya tengo cuenta · Iniciar sesión').click()
+
+        await expect(
+            page.getByText(`Al entrar te unirás a «${E2E_CONFIG.group.name}»`),
+        ).toBeVisible({ timeout: 20000 })
+        await expect(
+            page.getByText(
+                `${E2E_CONFIG.user.displayName} te ha invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.`,
+            ),
+        ).toBeVisible()
+
+        await page.getByTestId('email-input').fill(E2E_CONFIG.user.email)
+        await page.getByTestId('password-input').fill(E2E_CONFIG.user.password)
+        await page.getByTestId('login-button').click()
+
+        // T10b3: este camino viene del acceso de esta misma invitación (marca en
+        // sessionStorage), así que entra al grupo sin preguntar.
+        await page.waitForURL(new RegExp(`/groups/${E2E_CONFIG.group.id}$`), { timeout: 30000 })
+        await expect(page.getByTestId('grupo-nombre')).toHaveText(E2E_CONFIG.group.name, {
+            timeout: 20000,
+        })
     })
 })

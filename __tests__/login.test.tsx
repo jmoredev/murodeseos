@@ -43,6 +43,7 @@ function rellenar(email = 'lucia.martin@gmail.com', password = 'Muro2026lucia') 
 beforeEach(() => {
     vi.clearAllMocks();
     searchParams.current = {};
+    (supabase as any).rpc = vi.fn();
     // El alta de perfil se resuelve como «sin nombre» para poder observar la
     // navegación de un acceso correcto: el resto de pruebas no llega ahí.
     (supabase.auth as any).refreshSession = vi.fn(async () => ({ data: {}, error: null }));
@@ -293,5 +294,142 @@ describe('acceso · destinos de siempre (S7)', () => {
         render(<LoginPage />);
 
         expect(screen.getByText('Cuenta creada. Inicia sesión.')).toBeInTheDocument();
+    });
+});
+
+
+describe('acceso · invitación con next (11 · P6, T10b2)', () => {
+    const NEXT = '/groups/join?code=K7P2QX&de=etiqueta123';
+
+    function conVistaPrevia(inviterName: string | null = 'Lucía') {
+        (supabase as any).rpc.mockResolvedValue({
+            data: [{ group_name: 'Familia Martín', inviter_name: inviterName }],
+            error: null,
+        });
+    }
+
+    function conPerfil(nombre = 'Lucía') {
+        vi.mocked(supabase.from).mockReturnValueOnce({
+            select: () => ({
+                eq: () => ({
+                    single: async () => ({ data: { display_name: nombre }, error: null }),
+                }),
+            }),
+        } as any);
+    }
+
+    function sinPerfil() {
+        vi.mocked(supabase.from).mockReturnValueOnce({
+            select: () => ({
+                eq: () => ({
+                    single: async () => ({ data: null, error: null }),
+                }),
+            }),
+        } as any);
+    }
+
+    it('en el móvil muestra la franja P6 y «Iniciar sesión y unirme»', async () => {
+        setViewportWidth(390);
+        searchParams.current = { next: NEXT };
+        conVistaPrevia();
+
+        render(<LoginPage />);
+
+        expect(await screen.findByText('Al entrar te unirás a «Familia Martín»')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Lucía te ha invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.',
+            ),
+        ).toBeInTheDocument();
+        expect(screen.getByText('Entra con tu cuenta y el grupo se añade solo.')).toBeInTheDocument();
+        expect(screen.getByTestId('login-form')).toHaveAttribute(
+            'aria-label',
+            'Iniciar sesión y unirse a Familia Martín',
+        );
+        expect(screen.getByTestId('login-button')).toHaveTextContent('Iniciar sesión y unirme');
+        expect(screen.getByTestId('register-link')).toHaveTextContent('Crear mi cuenta y unirme');
+
+        fireEvent.click(screen.getByTestId('register-link'));
+        expect(routerMocks.push).toHaveBeenCalledWith({
+            pathname: '/signup',
+            params: { next: NEXT },
+        });
+    });
+
+    it('en el escritorio la franja también va encima del formulario', async () => {
+        setViewportWidth(1280);
+        searchParams.current = { next: NEXT };
+        conVistaPrevia();
+
+        render(<LoginPage />);
+
+        expect(await screen.findByText('Al entrar te unirás a «Familia Martín»')).toBeInTheDocument();
+        expect(screen.getByTestId('login-button')).toHaveTextContent('Iniciar sesión y unirme');
+        expect(screen.getByTestId('register-link')).toHaveTextContent('Crear mi cuenta y unirme');
+    });
+
+    it('si no se conoce al invitador la franja no inventa nombre', async () => {
+        setViewportWidth(390);
+        searchParams.current = { next: NEXT };
+        conVistaPrevia(null);
+
+        render(<LoginPage />);
+
+        expect(await screen.findByText('Al entrar te unirás a «Familia Martín»')).toBeInTheDocument();
+        expect(
+            screen.getByText(
+                'Te han invitado. Después podrás ver los deseos del grupo y reservar sin que lo sepa.',
+            ),
+        ).toBeInTheDocument();
+    });
+
+    it('después de iniciar sesión va al next en lugar de a la portada', async () => {
+        setViewportWidth(390);
+        searchParams.current = { next: NEXT };
+        conVistaPrevia();
+        conPerfil();
+
+        render(<LoginPage />);
+        await screen.findByText('Al entrar te unirás a «Familia Martín»');
+
+        rellenar();
+        fireEvent.click(screen.getByTestId('login-button'));
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith(NEXT));
+        expect(routerMocks.replace).not.toHaveBeenCalledWith('/');
+    });
+
+    it('si falta el nombre del perfil va al alta de perfil llevando el next', async () => {
+        setViewportWidth(390);
+        searchParams.current = { next: NEXT };
+        conVistaPrevia();
+        sinPerfil();
+
+        render(<LoginPage />);
+        await screen.findByText('Al entrar te unirás a «Familia Martín»');
+
+        rellenar();
+        fireEvent.click(screen.getByTestId('login-button'));
+
+        await waitFor(() =>
+            expect(routerMocks.replace).toHaveBeenCalledWith({
+                pathname: '/profile/setup',
+                params: { next: NEXT },
+            }),
+        );
+    });
+
+    it('ignora un next externo aunque venga en la URL', async () => {
+        setViewportWidth(390);
+        searchParams.current = { next: 'https://evil.com' };
+        conPerfil();
+
+        render(<LoginPage />);
+
+        rellenar();
+        fireEvent.click(screen.getByTestId('login-button'));
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'));
+        expect(routerMocks.replace).not.toHaveBeenCalledWith('https://evil.com');
     });
 });
