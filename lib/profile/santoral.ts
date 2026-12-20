@@ -196,7 +196,12 @@ export interface SaintMatch {
 
 /** Busca el santo de un nombre; `null` si no está en la lista. */
 export function findSaint(name: string): SaintMatch | null {
-    const entry = SANTORAL[normalizeSaintName(name)];
+    const clave = normalizeSaintName(name);
+    // `SANTORAL` es un objeto normal: sin esta guarda, un nombre como «constructor» o
+    // «toString» resolvería una propiedad heredada del prototipo en vez de un santo.
+    if (!Object.hasOwn(SANTORAL, clave)) return null;
+
+    const entry = SANTORAL[clave];
     const first = entry?.dates[0];
 
     if (!entry || !first) return null;

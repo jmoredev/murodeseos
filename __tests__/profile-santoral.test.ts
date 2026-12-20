@@ -49,4 +49,19 @@ describe('santoral', () => {
         expect(findSaint('')).toBeNull()
         expect(findSaint('   ')).toBeNull()
     })
+
+    it('un nombre igual a una propiedad heredada de Object no da sugerencia', () => {
+        // El mapa es un objeto normal: «constructor» o «toString» existen en su prototipo y no
+        // son santos. Deben devolver null sin lanzar.
+        for (const nombre of [
+            'constructor',
+            'Constructor',
+            '__proto__',
+            'toString',
+            'hasOwnProperty',
+            'valueOf',
+        ]) {
+            expect(findSaint(nombre)).toBeNull()
+        }
+    })
 })

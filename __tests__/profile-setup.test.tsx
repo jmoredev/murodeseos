@@ -1,5 +1,5 @@
 import React from 'react'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom'
 import ProfileSetupPage from '@/app/profile/setup/index'
 import { supabase } from '@/lib/supabase'
@@ -22,16 +22,26 @@ vi.mock('expo-router', () => ({
 
 const upsert = vi.fn()
 let profileAvatar: string | null = null
+/** Resolución manual de la lectura del perfil cuando la prueba la deja pendiente. */
+let resolverPerfil: ((resultado: { data: { avatar_url: string | null }; error: null }) => void) | null = null
 
 /** Abre el alta con sesión iniciada y el upsert observable. */
-function renderSetup(user: { id: string } | null = { id: 'user-1' }) {
+function renderSetup(
+    user: { id: string } | null = { id: 'user-1' },
+    opciones: { cargaPendiente?: boolean } = {},
+) {
     vi.mocked(supabase.auth.getUser).mockResolvedValue({ data: { user }, error: null } as any)
     vi.mocked(supabase.from).mockImplementation((tabla: any) => {
         if (tabla === 'profiles') {
             return {
                 select: () => ({
                     eq: () => ({
-                        maybeSingle: () => Promise.resolve({ data: { avatar_url: profileAvatar }, error: null }),
+                        maybeSingle: () =>
+                            opciones.cargaPendiente
+                                ? new Promise((resolve) => {
+                                      resolverPerfil = resolve
+                                  })
+                                : Promise.resolve({ data: { avatar_url: profileAvatar }, error: null }),
                     }),
                 }),
                 upsert,
@@ -58,6 +68,7 @@ beforeEach(() => {
     vi.clearAllMocks()
     searchParams.current = {}
     profileAvatar = null
+    resolverPerfil = null
     upsert.mockResolvedValue({ error: null })
 })
 
@@ -106,6 +117,27 @@ describe('Alta de usuario nuevo — paso 1 (02 · 1b: identidad)', () => {
         expect(screen.getByLabelText('Guitarra · Elegido')).toBeInTheDocument()
         // El valor aleatorio inicial no gana al guardado que llega de la base.
         expect(random).toHaveBeenCalled()
+    })
+
+    it('el dibujo elegido mientras carga el perfil no lo pisa el guardado', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0)
+        renderSetup({ id: 'user-1' }, { cargaPendiente: true })
+
+        // La persona elige «Gato» antes de que llegue la lectura del perfil (que trae 🎸).
+        fireEvent.click(screen.getByLabelText('Gato'))
+        await waitFor(() => expect(resolverPerfil).not.toBeNull())
+        await act(async () => {
+            resolverPerfil!({ data: { avatar_url: '🎸' }, error: null })
+        })
+
+        expect(screen.getByTestId('setup-preview-avatar')).toHaveTextContent('🐱')
+        expect(screen.getByLabelText('Gato · Elegido')).toBeInTheDocument()
+
+        fillStepOneAndContinue('Ana López')
+        fireEvent.click(screen.getByTestId('setup-save-button'))
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'))
+        expect(upsert.mock.calls[0][0]).toEqual(expect.objectContaining({ avatar_url: '🐱' }))
     })
 
     it('la vista previa cambia con el nombre y el dibujo elegido', () => {
@@ -298,6 +330,42 @@ describe('Alta de usuario nuevo — sugerencia de santo por nombre (02 · 1c, S2
         const dia = screen.getByTestId('setup-santo-day')
         expect(dia).toBeInTheDocument()
         await waitFor(() => expect(document.activeElement).toBe(dia))
+    })
+
+    it('un nombre como «Constructor» no rompe el paso 2 ni sugiere nada', () => {
+        renderSetup()
+
+        fillStepOneAndContinue('Constructor')
+
+        expect(screen.getByText('Paso 2 de 2')).toBeInTheDocument()
+        expect(screen.queryByText(/Sugerencia:/)).not.toBeInTheDocument()
+        expect(screen.getByTestId('setup-santo-day')).toBeInTheDocument()
+        expect(screen.getByTestId('setup-santo-month')).toBeInTheDocument()
+    })
+
+    it('«No, otra fecha» sólo descarta ese nombre: con otro nombre vuelve a sugerir', () => {
+        renderSetup()
+
+        fillStepOneAndContinue('Lucía')
+        fireEvent.click(screen.getByText('No, otra fecha'))
+        expect(screen.queryByText(/Sugerencia:/)).not.toBeInTheDocument()
+
+        fireEvent.click(screen.getByTestId('setup-back-button'))
+        fireEvent.change(screen.getByTestId('setup-name-input'), { target: { value: 'José' } })
+        fireEvent.click(screen.getByTestId('setup-continue-button'))
+
+        expect(
+            screen.getByText('Sugerencia: el santo de José es el 19 de marzo. ¿Es el tuyo?'),
+        ).toBeInTheDocument()
+
+        // El mismo nombre (aunque se escriba en minúsculas) sigue descartado.
+        fireEvent.click(screen.getByText('No, otra fecha'))
+        fireEvent.click(screen.getByTestId('setup-back-button'))
+        fireEvent.change(screen.getByTestId('setup-name-input'), { target: { value: 'JOSÉ' } })
+        fireEvent.click(screen.getByTestId('setup-continue-button'))
+
+        expect(screen.queryByText(/Sugerencia:/)).not.toBeInTheDocument()
+        expect(screen.getByTestId('setup-santo-day')).toBeInTheDocument()
     })
 
     it('sin coincidencia en el santoral sólo enseña los selectores', () => {

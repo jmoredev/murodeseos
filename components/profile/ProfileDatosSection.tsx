@@ -48,10 +48,10 @@ import type { SaveBarState } from './ProfileSaveBar';
  *
  * - **Guarda sólo sus columnas** (`display_name`, `birth_date`, `name_day`) y sólo las que cambian:
  *   un guardado aquí no puede pisar «Tallas y gustos» (`lib/profile/section-save.ts`).
- * - **El cumpleaños lleva año** (S10: los avisos de cumpleaños enseñan la edad) y se escribe
- *   `AAAA-MM-DD`; **el santo sólo día y mes** (S10) y se escribe con el año fijo `2000`, bisiesto,
- *   así que el 29 de febrero es un valor válido (S11). Los dos se siguen leyendo sin año para
- *   mostrarlos (`lib/profile/dates.ts`).
+ * - **El cumpleaños lleva año** (S10) y se escribe `AAAA-MM-DD`; los avisos de cumpleaños no
+ *   enseñan la edad, sólo «X cumple años pronto.»; **el santo sólo día y mes** (S10) y se escribe
+ *   con el año fijo `2000`, bisiesto, así que el 29 de febrero es un valor válido (S11). Los dos se
+ *   siguen leyendo sin año para mostrarlos (`lib/profile/dates.ts`).
  * - **El año del cumpleaños es opcional** (S27): «Sin año» guarda el año marcador `1904`
  *   (bisiesto) y un cumpleaños guardado con `1904` se muestra como «Sin año».
  * - **No hay sugerencia de santo por el nombre** (S10), aunque el artboard la dibuje.

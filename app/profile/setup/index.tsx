@@ -16,7 +16,7 @@ import {
     SANTO_YEAR,
     YEARLESS_BIRTH_YEAR,
 } from '@/lib/profile/dates';
-import { findSaint } from '@/lib/profile/santoral';
+import { findSaint, normalizeSaintName } from '@/lib/profile/santoral';
 
 /**
  * Alta del usuario nuevo, en dos pasos (`02-personas-primero.html` · 1b y 1c, S26/S27):
@@ -26,7 +26,8 @@ import { findSaint } from '@/lib/profile/santoral';
  * - **Paso 2 (fechas)**: cumpleaños con día, mes y año **opcional** (sin año se guarda el año
  *   marcador `1904`, bisiesto) y santo con día y mes, año fijo `2000` (S11). Si el primer nombre
  *   está en el santoral propio, se sugiere su primera fecha del año con «Sí, es ese» / «No, otra
- *   fecha»; «No, otra fecha» descubre y enfoca los selectores manuales.
+ *   fecha»; «No, otra fecha» descarta la sugerencia de ese nombre (otro nombre vuelve a sugerir)
+ *   y descubre y enfoca los selectores manuales.
  *
  * El nombre sigue siendo el **único** dato obligatorio. «Guardar y continuar» y «Ahora no» hacen
  * **un solo `upsert`** con nombre, dibujo y fechas (las fechas a `null` en «Ahora no»); las tallas
@@ -73,11 +74,14 @@ export default function ProfileSetupPage() {
     const [birthYear, setBirthYear] = useState('');
     const [santoDay, setSantoDay] = useState('');
     const [santoMonth, setSantoMonth] = useState('');
-    const [santoSuggestionDismissed, setSantoSuggestionDismissed] = useState(false);
+    /** Nombre (normalizado) cuya sugerencia se descartó; otro nombre vuelve a sugerir. */
+    const [santoDescartadoPara, setSantoDescartadoPara] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const santoDayRef = useRef<any>(null);
     const focusSantoRef = useRef(false);
+    /** El dibujo que elige la persona no lo pisa la lectura del perfil que llega después. */
+    const avatarElegidoRef = useRef(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -99,7 +103,7 @@ export default function ProfileSetupPage() {
                 if (cancelled) return;
 
                 const guardado = typeof data?.avatar_url === 'string' ? data.avatar_url.trim() : '';
-                if (guardado) setSelectedAvatar(guardado);
+                if (guardado && !avatarElegidoRef.current) setSelectedAvatar(guardado);
             } catch (err) {
                 console.error('Error cargando el perfil del alta:', err);
             }
@@ -118,13 +122,13 @@ export default function ProfileSetupPage() {
         focusSantoRef.current = false;
         const nodo = santoDayRef.current;
         if (nodo && typeof nodo.focus === 'function') nodo.focus();
-    }, [step, santoSuggestionDismissed]);
+    }, [step, santoDescartadoPara]);
 
     const nombreRecortado = displayName.trim();
     const primerNombre = nombreRecortado.split(/\s+/)[0] ?? '';
-    const santoElegido = Boolean(santoDay && santoMonth);
+    const santoConDiaMes = Boolean(santoDay && santoMonth);
     const sugerencia =
-        !santoElegido && !santoSuggestionDismissed && primerNombre
+        !santoConDiaMes && primerNombre !== '' && santoDescartadoPara !== normalizeSaintName(nombreRecortado)
             ? findSaint(nombreRecortado)
             : null;
     const sugerenciaTexto = sugerencia
@@ -152,7 +156,6 @@ export default function ProfileSetupPage() {
     const cumpleConDiaMes = Boolean(birthDay && birthMonth);
     const cumpleIncompleto =
         !cumpleConDiaMes && Boolean(birthDay || birthMonth || birthYear);
-    const santoConDiaMes = Boolean(santoDay && santoMonth);
     const santoIncompleto = !santoConDiaMes && Boolean(santoDay || santoMonth);
 
     const cambiarDiaCumple = (valor: string) => setBirthDay(valor);
@@ -255,7 +258,7 @@ export default function ProfileSetupPage() {
 
     const rechazarSanto = () => {
         focusSantoRef.current = true;
-        setSantoSuggestionDismissed(true);
+        setSantoDescartadoPara(normalizeSaintName(nombreRecortado));
     };
 
     return (
@@ -275,7 +278,7 @@ export default function ProfileSetupPage() {
             >
                 <View className="flex-row items-center gap-3 py-1">
                     <View className="flex-1 flex-row gap-1.5">
-                        <View className={`h-2 flex-1 rounded-full ${step === 'identity' || step === 'dates' ? 'bg-primary' : 'bg-border-strong'}`} />
+                        <View className={`h-2 flex-1 rounded-full ${step === 'identity' ? 'bg-primary' : 'bg-border-strong'}`} />
                         <View className={`h-2 flex-1 rounded-full ${step === 'dates' ? 'bg-primary' : 'bg-border-strong'}`} />
                     </View>
                     <Text className="text-[16px] font-sans-bold text-ink-2">
@@ -321,7 +324,10 @@ export default function ProfileSetupPage() {
                                     return (
                                         <Pressable
                                             key={emoji}
-                                            onPress={() => setSelectedAvatar(emoji)}
+                                            onPress={() => {
+                                                avatarElegidoRef.current = true;
+                                                setSelectedAvatar(emoji);
+                                            }}
                                             accessibilityRole="radio"
                                             accessibilityState={{ checked: elegido }}
                                             aria-checked={elegido}
