@@ -129,6 +129,10 @@ async function altaHastaLaPortada(page: Page, user: UsuarioNuevo): Promise<void>
     await page.getByTestId('setup-continue-button').click();
     await page.getByTestId('setup-save-button').click();
 
+    // Una cuenta nueva sin deseos termina el alta en «Tu primer deseo» (T10c2, S27).
+    await page.waitForURL(/\/onboarding\/primer-deseo/, { timeout: 30000 });
+    await page.getByTestId('first-wish-later').click();
+
     await page.waitForURL((url) => url.pathname === '/', { timeout: 30000 });
 }
 

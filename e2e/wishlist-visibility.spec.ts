@@ -114,7 +114,15 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
             // Paso 2: fechas opcionales. «Ahora no» guarda nombre y dibujo con las fechas vacías.
             await page.getByTestId('setup-skip-button').click();
 
-            await page.waitForURL('/', { timeout: 15000 });
+            // Sin deseos, el alta termina en «Tu primer deseo» (T10c2): se deja para más tarde.
+            await page.waitForURL(
+                (url) => url.pathname === '/' || url.pathname === '/onboarding/primer-deseo',
+                { timeout: 15000 },
+            );
+            if (page.url().includes('/onboarding/primer-deseo')) {
+                await page.getByTestId('first-wish-later').click();
+                await page.waitForURL('/', { timeout: 15000 });
+            }
         }
 
         // Asegurar que el dashboard base está cargado antes de navegar (T10a: tras el acceso se

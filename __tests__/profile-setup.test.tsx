@@ -21,6 +21,9 @@ vi.mock('expo-router', () => ({
 }))
 
 const upsert = vi.fn()
+/** Deseos que ya tiene el usuario (T10c2): con alguno, el alta no pasa por «Tu primer deseo». */
+let deseos: number | 'error' = 1
+const consultaDeseos = vi.fn()
 let profileAvatar: string | null = null
 /** Resolución manual de la lectura del perfil cuando la prueba la deja pendiente. */
 let resolverPerfil: ((resultado: { data: { avatar_url: string | null }; error: null }) => void) | null = null
@@ -47,6 +50,12 @@ function renderSetup(
                 upsert,
             } as any
         }
+        if (tabla === 'wishlist_items') {
+            const respuesta = deseos === 'error'
+                ? Promise.resolve({ count: null, error: { message: 'boom' } })
+                : Promise.resolve({ count: deseos, error: null })
+            return { select: (...args: any[]) => { consultaDeseos(...args); return { eq: () => respuesta } } } as any
+        }
         return { upsert } as any
     })
     return render(<ProfileSetupPage />)
@@ -70,6 +79,7 @@ beforeEach(() => {
     profileAvatar = null
     resolverPerfil = null
     upsert.mockResolvedValue({ error: null })
+    deseos = 1
 })
 
 afterEach(() => {
@@ -417,5 +427,66 @@ describe('Alta de usuario nuevo — next de invitación (T10b2)', () => {
         fireEvent.click(screen.getByTestId('setup-save-button'))
 
         await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'))
+    })
+})
+
+describe('después del alta: «Tu primer deseo» (T10c2, S27)', () => {
+    async function guardarSinFechas() {
+        fillStepOneAndContinue('Lucía Pérez')
+        fireEvent.click(await screen.findByRole('button', { name: 'Ahora no' }))
+    }
+
+    it('sin deseos y sin `next`, «Ahora no» lleva a «Tu primer deseo» con el nombre y el dibujo', async () => {
+        deseos = 0
+        renderSetup()
+        await guardarSinFechas()
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledTimes(1))
+        const destino = routerMocks.replace.mock.calls[0][0]
+        expect(destino).toEqual({
+            pathname: '/onboarding/primer-deseo',
+            params: { nombre: 'Lucía', dibujo: upsert.mock.calls[0][0].avatar_url },
+        })
+        expect(consultaDeseos).toHaveBeenCalledWith('id', { count: 'exact', head: true })
+    })
+
+    it('sin deseos y sin `next`, «Guardar y continuar» también lleva a «Tu primer deseo»', async () => {
+        deseos = 0
+        renderSetup()
+        fillStepOneAndContinue('Ana')
+        fireEvent.click(await screen.findByRole('button', { name: 'Guardar y continuar' }))
+
+        await waitFor(() =>
+            expect(routerMocks.replace).toHaveBeenCalledWith(
+                expect.objectContaining({ pathname: '/onboarding/primer-deseo' }),
+            ),
+        )
+    })
+
+    it('con algún deseo va a la portada', async () => {
+        deseos = 2
+        renderSetup()
+        await guardarSinFechas()
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'))
+    })
+
+    it('si no se pueden contar los deseos no bloquea: va a la portada', async () => {
+        deseos = 'error'
+        renderSetup()
+        await guardarSinFechas()
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/'))
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('con `next` (invitación) salta «Tu primer deseo» y ni siquiera cuenta los deseos', async () => {
+        deseos = 0
+        searchParams.current = { next: '/groups/join?code=ABC123' }
+        renderSetup()
+        await guardarSinFechas()
+
+        await waitFor(() => expect(routerMocks.replace).toHaveBeenCalledWith('/groups/join?code=ABC123'))
+        expect(consultaDeseos).not.toHaveBeenCalled()
     })
 })

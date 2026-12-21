@@ -33,7 +33,8 @@ import { findSaint, normalizeSaintName } from '@/lib/profile/santoral';
  * **un solo `upsert`** con nombre, dibujo y fechas (las fechas a `null` en «Ahora no»); las tallas
  * y el estilo ya no se piden aquí y **sus columnas no se incluyen** en el upsert, así que un perfil
  * que ya las tenga no las pierde. Al guardar se continúa al `next` interno de T10b2 si lo hay; si
- * no, a la portada (T10c2 insertará aquí «Tu primer deseo»).
+ * no, a «Tu primer deseo» (`/onboarding/primer-deseo`, T10c2) si aún no tiene deseos, y a la
+ * portada si ya los tiene o no se pueden contar.
  */
 
 const SETUP_AVATARS = AVATARS.slice(0, 8);
@@ -61,6 +62,19 @@ const OPCIONES_DE_MES: readonly ProfileSelectOption[] = [
     { value: '', label: '—' },
     ...MONTH_NAMES.map((nombre, indice) => ({ value: String(indice + 1), label: nombre })),
 ];
+
+/** `true` sólo si se pudo contar y no hay ninguno: ante la duda, la portada (S27, T10c2). */
+async function notieneDeseos(userId: string): Promise<boolean> {
+    try {
+        const { count, error } = await supabase
+            .from('wishlist_items')
+            .select('id', { count: 'exact', head: true })
+            .eq('user_id', userId);
+        return !error && count === 0;
+    } catch {
+        return false;
+    }
+}
 
 export default function ProfileSetupPage() {
     const router = useRouter();
@@ -239,9 +253,19 @@ export default function ProfileSetupPage() {
 
             if (updateError) throw updateError;
 
-            // T10c2 (1d, «Tu primer deseo») irá aquí como destino intermedio cuando no hay
-            // `next`; de momento se conserva el contrato de T10b2: `next` interno o portada.
-            router.replace((next ?? '/') as never);
+            // Con `next` (una invitación) se sigue a `next` sin pasar por «Tu primer deseo»
+            // (S27). Sin él, quien todavía no tiene deseos aterriza en 1d (T10c2); el resto, y
+            // cualquier fallo al contarlos, va a la portada: contar no puede bloquear el alta.
+            if (next) {
+                router.replace(next as never);
+            } else if (await notieneDeseos(user.id)) {
+                router.replace({
+                    pathname: '/onboarding/primer-deseo',
+                    params: { nombre: displayName.trim().split(/\s+/)[0], dibujo: selectedAvatar },
+                } as never);
+            } else {
+                router.replace('/');
+            }
         } catch (err: any) {
             console.error('Error in profile setup:', err);
             setError(err?.message || 'Error al guardar el perfil');
