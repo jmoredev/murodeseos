@@ -11,19 +11,12 @@ const session = { access_token: 'token-de-recuperacion' } as any;
 
 /**
  * Cada campo de contraseña de la app, con la pantalla que lo renderiza y la
- * forma del control que lo descubre: el ojo de siempre en el alta (S9: el alta
- * no cambia) y el «Mostrar» de texto en el acceso y la contraseña nueva
- * (`11-acceso.html · .ac-show`).
+ * forma del control que lo descubre: el «Mostrar» de texto en el acceso, el
+ * alta y la contraseña nueva (`11-acceso.html · .ac-show`).
  */
 const CAMPOS = [
     { pantalla: 'login', testID: 'password-input', control: 'text', pagina: () => <LoginPage /> },
-    { pantalla: 'alta', testID: 'password-input', control: 'icon', pagina: () => <SignupPage /> },
-    {
-        pantalla: 'alta',
-        testID: 'confirm-password-input',
-        control: 'icon',
-        pagina: () => <SignupPage />,
-    },
+    { pantalla: 'alta', testID: 'password-input', control: 'text', pagina: () => <SignupPage /> },
     {
         pantalla: 'recuperación',
         testID: 'new-password-input',
@@ -60,7 +53,7 @@ describe('contraseñas: el control muestra lo que se escribe', () => {
         });
     }
 
-    it('el acceso y la contraseña nueva dicen «Mostrar» y «Ocultar» con texto', async () => {
+    it('el acceso, el alta y la contraseña nueva dicen «Mostrar» y «Ocultar» con texto', async () => {
         for (const campo of CAMPOS.filter((c) => c.control === 'text')) {
             const { unmount } = render(campo.pagina());
 
@@ -74,26 +67,11 @@ describe('contraseñas: el control muestra lo que se escribe', () => {
         }
     });
 
-    it('el alta conserva el ojo: su control no lleva texto (S9)', async () => {
+    it('el alta pide la contraseña una sola vez: sin campo de repetición', async () => {
         render(<SignupPage />);
 
-        const ojo = await screen.findByTestId('password-input-toggle');
-
-        // El mock de Feather pinta el nombre del glifo, no su dibujo: lo que se
-        // comprueba es que el control NO lleva la palabra del artboard.
-        expect(ojo).not.toHaveTextContent('Mostrar');
-        expect(screen.queryByText('Mostrar')).not.toBeInTheDocument();
-    });
-
-    it('cada ojo descubre sólo su propio campo', async () => {
-        render(<SignupPage />);
-
-        const password = await screen.findByTestId('password-input');
-        const confirmPassword = screen.getByTestId('confirm-password-input');
-
-        fireEvent.click(screen.getByTestId('password-input-toggle'));
-
-        expect(password).not.toHaveAttribute('type', 'password');
-        expect(confirmPassword).toHaveAttribute('type', 'password');
+        expect(await screen.findByTestId('password-input')).toBeInTheDocument();
+        expect(screen.queryByTestId('confirm-password-input')).not.toBeInTheDocument();
+        expect(screen.queryByText('Confirmar contraseña')).not.toBeInTheDocument();
     });
 });

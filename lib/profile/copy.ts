@@ -27,7 +27,7 @@ export const SAVE_COPY = {
     /** Barra de guardado mientras el nombre no vale. */
     nameFix: 'Corrige tu nombre para poder guardar.',
     /** Error en línea del cumpleaños a medias. */
-    birthIncomplete: 'Completa el día, el mes y el año, o déjalo vacío.',
+    birthIncomplete: 'Completa el día y el mes, o déjalo vacío.',
     /** Error en línea del santo a medias (sólo día y mes, S10). */
     santoIncomplete: 'Completa el día y el mes, o déjalo vacío.',
     /** Barra de guardado mientras una fecha está a medias: una fecha parcial no se guarda. */

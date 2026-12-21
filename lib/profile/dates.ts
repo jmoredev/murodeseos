@@ -18,6 +18,17 @@
 /** El año con el que se guarda el santo: bisiesto, para que el 29 de febrero sea válido (S11). */
 export const SANTO_YEAR = 2000;
 
+/**
+ * El año marcador de un cumpleaños **sin año** (S27): 1904 es bisiesto (admite el 29
+ * de febrero) y no puede ser el de nacimiento de nadie vivo. Se muestra como «Sin año».
+ */
+export const YEARLESS_BIRTH_YEAR = 1904;
+
+/** «Sin año» para el año marcador 1904; el año tal cual para cualquier otro (S27). */
+export function formatBirthYear(year: number): string {
+    return year === YEARLESS_BIRTH_YEAR ? 'Sin año' : String(year);
+}
+
 const MESES = [
     'enero',
     'febrero',

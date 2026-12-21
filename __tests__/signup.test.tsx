@@ -30,7 +30,6 @@ async function rellenarAlta() {
 
     fireEvent.change(screen.getByTestId('email-input'), { target: { value: 'nueva@ejemplo.com' } });
     fireEvent.change(screen.getByTestId('password-input'), { target: { value: 'nueva1234' } });
-    fireEvent.change(screen.getByTestId('confirm-password-input'), { target: { value: 'nueva1234' } });
     fireEvent.click(screen.getByTestId('signup-button'));
 
     await waitFor(() => expect(supabase.auth.signUp).toHaveBeenCalled());
@@ -92,6 +91,56 @@ describe('SignupPage — destino después del alta', () => {
 });
 
 
+describe('SignupPage — una sola contraseña (02 · 1a, S26/S27)', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        searchParams.current = {};
+        (supabase as any).rpc = vi.fn();
+    });
+
+    it('muestra «Crea tu cuenta», un solo campo con «Mostrar»/«Ocultar» y la pista del artboard', async () => {
+        render(<SignupPage />);
+
+        expect(screen.getByText('Crea tu cuenta')).toBeInTheDocument();
+        expect(screen.getByTestId('signup-button')).toHaveTextContent('Crear mi cuenta');
+        expect(
+            screen.getByText(
+                'Elige una que recuerdes. Pulsa «Mostrar» para comprobar que está bien escrita.',
+            ),
+        ).toBeInTheDocument();
+        expect(screen.queryByTestId('confirm-password-input')).not.toBeInTheDocument();
+        expect(screen.queryByLabelText('Confirmar contraseña')).not.toBeInTheDocument();
+
+        const input = screen.getByTestId('password-input');
+        const toggle = screen.getByTestId('password-input-toggle');
+        expect(input).toHaveAttribute('type', 'password');
+        expect(toggle).toHaveTextContent('Mostrar');
+
+        fireEvent.click(toggle);
+        expect(input).not.toHaveAttribute('type', 'password');
+        expect(toggle).toHaveTextContent('Ocultar');
+
+        fireEvent.click(toggle);
+        expect(input).toHaveAttribute('type', 'password');
+        expect(toggle).toHaveTextContent('Mostrar');
+    });
+
+    it('mantiene el mínimo de 8 caracteres y no llama a signUp', async () => {
+        render(<SignupPage />);
+
+        fireEvent.change(screen.getByTestId('email-input'), { target: { value: 'nueva@ejemplo.com' } });
+        fireEvent.change(screen.getByTestId('password-input'), { target: { value: 'corta' } });
+        fireEvent.click(screen.getByTestId('signup-button'));
+
+        expect(
+            await screen.findByText('La contraseña debe tener al menos 8 caracteres'),
+        ).toBeInTheDocument();
+        expect(supabase.auth.signUp).not.toHaveBeenCalled();
+        expect(routerMocks.replace).not.toHaveBeenCalled();
+        expect(routerMocks.push).not.toHaveBeenCalled();
+    });
+});
+
 describe('SignupPage — invitación con next (11 · P6 / 02, T10b2)', () => {
     const NEXT = '/groups/join?code=K7P2QX&de=etiqueta123';
 
@@ -122,7 +171,6 @@ describe('SignupPage — invitación con next (11 · P6 / 02, T10b2)', () => {
 
         fireEvent.change(screen.getByTestId('email-input'), { target: { value: 'nueva@ejemplo.com' } });
         fireEvent.change(screen.getByTestId('password-input'), { target: { value: 'nueva1234' } });
-        fireEvent.change(screen.getByTestId('confirm-password-input'), { target: { value: 'nueva1234' } });
         fireEvent.click(screen.getByTestId('signup-button'));
 
         await waitFor(() => expect(supabase.auth.signUp).toHaveBeenCalled());
@@ -150,7 +198,6 @@ describe('SignupPage — invitación con next (11 · P6 / 02, T10b2)', () => {
 
         fireEvent.change(screen.getByTestId('email-input'), { target: { value: 'nueva@ejemplo.com' } });
         fireEvent.change(screen.getByTestId('password-input'), { target: { value: 'nueva1234' } });
-        fireEvent.change(screen.getByTestId('confirm-password-input'), { target: { value: 'nueva1234' } });
         fireEvent.click(screen.getByTestId('signup-button'));
 
         await waitFor(() =>

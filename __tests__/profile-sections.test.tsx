@@ -109,6 +109,24 @@ describe('Tus datos y fechas · la pantalla (P1)', () => {
         expect(await screen.findByTestId('profile-birth-year')).toHaveTextContent('1900');
     });
 
+    it('un cumpleaños con año marcador 1904 se muestra como «Sin año»', async () => {
+        bd.fila = { ...PERFIL, birth_date: '1904-03-14' };
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        expect(await screen.findByTestId('profile-birth-year')).toHaveTextContent('Sin año');
+    });
+
+    it('elegir «Sin año» guarda el año marcador 1904', async () => {
+        const user = userEvent.setup();
+        render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
+
+        await screen.findByTestId('profile-birth-year');
+        await elegir(user, 'profile-birth-year', 'none');
+        await user.click(screen.getByTestId('profile-datos-save'));
+
+        await waitFor(() => expect(bd.escrituras).toEqual([{ birth_date: '1904-03-14' }]));
+    });
+
     it('guarda sólo su nombre: no reescribe las fechas que no han cambiado', async () => {
         const user = userEvent.setup();
         render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
@@ -253,17 +271,16 @@ describe('Tus datos y fechas · la pantalla (P1)', () => {
         expect(screen.getByTestId('profile-datos-save')).toBeEnabled();
     });
 
-    it('un cumpleaños a medias no deja guardar y lo dice junto a la fecha y en la barra', async () => {
+    it('un cumpleaños con día y mes y sin año es válido y se guarda con 1904', async () => {
         bd.fila = { ...PERFIL, birth_date: null, name_day: null };
         const user = userEvent.setup();
         render(<ProfileDatosSection userId="user-1" onBack={vi.fn()} />);
 
         await screen.findByTestId('profile-birth-day');
         await elegir(user, 'profile-birth-day', '14');
-        await elegir(user, 'profile-birth-month', '3');
 
         expect(screen.getByTestId('profile-birth-error')).toHaveTextContent(
-            'Completa el día, el mes y el año, o déjalo vacío.',
+            'Completa el día y el mes, o déjalo vacío.',
         );
         expect(screen.getByTestId('profile-datos-save-msg')).toHaveTextContent(
             'Completa la fecha para poder guardar.',
@@ -271,13 +288,11 @@ describe('Tus datos y fechas · la pantalla (P1)', () => {
         expect(screen.getByTestId('profile-datos-save')).toBeDisabled();
         expect(bd.escrituras).toEqual([]);
 
-        // Al completar el año, la fecha entera ya se guarda.
-        await elegir(user, 'profile-birth-year', '1990');
-
+        await elegir(user, 'profile-birth-month', '3');
         expect(screen.queryByTestId('profile-birth-error')).toBeNull();
         await user.click(screen.getByTestId('profile-datos-save'));
 
-        await waitFor(() => expect(bd.escrituras).toEqual([{ birth_date: '1990-03-14' }]));
+        await waitFor(() => expect(bd.escrituras).toEqual([{ birth_date: '1904-03-14' }]));
     });
 
     it('un santo a medias tampoco deja guardar y lo dice junto a la fecha', async () => {

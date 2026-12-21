@@ -23,9 +23,10 @@ type PasswordInputProps = TextInputProps & {
     toggleTestID?: string;
     /**
      * Forma del control que descubre lo escrito (`11-acceso.html`):
-     * - `icon` (por defecto): el ojo de siempre. El alta no cambia (S9).
+     * - `icon` (por defecto): el ojo de siempre.
      * - `text`: «Mostrar» / «Ocultar» subrayado, 48 px de alto dentro del campo
-     *   de 56 (`.ac-show`), como el resto de controles de texto de la ficha.
+     *   de 56 (`.ac-show`), como el resto de controles de texto de la ficha. Lo
+     *   usan el acceso, el alta (`02 · 1a`) y la contraseña nueva.
      */
     toggleMode?: 'icon' | 'text';
     /** Ref al campo, para poder llevarle el foco al primer error del formulario. */

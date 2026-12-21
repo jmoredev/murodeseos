@@ -107,11 +107,11 @@ test.describe('Visibilidad de Deseos por Grupo', () => {
         // Manejar posible redirección a /profile/setup (común en primer login o pérdida de estado)
         if (page.url().includes('/profile/setup')) {
             console.log('⚠️ Redirigido a setup, completando perfil básico...');
-            // Paso 1: identidad (el nombre es el único dato obligatorio).
+            // Paso 1: identidad (nombre y dibujo; el nombre es el único dato obligatorio).
             await page.getByTestId('setup-name-input').fill(E2E_CONFIG.secondaryUser.displayName);
             await page.getByTestId('setup-continue-button').click();
 
-            // Paso 2: tallas y estilo, opcional. «Completar más tarde» guarda con lo que haya.
+            // Paso 2: fechas opcionales. «Ahora no» guarda nombre y dibujo con las fechas vacías.
             await page.getByTestId('setup-skip-button').click();
 
             await page.waitForURL('/', { timeout: 15000 });

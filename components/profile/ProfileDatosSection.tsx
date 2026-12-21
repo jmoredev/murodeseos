@@ -14,10 +14,12 @@ import { MIN_NAME_LENGTH, SAVE_COPY } from '@/lib/profile/copy';
 import {
     birthYearOptions,
     daysInMonth,
+    formatBirthYear,
     formatProfileDate,
     MONTH_NAMES,
     parseProfileDate,
     SANTO_YEAR,
+    YEARLESS_BIRTH_YEAR,
 } from '@/lib/profile/dates';
 import { saveProfileAvatar } from '@/lib/profile/avatar-save';
 import {
@@ -46,13 +48,15 @@ import type { SaveBarState } from './ProfileSaveBar';
  *
  * - **Guarda sólo sus columnas** (`display_name`, `birth_date`, `name_day`) y sólo las que cambian:
  *   un guardado aquí no puede pisar «Tallas y gustos» (`lib/profile/section-save.ts`).
- * - **El cumpleaños lleva año** (S10: los avisos de cumpleaños enseñan la edad) y se escribe
- *   `AAAA-MM-DD`; **el santo sólo día y mes** (S10) y se escribe con el año fijo `2000`, bisiesto,
- *   así que el 29 de febrero es un valor válido (S11). Los dos se siguen leyendo sin año para
- *   mostrarlos (`lib/profile/dates.ts`).
+ * - **El cumpleaños lleva año** (S10) y se escribe `AAAA-MM-DD`; los avisos de cumpleaños no
+ *   enseñan la edad, sólo «X cumple años pronto.»; **el santo sólo día y mes** (S10) y se escribe
+ *   con el año fijo `2000`, bisiesto, así que el 29 de febrero es un valor válido (S11). Los dos se
+ *   siguen leyendo sin año para mostrarlos (`lib/profile/dates.ts`).
+ * - **El año del cumpleaños es opcional** (S27): «Sin año» guarda el año marcador `1904`
+ *   (bisiesto) y un cumpleaños guardado con `1904` se muestra como «Sin año».
  * - **No hay sugerencia de santo por el nombre** (S10), aunque el artboard la dibuje.
  * - **El nombre de menos de 3 letras no deja guardar** y lo dice junto al campo y en la barra.
- * - **Una fecha a medias no deja guardar**: con el día sin el mes (o el cumpleaños sin año) el
+ * - **Una fecha a medias no deja guardar**: con el día sin el mes (o el santo sin día o mes) el
  *   guardado no escribiría lo que se ve, así que se avisa junto a la fecha y en la barra. Vaciar
  *   una fecha entera sí se puede: eso es «sin fecha», no una fecha incompleta.
  * - **Sin la fila leída no se guarda**: si la carga falla, la pantalla enseña el aviso con su
@@ -96,11 +100,15 @@ const FORM_VACIO: DatosForm = {
     santo: SIN_SANTO,
 };
 
-/** «AAAA-MM-DD» con año, o `null` si falta alguna pieza (una fecha a medias no se guarda). */
+/** «AAAA-MM-DD» con año, o `null` si faltan día o mes; sin año escribe el marcador 1904. */
 function fechaDeCumpleanos({ day, month, year }: DatosSeleccion): string | null {
-    if (!day || !month || !year) return null;
+    if (!day || !month) return null;
 
-    return formatProfileDate({ day: Number(day), month: Number(month), year: Number(year) });
+    return formatProfileDate({
+        day: Number(day),
+        month: Number(month),
+        year: Number(year) || YEARLESS_BIRTH_YEAR,
+    });
 }
 
 /** El santo se guarda con el año fijo `2000` (bisiesto) y sólo se muestra día y mes (S11). */
@@ -123,7 +131,7 @@ function formularioDeFila(fila: ProfileRowValues): DatosForm {
             ? {
                   day: String(cumple.day),
                   month: String(cumple.month),
-                  year: String(cumple.year),
+                  year: cumple.year === YEARLESS_BIRTH_YEAR ? '' : String(cumple.year),
               }
             : SIN_FECHA,
         santo: santo
@@ -135,7 +143,7 @@ function formularioDeFila(fila: ProfileRowValues): DatosForm {
 /** Las opciones de día que existen en ese mes y año (el año vacío usa uno bisiesto). */
 function opcionesDeDia(month: string, year: string): ProfileSelectOption[] {
     const mes = Number(month) || 1;
-    const anio = Number(year) || SANTO_YEAR;
+    const anio = Number(year) || YEARLESS_BIRTH_YEAR;
     const dias = daysInMonth(anio, mes);
 
     return [
@@ -234,8 +242,7 @@ export function ProfileDatosSection({
      * escribiría `null` y borraría lo que el usuario no quería borrar. Vacía del todo sí vale.
      */
     const cumpleVacio = !form.birth.day && !form.birth.month && !form.birth.year;
-    const cumpleAMedias =
-        !cumpleVacio && !(form.birth.day && form.birth.month && form.birth.year);
+    const cumpleAMedias = !cumpleVacio && !(form.birth.day && form.birth.month);
     const santoVacio = !form.santo.day && !form.santo.month;
     const santoAMedias = !santoVacio && !(form.santo.day && form.santo.month);
     const fechaAMedias = cumpleAMedias || santoAMedias;
@@ -249,7 +256,7 @@ export function ProfileDatosSection({
             anioGuardado && !ventana.includes(String(anioGuardado))
                 ? [...ventana, String(anioGuardado)]
                 : ventana;
-        return [{ value: '', label: '—' }, ...lista.map((anio) => ({ value: anio, label: anio }))];
+        return [{ value: '', label: 'Sin año' }, ...lista.map((anio) => ({ value: anio, label: formatBirthYear(Number(anio)) }))];
     }, [anioGuardado]);
 
     const opcionesCumpleDia = useMemo(

@@ -33,6 +33,8 @@ export interface ProfileSelectProps {
     testID: string;
     /** La etiqueta visible no se pinta (la pone el grupo que lo envuelve). */
     hideLabel?: boolean;
+    /** Ref al botón que abre la lista, para poder llevar el foco desde otra acción. */
+    triggerRef?: React.Ref<any>;
 }
 
 export function ProfileSelect({
@@ -42,6 +44,7 @@ export function ProfileSelect({
     onChange,
     testID,
     hideLabel = false,
+    triggerRef,
 }: ProfileSelectProps) {
     const [abierto, setAbierto] = useState(false);
     const elegida = options.find((opcion) => opcion.value === value);
@@ -55,6 +58,7 @@ export function ProfileSelect({
             )}
 
             <Pressable
+                ref={triggerRef}
                 onPress={() => setAbierto((actual) => !actual)}
                 accessibilityRole="button"
                 accessibilityLabel={`${label}: ${elegida?.label ?? ''}`}

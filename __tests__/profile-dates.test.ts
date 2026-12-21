@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
     birthYearOptions,
     daysInMonth,
+    formatBirthYear,
     formatDayMonth,
     formatDayMonthShort,
     formatProfileDate,
     MONTH_NAMES,
     parseProfileDate,
     SANTO_YEAR,
+    YEARLESS_BIRTH_YEAR,
 } from '@/lib/profile/dates';
 
 /**
@@ -105,5 +107,11 @@ describe('las piezas que escribe y lee la pantalla de «Tus datos y fechas»', (
         expect(MONTH_NAMES).toHaveLength(12);
         expect(MONTH_NAMES[0]).toBe('enero');
         expect(MONTH_NAMES[11]).toBe('diciembre');
+    });
+
+    it('el año marcador 1904 se muestra como «Sin año» (S27)', () => {
+        expect(YEARLESS_BIRTH_YEAR).toBe(1904);
+        expect(formatBirthYear(1904)).toBe('Sin año');
+        expect(formatBirthYear(1990)).toBe('1990');
     });
 });

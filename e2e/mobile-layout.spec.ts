@@ -667,7 +667,7 @@ test.describe('Diseño móvil a 360px', () => {
         await expect(page.getByLabel('Correo electrónico')).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/login');
         await page.goto('/signup');
-        await expect(page.getByLabel('Confirmar contraseña')).toBeVisible({ timeout: 10000 });
+        await expect(page.getByLabel('Contraseña', { exact: true })).toBeVisible({ timeout: 10000 });
         await expectFormFontSizeAtLeast16(page, '/signup');
 
         // 6) /reset-password: with the authenticated storage state

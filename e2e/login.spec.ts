@@ -50,7 +50,7 @@ test.describe('Flujo de Inicio de Sesión', () => {
         }
 
         // Verificar por UI estable
-        await expect(page.getByText(/crear una cuenta/i)).toBeVisible({ timeout: 15000 });
+        await expect(page.getByText('Crea tu cuenta')).toBeVisible({ timeout: 15000 });
     })
 
     test('debería mostrar error para credenciales vacías', async ({ page }) => {
