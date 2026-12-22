@@ -221,7 +221,13 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
     const kind = kindFor(notification.type);
     // La reserva retirada es anónima: nunca enseña a nadie, aunque llegue un actor.
     const actor = kind === 'unreserved' ? undefined : notification.actor;
-    const actorName = actor?.display_name?.trim() || UNKNOWN_ACTOR;
+    // T10d (S28): si el aviso tiene el nombre desnormalizado, se usa; si no (avisos
+    // anteriores a la migración o ex miembros sin embed), se cae a «Alguien».
+    // La reserva retirada es anónima (T8f · S22): nunca enseña a nadie, ni por embed
+    // ni por metadata.
+    const metaName = kind !== 'unreserved' ? notification.metadata?.actor_display_name : undefined;
+    const actorName = (typeof metaName === 'string' && metaName.trim()) ? metaName.trim()
+        : actor?.display_name?.trim() || UNKNOWN_ACTOR;
     const rest = restFor(notification.type, wishTitleFromNotification(notification));
     // El grupo sólo se pinta como metadato en las filas que lo llevan en el artboard. El deseo
     // recibido va como el eliminado: la frase tranquilizadora ocupa el sitio del grupo.
@@ -237,7 +243,11 @@ export function buildAvisoRow(notification: Notification, now: Date): AvisoRow {
         groupName,
         emphasis: emphasisFor(kind),
         time: avisoTimeLabel(notification.created_at, now),
-        avatar: actor?.avatar_url?.trim() || null,
+        avatar: kind !== 'unreserved'
+            && typeof notification.metadata?.actor_avatar_url === 'string'
+            && notification.metadata.actor_avatar_url.trim()
+            ? notification.metadata.actor_avatar_url.trim()
+            : actor?.avatar_url?.trim() || null,
         href: hrefFor(notification),
         created_at: notification.created_at,
     };
