@@ -8,8 +8,8 @@
 --       real como etiqueta -> nulo (sin oráculo de membresía).
 --   (d) código desconocido o nulo -> cero filas, sin error.
 --   (e) la función se puede llamar como `anon` y como `authenticated`.
---   (f) la RLS no cambia: `anon` sigue sin ver `groups` ni `group_members`; `profiles` sigue
---       bajo su política pública de siempre (ya era legible por `anon` antes de esta migración).
+--   (f) la RLS no cambia: `anon` sigue sin ver `groups` ni `group_members`; `profiles` ya no
+--       es legible por `anon` (T10d, 20261222120000_private_profiles.sql).
 --   (g) la función es una sola, SECURITY DEFINER, STABLE, con `search_path` vacío, EXECUTE
 --       sólo para `anon` y `authenticated` (no PUBLIC ni service_role), y devuelve exactamente
 --       las columnas `group_name` e `inviter_name`, ni una más.
@@ -225,11 +225,16 @@ begin
   select count(*) into n from public.group_members where group_id = 'T10B1';
   if n <> 0 then raise exception 'f: anon ve membresías de T10B1 en public.group_members'; end if;
 
-  -- `profiles` ya era legible por anon antes de esta migración («Public profiles are viewable
-  -- by everyone.»): esta migración no toca su RLS ni sus permisos, y la prueba lo fija.
-  select count(*) into n from public.profiles where id = 'b10b1000-0000-4000-8000-000000000002';
-  if n <> 1 then raise exception 'f: cambió la lectura de profiles por anon (filas=%)', n; end if;
-  raise notice 'ok e/f anon obtiene la vista previa y no gana acceso a groups ni group_members';
+  -- T10d: `anon` ya no puede leer `profiles` (20261222120000_private_profiles.sql).
+  -- El `revoke all` quita incluso el grant de SELECT, así que la consulta lanza
+  -- `insufficient_privilege` en vez de devolver 0 filas.
+  begin
+    select count(*) into n from public.profiles where id = 'b10b1000-0000-4000-8000-000000000002';
+  exception when insufficient_privilege then
+    n := 0;
+  end;
+  if n <> 0 then raise exception 'f: anon puede leer profiles (esperado 0, obtuvo %)', n; end if;
+  raise notice 'ok e/f anon obtiene la vista previa y no gana acceso a groups, group_members ni profiles';
 end $$;
 
 reset role;

@@ -186,6 +186,15 @@ function PersonPage({ targetUserId }: { targetUserId: string }) {
 
             try {
                 const { data: { user: currentUser } } = await supabase.auth.getUser();
+                // T10d (S28): sin sesión no hay perfil ni lista; redirigir al login
+                // con `next` para que vuelva aquí después de autenticarse.
+                if (!currentUser) {
+                    router.replace({
+                        pathname: '/login',
+                        params: { next: `/wishlist/${targetUserId}` },
+                    } as never);
+                    return;
+                }
                 setUser(currentUser);
 
                 // El alias se pide **aparte** y sin esperarlo (R3-002): no es la ficha, es un nombre
